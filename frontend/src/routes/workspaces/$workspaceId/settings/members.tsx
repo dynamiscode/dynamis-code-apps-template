@@ -387,6 +387,7 @@ function WorkspaceMembersPage() {
   )
   const errorRef = useRef<HTMLDivElement>(null)
   const locale = useLocale()
+  const shell = Route.useRouteContext().shell
   const labels = LABELS[locale]
 
   const roleLabel = (role: string) =>
@@ -605,7 +606,14 @@ function WorkspaceMembersPage() {
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} description={labels.subtitle}
+        actions={shell?.workspaces.find(item => item.id === workspaceId)?.permissions.includes('invitations:create') ? (
+          <Link to="/workspaces/$workspaceId/settings/invitations" params={{ workspaceId: String(workspaceId) }}
+            className={buttonVariants({ className: 'min-h-11' })}>
+            {locale === 'es' ? 'Invitar a una persona' : 'Invite someone'}
+          </Link>
+        ) : undefined}
+      />
       <p className={MUTED_TEXT}>{labels.roleHelp}</p>
       {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
       {members.pendingOwnership === 'outgoing' ? (
@@ -712,7 +720,7 @@ function WorkspaceMembersPage() {
 
       ) : (
         <>
-        <p id="members-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
+        <p id="members-table-scroll" className="sr-only">{labels.tableScroll}</p>
         <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
           <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
             <caption className="sr-only">{labels.title}</caption>

@@ -125,7 +125,7 @@ func (h *Handler) providerCollections(w http.ResponseWriter, r *http.Request) {
 			settlement = strconv.FormatInt(*item.SettlementID, 10)
 		}
 		reconciliationRequired := item.ReconciliationRequired
-		view := map[string]any{"id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "reconciliationRequired": reconciliationRequired, "createdAt": item.CreatedAt}
+		view := map[string]any{"clientName": item.ClientName, "id": strconv.FormatInt(item.ID, 10), "receivableId": item.ReceivableID.String(), "amount": transactions.FormatAmount(item.AmountMinor, item.Currency, locale), "amountMinor": strconv.FormatInt(item.AmountMinor, 10), "currency": item.Currency, "collectedOn": item.CollectedOn, "provider": item.Provider, "providerReference": item.ProviderReference, "providerAccount": item.ProviderAccount, "providerEnvironment": item.ProviderEnvironment, "providerObjectType": item.ProviderObjectType, "reason": item.Reason, "settlementId": settlement, "reconciliationRequired": reconciliationRequired, "createdAt": item.CreatedAt}
 		attestations := []map[string]any{}
 		if hasEvidence {
 			records, err := evidenceService.ListCollectionAttestations(r.Context(), actor, workspace, item.ID)

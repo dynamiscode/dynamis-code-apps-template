@@ -152,6 +152,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
       open={open}
       onClose={onClose}
       title={labels.newClient}
+      surface="panel"
       titleId={ids.title}
       closeLabel={labels.close}
       size="sm"

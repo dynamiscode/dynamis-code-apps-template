@@ -22,16 +22,20 @@ import { buttonVariants } from './button'
 // SDK-108 (dev-gallery spike): parity holds, no named gain — deferred
 // until the part is @stable and a caller needs whole-dialog scroll.
 const dialogVariants = cva(
-  'ui-dialog fixed inset-0 z-50 m-auto h-fit max-h-dvh w-full overflow-y-auto rounded-b-lg rounded-t-lg border border-border bg-surface-raised p-0 text-foreground shadow-pop max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg',
+  'ui-dialog fixed inset-0 z-50 max-h-dvh w-full overflow-y-auto border border-border bg-surface-raised p-0 text-foreground shadow-pop',
   {
     variants: {
+      surface: {
+        dialog: 'm-auto h-fit rounded-b-lg rounded-t-lg max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:m-0 max-sm:max-h-[85dvh] max-sm:w-full max-sm:rounded-b-none max-sm:rounded-t-lg',
+        panel: 'ml-auto h-dvh rounded-none max-sm:max-w-full',
+      },
       size: {
         sm: 'max-w-md',
         md: 'max-w-lg',
         form: 'max-w-2xl',
       },
     },
-    defaultVariants: { size: 'md' },
+    defaultVariants: { surface: 'dialog', size: 'md' },
   },
 )
 
@@ -52,14 +56,14 @@ export type DialogProps = Omit<React.ComponentProps<'div'>, 'onCancel'> &
     preventClose?: boolean
     /** Element focused on open; otherwise the SDK picks the first focusable. */
     initialFocusRef?: React.RefObject<HTMLElement | null>
-    /** Pressing outside the panel (on the backdrop) closes. Default true. */
+    /** Backdrop dismissal defaults to off for task panels and on for dialogs. */
     closeOnBackdropClick?: boolean
   }
 
 function Dialog({
   open, onClose, title, titleId, closeLabel,
   closeMethod = 'button', preventClose = false, initialFocusRef,
-  closeOnBackdropClick = true, size, className, children, ...props
+  surface = 'dialog', closeOnBackdropClick = surface !== 'panel', size, className, children, ...props
 }: DialogProps) {
   const closeButton = (
     <DialogClose
@@ -86,10 +90,10 @@ function Dialog({
       <DialogBackdrop className="fixed inset-0 z-40" />
       <DialogContent
         {...props}
-        className={cn(dialogVariants({ size, className }))}
+        className={cn(dialogVariants({ surface, size, className }))}
         initialFocus={initialFocusRef ? () => initialFocusRef.current : undefined}
       >
-        <span aria-hidden="true" className="mx-auto mt-2 hidden h-1 w-9 rounded-full bg-muted-foreground/40 max-sm:block" />
+        {surface !== 'panel' && <span aria-hidden="true" className="mx-auto mt-2 hidden h-1 w-9 rounded-full bg-muted-foreground/40 max-sm:block" />}
         <div className="flex flex-col gap-4 p-6">
           {title ? (
             <div className="flex items-start justify-between gap-2">

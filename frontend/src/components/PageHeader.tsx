@@ -14,7 +14,7 @@ type PageHeaderProps = {
 // the row wraps on narrow screens.
 export function PageHeader({ title, description, eyebrow, actions, stats }: PageHeaderProps) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
+    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-col gap-2">
         {eyebrow ? <p className={eyebrowClass}>{eyebrow}</p> : null}
         <h1 className={`${headingPageClass} wrap-anywhere`}>{title}</h1>
@@ -22,7 +22,7 @@ export function PageHeader({ title, description, eyebrow, actions, stats }: Page
           <p className="max-w-(--max-width-content) text-sm text-muted-foreground">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       {stats ? <div className="w-full basis-full">{stats}</div> : null}
     </header>
   )

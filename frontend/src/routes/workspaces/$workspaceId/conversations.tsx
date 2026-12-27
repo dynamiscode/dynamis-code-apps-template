@@ -219,7 +219,7 @@ function AssistantConversationsPage() {
   if (!Number.isInteger(workspaceId) || workspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <AssistantConversationsContent workspaceId={workspaceId} />
+  return <AssistantConversationsContent key={workspaceId} workspaceId={workspaceId} />
 }
 
 function statusKey(conversation: AssistantConversationSummary): keyof typeof LABELS['en'] {
@@ -277,6 +277,22 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   }, [search.q])
 
   usePageRecovery(search.page, data.status === 'ok' ? data.total : undefined, data.status === 'ok' ? data.limit : undefined)
+
+  useEffect(() => {
+    if (!renameTarget) return
+    const frame = requestAnimationFrame(() => renameInputRef.current?.select())
+    return () => cancelAnimationFrame(frame)
+  }, [renameTarget])
+
+  useEffect(() => {
+    if (!renameTarget || renameTitle === renameTarget.title) return
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [renameTarget, renameTitle])
 
   useEffect(() => {
     if (renameError) renameErrorRef.current?.focus()
@@ -351,6 +367,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   }
 
   function openRename(conversation: AssistantConversationSummary) {
+    setFocusRequest(null)
     setRenameTarget(conversation)
     setRenameTitle(conversation.title)
     setRenameError(null)
@@ -448,6 +465,50 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
     }
   }
 
+  const renameEditor = renameTarget && (
+    <form
+      className="flex flex-col gap-4"
+      aria-label={labels.renameTitle}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) closeRename()
+      }}
+      noValidate
+      onSubmit={event => { void submitRename(event) }}
+    >
+      <p className="break-words font-medium">{renameTarget.title || labels.newConversation}</p>
+      <div>
+        <label htmlFor="conversation-rename-title" className="block text-sm font-medium">{labels.renameLabel}</label>
+        <Input
+          ref={renameInputRef}
+          id="conversation-rename-title"
+          name="title"
+          type="text"
+          maxLength={80}
+          value={renameTitle}
+          disabled={renameBusy}
+          onChange={(event) => setRenameTitle(event.target.value)}
+          aria-invalid={renameError ? true : undefined}
+          aria-describedby={renameError ? 'conversation-rename-help conversation-rename-error' : 'conversation-rename-help'}
+          className="mt-1 min-h-11"
+        />
+        <p id="conversation-rename-help" className="mt-1 text-xs text-muted-foreground">{labels.renameHelp}</p>
+        {renameError ? (
+          <div ref={renameErrorRef} id="conversation-rename-error" tabIndex={-1} role="alert" className="mt-2 text-sm text-destructive outline-none">
+            {renameError}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" className="min-h-11" onClick={closeRename} disabled={renameBusy}>
+          {labels.cancel}
+        </Button>
+        <Button type="submit" className="min-h-11" disabled={renameBusy || !csrf}>
+          {renameBusy ? labels.renaming : labels.renameSave}
+        </Button>
+      </div>
+    </form>
+  )
+
    const tableColumns: ColumnDef<ServerTableFeatures, AssistantConversationSummary>[] = [
      {
        id: 'select',
@@ -498,7 +559,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
         return (
           <div className="min-w-0">
-            <p className="break-words font-medium">{title}</p>
+            <p id={`conversation-open-${conversation.id}`} tabIndex={-1} className="break-words font-medium">{title}</p>
             <p className="mt-1 text-sm text-muted-foreground sm:hidden">
               {formatDateTimeMedium(locale, conversation.lastActivityAt)}
             </p>
@@ -549,11 +610,12 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
                 ...(pending ? [] : [entityAction('conversation', 'open', { label: labels.open, href: `/workspaces/${workspaceId}?${openParams.toString()}` })]),
                 entityAction('conversation', 'rename', {
                   label: labels.rename,
-                  disabled: pending,
+                  disabled: pending || !!renameTarget,
                   onSelect: () => openRename(conversation),
                 }),
                 entityAction('conversation', 'delete', {
                   label: pending ? labels.retryDelete : labels.delete,
+                  disabled: !!renameTarget,
                   onSelect: () => openDelete(conversation),
                 }),
               ]}
@@ -611,6 +673,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         {notice ?? ''}
       </div>
 
+      {renameTarget && !conversations.some(item => item.id === renameTarget.id) ? renameEditor : null}
       {conversations.length === 0 ? (
         search.q || total > 0 ? (
           <EmptyState title={labels.noMatches} description={labels.search} role="status" />
@@ -637,7 +700,9 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
               <tbody>
                 {table.getRowModel().rows.map((row) => (
                   <tr key={row.id}>
-                    {row.getAllCells().map((cell) => (
+                    {renameTarget?.id === row.original.id ? (
+                      <td colSpan={row.getAllCells().length}>{renameEditor}</td>
+                    ) : row.getAllCells().map((cell) => (
                       <td key={cell.id} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
@@ -674,48 +739,6 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         </>
       )}
 
-      <Dialog
-        open={renameTarget !== null}
-        onClose={closeRename}
-        title={labels.renameTitle}
-        closeLabel={labels.close}
-        size="sm"
-        preventClose={renameBusy}
-        initialFocusRef={renameInputRef}
-      >
-        <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { void submitRename(event) }}>
-          <div>
-            <label htmlFor="conversation-rename-title" className="block text-sm font-medium">{labels.renameLabel}</label>
-            <Input
-              ref={renameInputRef}
-              id="conversation-rename-title"
-              name="title"
-              type="text"
-              maxLength={80}
-              value={renameTitle}
-              disabled={renameBusy}
-              onChange={(event) => setRenameTitle(event.target.value)}
-              aria-invalid={renameError ? true : undefined}
-              aria-describedby="conversation-rename-help conversation-rename-error"
-              className="mt-1 min-h-11"
-            />
-            <p id="conversation-rename-help" className="mt-1 text-xs text-muted-foreground">{labels.renameHelp}</p>
-            {renameError ? (
-              <div ref={renameErrorRef} id="conversation-rename-error" tabIndex={-1} role="alert" className="mt-2 text-sm text-destructive outline-none">
-                {renameError}
-              </div>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" className="min-h-11" onClick={closeRename} disabled={renameBusy}>
-              {labels.cancel}
-            </Button>
-            <Button type="submit" className="min-h-11" disabled={renameBusy || !csrf}>
-              {renameBusy ? labels.renaming : labels.renameSave}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
 
       <Dialog
         open={deleteTarget !== null}

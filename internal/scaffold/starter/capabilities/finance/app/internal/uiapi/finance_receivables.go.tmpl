@@ -5,14 +5,17 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"{{.Module}}/internal/clients"
+	"{{.Module}}/internal/engagement"
 	"{{.Module}}/internal/finance"
 	"{{.Module}}/internal/identity"
 	"{{.Module}}/internal/transactions"
 )
 
 type receivableService interface {
-	ListReceivablesFiltered(context.Context, identity.Principal, identity.WorkspaceID, string, int, int64, int64, string) ([]finance.Receivable, error)
+	ListReceivablesByAge(context.Context, identity.Principal, identity.WorkspaceID, string, int, int64, int64, string, string) ([]finance.Receivable, error)
 	GetReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, string) (finance.Receivable, []finance.ReceivableRevision, error)
 	CreateReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableInput) (finance.Receivable, error)
 	CorrectReceivable(context.Context, identity.Principal, identity.WorkspaceID, finance.ReceivableID, finance.ReceivableCorrection) (finance.Receivable, error)
@@ -32,6 +35,7 @@ func WithReceivables(s receivableService) Option { return func(h *Handler) { h.r
 type receivableView struct {
 	ID                     string `json:"id"`
 	ClientID               int64  `json:"clientId"`
+	ClientName             string `json:"clientName,omitempty"`
 	EngagementID           *int64 `json:"engagementId"`
 	Amount                 string `json:"amount"`
 	Currency               string `json:"currency"`
@@ -44,7 +48,7 @@ type receivableView struct {
 }
 
 func receivableJSON(v finance.Receivable, locale string) receivableView {
-	return receivableView{v.ID.String(), v.ClientID, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
+	return receivableView{v.ID.String(), v.ClientID, v.ClientName, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
 }
 func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
@@ -62,6 +66,15 @@ func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err er
 		writeProblem(w, 500, "receivable-unavailable", "Receivables are unavailable. Try again.", requestID(r))
 	}
 }
+
+// Decimal filters predate short keys. New links tag all-digit short keys explicitly.
+func receivableFilterID[T ~int64](raw string, parse func(string) T) int64 {
+	if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		return n
+	}
+	return int64(parse(strings.TrimPrefix(raw, "key:")))
+}
+
 func (h *Handler) receivablesList(w http.ResponseWriter, r *http.Request) {
 	workspace, ok := txnWorkspaceID(w, r)
 	if !ok {
@@ -91,17 +104,17 @@ func (h *Handler) receivablesList(w http.ResponseWriter, r *http.Request) {
 	next := false
 	if re == nil {
 		q := r.URL.Query()
-		clientID, err := strconv.ParseInt(q.Get("clientId"), 10, 64)
-		if q.Get("clientId") != "" && (err != nil || clientID <= 0) {
+		clientID := receivableFilterID(q.Get("clientId"), clients.ParseClientIDOrZero)
+		if q.Get("clientId") != "" && clientID <= 0 {
 			h.receivableError(w, r, finance.ErrInvalidInput)
 			return
 		}
-		engagementID, err := strconv.ParseInt(q.Get("engagementId"), 10, 64)
-		if q.Get("engagementId") != "" && (err != nil || engagementID <= 0) {
+		engagementID := receivableFilterID(q.Get("engagementId"), engagement.ParseID)
+		if q.Get("engagementId") != "" && engagementID <= 0 {
 			h.receivableError(w, r, finance.ErrInvalidInput)
 			return
 		}
-		list, err := h.receivables.ListReceivablesFiltered(r.Context(), reader, workspace, q.Get("asOf"), page, clientID, engagementID, q.Get("status"))
+		list, err := h.receivables.ListReceivablesByAge(r.Context(), reader, workspace, q.Get("asOf"), page, clientID, engagementID, q.Get("status"), q.Get("age"))
 		if err != nil {
 			h.receivableError(w, r, err)
 			return
@@ -250,17 +263,19 @@ func (h *Handler) clientReceivableReminders(w http.ResponseWriter, r *http.Reque
 }
 
 type receivableRequest struct {
-	ClientID     int64  `json:"clientId"`
-	EngagementID *int64 `json:"engagementId"`
-	Amount       string `json:"amount"`
-	Currency     string `json:"currency"`
-	IssueOn      string `json:"issueOn"`
-	DueOn        string `json:"dueOn"`
-	CorrectionOn string `json:"correctionOn"`
-	Reason       string `json:"reason"`
-	Cancel       bool   `json:"cancel"`
-	Revision     int64  `json:"revision"`
-	OperationKey string `json:"operationKey"`
+	ClientKey     string `json:"clientKey"`
+	EngagementKey string `json:"engagementKey"`
+	ClientID      int64  `json:"clientId"`
+	EngagementID  *int64 `json:"engagementId"`
+	Amount        string `json:"amount"`
+	Currency      string `json:"currency"`
+	IssueOn       string `json:"issueOn"`
+	DueOn         string `json:"dueOn"`
+	CorrectionOn  string `json:"correctionOn"`
+	Reason        string `json:"reason"`
+	Cancel        bool   `json:"cancel"`
+	Revision      int64  `json:"revision"`
+	OperationKey  string `json:"operationKey"`
 }
 
 func (h *Handler) createReceivable(w http.ResponseWriter, r *http.Request) {
@@ -271,6 +286,17 @@ func (h *Handler) createReceivable(w http.ResponseWriter, r *http.Request) {
 	var b receivableRequest
 	if !decodeTxnBody(w, r, &b) {
 		return
+	}
+	if b.ClientKey != "" {
+		b.ClientID = receivableFilterID(b.ClientKey, clients.ParseClientIDOrZero)
+	}
+	if b.EngagementKey != "" {
+		key := receivableFilterID(b.EngagementKey, engagement.ParseID)
+		if key <= 0 {
+			h.receivableError(w, r, finance.ErrInvalidInput)
+			return
+		}
+		b.EngagementID = &key
 	}
 	v, err := h.receivables.CreateReceivable(r.Context(), actor, workspace, finance.ReceivableInput{ClientID: b.ClientID, EngagementID: b.EngagementID, Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), IssueOn: b.IssueOn, DueOn: b.DueOn, Reason: b.Reason, OperationKey: b.OperationKey})
 	if err != nil {

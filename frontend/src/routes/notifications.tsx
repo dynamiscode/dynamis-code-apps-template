@@ -311,13 +311,13 @@ function NotificationsPage() {
         </EmptyState>
       ) : (
         <>
-        <ul className="flex flex-col gap-4">
+        <ul className="divide-y divide-border border-y border-border">
           {notifications.map((notification) => (
             <li
               key={notification.id}
               className={notification.read
-                ? 'rounded-lg border border-border bg-surface p-5 text-text-muted shadow-card'
-                : 'rounded-lg border border-border bg-surface-raised p-5 shadow-card'}
+                ? 'p-4 text-muted-foreground odd:bg-muted'
+                : 'border-l-4 border-primary bg-accent p-4'}
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">

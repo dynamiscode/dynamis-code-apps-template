@@ -1,3 +1,5 @@
+import { ReceivableClient } from '../../../../../components/ReceivableClient'
+import { useLocale } from '../../../../../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -8,13 +10,14 @@ import { Input } from '../../../../../components/ui/input'
 import { InternalLink as Link } from '../-internal-link'
 
 const queryId = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined)
-const schema=z.object({asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)})
+const schema=z.object({asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,age:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined)})
 export const Route=createFileRoute('/workspaces/$workspaceId/finance/receivables/new')({validateSearch:schema,loader:async({params})=>{const workspaceId=Number(params.workspaceId);if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const};const result=await loadReceivables({data:{workspaceId,asOf:'',page:1}});if(result.status==='signed-out')throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables/new`});return result},component:Page})
 function Page(){
+ const pageLocale = useLocale()
  const result=Route.useLoaderData();const {workspaceId}=Route.useParams();const search=Route.useSearch()
  const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables`;const params=new URLSearchParams();for(const [key,value] of Object.entries(search))if(value)params.set(key,String(value));const back=`${base}${params.toString()?`?${params}`:''}`
  if(result.status!=='ok'||!result.data.canCreate||!result.csrf)return <div><h1>Create receivable</h1><p>You do not have permission to create a receivable.</p><Link href={back}>Back to receivables</Link></div>
- return <CreateReceivableForm workspaceId={Number(workspaceId)} locale={result.data.locale} csrf={result.csrf} operationKey={result.operationKey} search={search} back={back} base={base} />
+ return <CreateReceivableForm workspaceId={Number(workspaceId)} locale={pageLocale} csrf={result.csrf} operationKey={result.operationKey} search={search} back={back} base={base} />
 }
 type Search = z.infer<typeof schema>
 type Draft = { clientId:string; engagementId:string; amount:string; currency:string; issueOn:string; dueOn:string; reason:string }
@@ -32,6 +35,7 @@ function CreateReceivableForm({ workspaceId, locale, csrf, operationKey, search,
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault()
   if(busy)return
+  if(!draft.clientId){setError(t('Choose a client.','Elige un cliente.'));return}
   setError(null);setAttempted(true);setBusy(true)
   try{
    const outcome=await createReceivable({data:{workspaceId,csrf,draft:{...draft,correctionOn:'',cancel:false,revision:'',operationKey}}})
@@ -42,6 +46,7 @@ function CreateReceivableForm({ workspaceId, locale, csrf, operationKey, search,
     if(search.clientId)query.set('clientId',search.clientId)
     if(search.engagementId)query.set('engagementId',search.engagementId)
     if(search.status)query.set('status',search.status)
+    if(search.age)query.set('age',search.age)
     query.set('saved','1')
     void navigate({href:`${base}/${encodeURIComponent(outcome.result.id)}?${query}`})
     return
@@ -59,14 +64,14 @@ function CreateReceivableForm({ workspaceId, locale, csrf, operationKey, search,
   <dl>{(['clientId','engagementId','amount','currency','issueOn','dueOn','reason'] as (keyof Draft)[]).map(key=><div key={key}><dt>{labels[key]}</dt><dd>{draft[key]||'—'}</dd></div>)}</dl>
   <button className={buttonVariants()} type="submit" disabled={busy} autoFocus>{t('Retry save','Reintentar guardado')}</button>
  </form>:<form className="space-y-4" noValidate onSubmit={(event)=>void submit(event)}>
-  <div><label htmlFor="client">{t('Client ID','ID de cliente')}</label><Input id="client" name="clientId" inputMode="numeric" value={draft.clientId} onChange={event=>field('clientId',event.target.value)} required /></div>
-  <div><label htmlFor="engagement">{t('Engagement ID (optional)','ID de gestión (opcional)')}</label><Input id="engagement" name="engagementId" inputMode="numeric" value={draft.engagementId} onChange={event=>field('engagementId',event.target.value)} /></div>
+  <ReceivableClient workspaceId={workspaceId} locale={locale} clientId={draft.clientId} engagementId={draft.engagementId} change={(clientId,engagementId)=>setDraft({...draft,clientId,engagementId})}/>
+
   <div><label htmlFor="amount">{t('Agreed amount','Importe acordado')}</label><Input id="amount" name="amount" inputMode="decimal" value={draft.amount} onChange={event=>field('amount',event.target.value)} required /></div>
   <div><label htmlFor="currency">{t('Currency','Moneda')}</label><Input id="currency" name="currency" value={draft.currency} onChange={event=>field('currency',event.target.value)} required /></div>
   <div><label htmlFor="issue">{t('Issue date','Fecha de emisión')}</label><Input id="issue" name="issueOn" type="date" value={draft.issueOn} onChange={event=>field('issueOn',event.target.value)} required /></div>
   <div><label htmlFor="due">{t('Due date (optional)','Vencimiento (opcional)')}</label><Input id="due" name="dueOn" type="date" value={draft.dueOn} onChange={event=>field('dueOn',event.target.value)} /></div>
   <div><label htmlFor="reason">{t('Reason (required for a backdated issue date)','Motivo (obligatorio si la fecha de emisión es anterior a hoy)')}</label><Input id="reason" name="reason" value={draft.reason} onChange={event=>field('reason',event.target.value)} /></div>
-  <button className={buttonVariants()} type="submit" disabled={busy}>{attempted?t('Save receivable','Guardar cuenta por cobrar'):t('Create receivable','Crear cuenta por cobrar')}</button>
+  <button className={buttonVariants()} type="submit" disabled={busy||!draft.clientId}>{attempted?t('Save receivable','Guardar cuenta por cobrar'):t('Create receivable','Crear cuenta por cobrar')}</button>
  </form>}
  </div>
 }

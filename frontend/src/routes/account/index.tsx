@@ -12,7 +12,6 @@ import { createLabels, useLabels } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingSectionClass } from '../../lib/table-classes'
 import { User } from 'lucide-react'
-import { BrandMarkIcon } from '../../components/BrandMark'
 import { useFocusOnSignal } from '../../lib/focus-alert'
 
 type NotificationType = 'security' | 'workspace' | 'system'
@@ -168,35 +167,28 @@ function AccountPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
-        <div
-          aria-hidden
-          className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow"
-        />
-        <BrandMarkIcon
-          className="pointer-events-none absolute -bottom-8 -right-4 size-56 text-primary/10"
-        />
+      <section className="pb-2">
         <div className="relative flex flex-col gap-2">
           {heroName && heroEmail ? (
-            <p className="flex items-center gap-2 text-sm font-medium text-hero-accent">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
               <User size={16} aria-hidden />
               {heroName}
             </p>
           ) : null}
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-2xl font-semibold tracking-tight">
             {labels.account}
           </h1>
           {heroSubtitle ? (
-            <p className="max-w-xl text-base text-hero-text/80">{heroSubtitle}</p>
+            <p className="max-w-xl text-base text-muted-foreground">{heroSubtitle}</p>
           ) : null}
-          <p className="max-w-xl text-sm text-hero-text/80">{labels.pageDescription}</p>
+          <p className="max-w-xl text-sm text-muted-foreground">{labels.pageDescription}</p>
         </div>
       </section>
 
       <AppearanceSettings savedTheme={user.theme} csrf={csrf} displayName={user.displayName} timezone={user.timezone} locale={user.locale ?? ''} />
 
-      <section aria-labelledby="account-profile-heading" className="rounded-md border border-input bg-background">
-        <div className="p-6 sm:p-8">
+      <section aria-labelledby="account-profile-heading" className="border-t border-border">
+        <div className="py-5">
           <h2 id="account-profile-heading" className={headingSectionClass}>{labels.profile}</h2>
           <p className="mt-1">{labels.profileDescription}</p>
 
@@ -244,8 +236,8 @@ function AccountPage() {
         </div>
       </section>
 
-      <section aria-labelledby="account-notifications-heading" className="rounded-md border border-input bg-background">
-        <div className="p-6 sm:p-8">
+      <section aria-labelledby="account-notifications-heading" className="border-t border-border">
+        <div className="py-5">
           <h2 id="account-notifications-heading" className={headingSectionClass}>{labels.notifications}</h2>
           <p className="mt-1">{labels.notificationsDescription}</p>
 
@@ -261,7 +253,7 @@ function AccountPage() {
               {NOTIFICATION_TYPES.map((type) => {
                 const labelKey = type === 'security' ? 'notificationSecurity' : type === 'workspace' ? 'notificationWorkspace' : 'notificationSystem'
                 return (
-                  <li key={type} className="rounded-md bg-muted">
+                  <li key={type} className="border-b border-border odd:bg-muted">
                     <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3">
                       <label htmlFor={`notification-${type}`} className="font-medium">{labels[labelKey]}</label>
                       <notificationForm.AppField name={type}>

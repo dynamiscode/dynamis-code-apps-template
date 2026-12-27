@@ -1381,8 +1381,10 @@ for (const app of ['root', 'generated-finance']) {
         for (const theme of ['dark', 'light']) {
           run(db, `UPDATE users SET theme = ? WHERE email = ?`, theme, owner)
           await go(page, forecastURL)
+          assert.equal(await conversion.count(), 0, 'conversion opened before choosing it')
+          await page.getByRole('button', { name: 'Convert to bill' }).click()
           assert.equal(await page.locator('html').getAttribute('data-theme'), `brand-${theme}`)
-          const appearance = await conversion.locator('button').evaluate(button => {
+          const appearance = await conversion.locator('button[type="submit"]').evaluate(button => {
             const styles = getComputedStyle(button)
             return { primary: getComputedStyle(document.documentElement).getPropertyValue('--shadcn-primary').trim(), background: styles.backgroundColor }
           })
@@ -1441,6 +1443,7 @@ for (const app of ['root', 'generated-finance']) {
         if (process.env.DCS457_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS457_UX_EVIDENCE}/dcs457-${app}-invalid-light.png`, fullPage: true })
         run(db, `UPDATE users SET theme = ? WHERE email = ?`, 'dark', owner)
         await go(page, forecastURL)
+        await page.getByRole('button', { name: 'Convert to bill' }).click()
         await page.locator('input[name="amount"]').fill('55.00')
         await page.locator('input[name="effectiveOn"]').fill('2020-01-01')
         await page.locator('input[name="documentNumber"]').fill('INV-1')
@@ -1856,13 +1859,13 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Review before confirming') && document.body.textContent.includes('CN-card-retry')`, 'retry card credit review missing')
           dropCardCredit.value = true
           await page.locator('button[value="confirm"]').click()
-          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('Retry the same request')`, 'unknown card credit result did not show retry state')
+          await wait(page, `document.body.textContent.includes('Result unknown') && document.body.textContent.includes('Check bill history')`, 'unknown card credit result did not offer verification')
           assert.equal(await page.locator(`#purchase-${purchase2ID} input[name="reference"]:not([type="hidden"])`).count(), 0, 'unknown card credit result offered an editable draft')
           assert.equal(await page.locator(`#purchase-${purchase2ID} input[name="reference"]`).inputValue(), 'CN-card-retry', 'unknown card credit result lost reference')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND reference=?`, workspace, 'CN-card-retry').count, 1, 'unknown card credit result did not reach backend')
-          await page.locator(`#purchase-${purchase2ID} button[name="step"][value="confirm"]`).focus()
+          await page.getByRole('button', { name: 'Check bill history' }).focus()
           await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
-          await wait(page, `document.body.textContent.includes('Supplier credit recorded against the card purchase') && document.body.textContent.includes('CN-card-retry') && document.body.textContent.includes('3.00 USD')`, 'unknown card credit retry did not finish')
+          await wait(page, `document.body.textContent.includes('CN-card-retry') && document.body.textContent.includes('3.00 USD')`, 'unknown card credit retry did not finish')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_card_payable_credits WHERE workspace_id=? AND purchase_id=?`, workspace, purchase2ID).count, 3, 'unknown card credit retry duplicated or dropped a credit')
           assert.equal(get(db, `SELECT COUNT(*) AS count FROM finance_account_movements WHERE workspace_id=?`, workspace).count, 0, 'card credit recovery moved a bank account')
 
@@ -2024,16 +2027,16 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator(`${form} input[name="reason"]`).fill(reason)
           await page.locator(`${form} button[type="submit"]`).focus()
           await page.keyboard.press('Enter')
-          await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
+          if (amount !== '40.00') await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
         })
 
         await pay('20.00', '2020-01-03', 'Historical partial payment')
+        assert.match(await page.locator('main').innerText(), /Due after payment\s+30\.00 USD/)
         await wait(page, `document.body.textContent.includes('Payable till')`, 'payment review did not identify account')
         await page.locator('button[name="step"][value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('30.00 USD') && document.body.textContent.includes('20.00 USD')`, 'partial payment balance or history missing')
 
         await pay('40.00', '2020-01-04', 'Historical overpayment')
-        await page.locator('button[name="step"][value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('Review your draft') && document.querySelector('input[name="amount"]')?.value === '40.00'`, 'overpayment error did not preserve draft')
 
         await go(page, billURL)
@@ -2151,8 +2154,9 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await unknownRoot.locator('input').count(), 0, 'unknown result offered an editable draft')
           assert.match(await unknownRoot.innerText(), /CR-retry/, 'unknown result lost reference')
           assert.equal(countCredits(retryBill), 1, 'unknown result did not reach the backend')
-          await unknownRoot.locator('button[name="step"][value="confirm"]').click()
-          await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('25.00 USD') && document.body.textContent.includes('CR-retry')`, 'unknown result retry did not finish')
+          assert.equal(await unknownRoot.locator('button[value="confirm"]').count(), 0, 'verification must not submit again')
+          await unknownRoot.getByRole('button', { name: 'Check bill history' }).click()
+          await wait(page, `document.body.textContent.includes('25.00 USD') && document.body.textContent.includes('CR-retry')`, 'unknown result retry did not finish')
           assert.equal(countCredits(retryBill), 1, 'unknown result retry duplicated the credit')
 
           if (app === 'root') {
@@ -2250,7 +2254,7 @@ for (const app of ['root', 'generated-finance']) {
         const [readerContext, reader] = await openPage(320, 800)
         try {
           await signIn(page, origin)
-          // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
+          // Preserve numeric links alongside public-key links.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
           await waitVisible(page, '#client', 'receivable client field missing')
           await page.locator('#client').focus()
@@ -2334,6 +2338,7 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('Expected collection date saved.')`, 'collection draft was not saved after review')
           assert.match(await page.locator('section:has(h2:text("Expected collection"))').innerText(), /2026-03-01/)
           await assertNoOverflow(page, 'collection schedule overflows at 320px')
+          if (app === 'root') await page.getByText('Receivable options', { exact: true }).click()
           await page.locator('#amount').fill('90071992547409.93')
           await page.locator('#correctionOn').fill('2026-01-01')
           await page.locator('#reason').fill('Large correction')
@@ -2421,7 +2426,7 @@ for (const app of ['root', 'generated-finance']) {
       try {
         await signIn(page, origin)
         await createAccount(page, origin, workspace, { name: 'Receipt till', amount: '100.00', date: '2020-01-01' })
-        // Finance receivable routes accept numeric clientId (server converts with Number), not a short ID.
+        // Preserve numeric links alongside public-key links.
         await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
         await page.locator('#amount').fill('100.00')
         await page.locator('#currency').fill('USD')
@@ -2451,6 +2456,7 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')
         await wait(page, `document.body.textContent.includes('Paid') && document.body.textContent.includes('0.00')`, 'paid balance missing')
+        if (app === 'root') await page.locator('li:has-text("partial-1") summary').click()
         await page.locator('li:has-text("partial-1") input[name="effectiveOn"]').fill('2022-01-01')
         await page.locator('li:has-text("partial-1") input[name="reason"]').fill('Recorded twice')
         await page.locator('li:has-text("partial-1") form:has(input[name="receiptAction"][value="correct"]) button[type="submit"]').click()
@@ -3312,7 +3318,8 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `(() => { const b = document.querySelector('form button[type="submit"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'reminder settings did not hydrate', 15000)
         await page.locator('#reminder-lawful-basis').fill('Owner approved deployment lawful basis for billing operations')
         await page.locator('#reminder-body').fill('Missing required placeholders')
-        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        await page.getByRole('button', { name: 'Review reminders' }).click()
+        assert.equal(await page.getByRole('dialog').count(), 0, 'invalid template reached review')
         const invalidAlert = page.getByRole('alert').filter({ hasText: 'Check the template placeholders' })
         await waitVisible(page, invalidAlert, 'invalid template error not shown')
         assert.ok((await invalidAlert.innerText()).includes('Check the template placeholders'), 'invalid template message missing')
@@ -3324,7 +3331,14 @@ for (const app of ['root', 'generated-finance']) {
         assert.equal(await page.evaluate(() => document.activeElement?.id), 'reminder-body', 'keyboard focus did not move from subject to body')
         await page.locator('#reminder-subject').fill('Outstanding balance reminder')
         await page.locator('#reminder-body').fill('Hello {{clientName}}, outstanding {{amount}} ({{currency}}) was due {{dueDate}}.')
-        await page.getByRole('button', { name: 'Approve and enable reminders' }).click()
+        await page.getByRole('button', { name: 'Review reminders' }).click()
+        const reminderReview = page.getByRole('dialog', { name: 'Review reminders' })
+        assert.match(await reminderReview.innerText(), /09:00/)
+        assert.match(await reminderReview.innerText(), /Hello {{clientName}}/)
+        await page.keyboard.press('Escape')
+        assert.match(await page.locator('#reminder-body').inputValue(), /Hello {{clientName}}/)
+        await page.getByRole('button', { name: 'Review reminders' }).click()
+        await reminderReview.getByRole('button', { name: 'Approve and enable reminders' }).click()
         await wait(page, `document.body.textContent.includes('Approved. Automatic overdue receivable reminders are enabled.')`, 'reminder settings approval failed', 15000)
         const approvedText = await page.locator('body').innerText()
         assert.ok(approvedText.includes('Receivable reminder settings approved and eligible reminders scheduled.'), 'approval confirmation missing')
@@ -3350,7 +3364,7 @@ for (const app of ['root', 'generated-finance']) {
         await signIn(readerPage, origin, 'reminder-reader@example.com')
         await go(readerPage, `${origin}${settingsPath}`)
         await wait(readerPage, `document.body.innerText.includes('Workspace not available')`, 'reader settings page was not denied')
-        assert.equal(await readerPage.getByRole('button', { name: 'Approve and enable reminders' }).count(), 0, 'reader saw approval control')
+        assert.equal(await readerPage.getByRole('button', { name: 'Review reminders' }).count(), 0, 'reader saw approval control')
         await go(readerPage, `${origin}${receivablePath}`)
         await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Overdue reminder' }))
         const readerText = await readerPage.locator('body').innerText()

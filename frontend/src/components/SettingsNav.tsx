@@ -26,7 +26,7 @@ const LABELS = createLabels({
   workspace: 'Espacio de trabajo', peopleAccess: 'Personas y acceso', money: 'Dinero',
   communications: 'Comunicaciones', integrationsAccess: 'Integraciones y acceso',
   dataAudit: 'Datos y auditoría', dangerZone: 'Zona de peligro', dangerNote: 'Acciones irreversibles, solo para propietarios.',
-  general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de compromiso', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
+  general: 'General', currencies: 'Monedas', engagementStages: 'Etapas de gestión', clientFields: 'Campos de cliente', intake: 'Admisión', replySources: 'Fuentes de respuesta',
   members: 'Miembros', invitations: 'Invitaciones', roles: 'Roles',
   transactionSettings: 'Configuración de transacciones', receivableReminders: 'Recordatorios de cuentas por cobrar',
   email: 'Correo electrónico', ai: 'Asistente de IA',

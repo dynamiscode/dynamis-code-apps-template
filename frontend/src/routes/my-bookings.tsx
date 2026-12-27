@@ -37,18 +37,19 @@ function CustomerBookingsPage() {
   if (data.status === 'unavailable') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-6">{t.unavailable}</p></div>
   const bookings = data.bookings
   const workspace = data.workspace
-  const sessions = bookings?.sessions ?? []
+  const sessions = [...(bookings?.sessions ?? [])].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
   const reservations = bookings?.reservations ?? []
   const savedReservation = search.saved ? reservations.find((item) => item.id === search.reservation) : undefined
   const savedSession = savedReservation && sessions.find((item) => item.id === savedReservation.bookingId)
   const activeReservation = (booking: string) => reservations.find((item) => item.bookingId === booking && item.status === 'confirmed')
+  const visibleSessions = sessions.filter(session => activeReservation(session.id) || Date.parse(session.start) > data.now!)
   const eligible = (session: (typeof sessions)[number]) => new Date(session.start).getTime() > data.now! && session.confirmed < session.capacity && !activeReservation(session.id)
   const original = sessions.find((session) => session.id === search.booking)
   const target = sessions.find((session) => session.id === search.targetBookingId)
   const reservation = original && activeReservation(original.id)
   const validReview = original && search.operation && (search.operation === 'reserve' ? !reservation : reservation?.id === search.reservation) && (search.operation !== 'move' || (target && target.id !== original.id))
   const error = search.error === 'group-session-full' ? t.full : search.error === 'unknown' ? t.unknown : search.error === 'group-session-started' || search.error === 'group-already-reserved' || search.error === 'cancel-too-late' ? t.stale : t.error
-  const details = (session: (typeof sessions)[number]) => <><strong>{session.entryName || t.sessions}</strong><p><time dateTime={session.start}>{formatDateTimeMedium(locale, session.start, bookings?.timeZone)}</time> – <time dateTime={session.end}>{formatDateTimeMedium(locale, session.end, bookings?.timeZone)}</time></p><p>{t.resource}: {session.resourceName}</p><p>{Math.max(0, session.capacity - session.confirmed)} {t.remaining}</p></>
+  const details = (session: (typeof sessions)[number]) => <><strong className="font-semibold">{session.entryName || t.sessions}</strong><p className="tabular-nums"><time dateTime={session.start}>{formatDateTimeMedium(locale, session.start, bookings?.timeZone)}</time> – <time dateTime={session.end}>{formatDateTimeMedium(locale, session.end, bookings?.timeZone)}</time></p><p>{t.resource}: {session.resourceName}</p><p>{Math.max(0, session.capacity - session.confirmed)} {t.remaining}</p></>
   const csrf = data.csrf ?? ''
   const clientError = (message: string | null) => message ? <p ref={codeErrorRef} tabIndex={-1} role="alert" className="mt-3 outline-none">{message}</p> : null
 
@@ -108,10 +109,10 @@ function CustomerBookingsPage() {
       <section className="mt-6" aria-labelledby="courtesy-heading"><h2 id="courtesy-heading" className="text-xl font-semibold">{t.courtesy}</h2><p>{t[data.courtesy.status]}{data.courtesy.bookingId && <> · <a className="underline" href={`#session-${encodeURIComponent(data.courtesy.bookingId)}`}>{t.source}</a></>}</p></section>
       {clientError(codeError)}
       <section className="mt-8" aria-labelledby="sessions-heading"><h2 id="sessions-heading" className="text-xl font-semibold">{t.sessions}</h2><p>{t.utc} {bookings.timeZone}</p>
-        {sessions.length === 0 ? <p>{t.none}</p> : <ul className="mt-4 space-y-6">{sessions.filter((session) => activeReservation(session.id) || new Date(session.start).getTime() > data.now!).map((session) => {
+        {visibleSessions.length === 0 ? <p>{t.none}</p> : <ul className="mt-4 divide-y divide-border">{visibleSessions.map((session) => {
           const own = activeReservation(session.id)
           const targets = sessions.filter((item) => item.id !== session.id && eligible(item))
-          return <li key={session.id} id={`session-${encodeURIComponent(session.id)}`} className="border-b border-border pb-6">{details(session)}
+          return <li key={session.id} id={`session-${encodeURIComponent(session.id)}`} className="p-4 odd:bg-muted">{details(session)}
             {own ? <><p>{t.status}: {own.status}{own.attendance && <> · {t.attendance}: {own.attendance}</>}</p>
               {!own.attendance && <div className="mt-3"><button type="button" disabled={codeBusy !== null} onClick={() => void loadCheckInCode(session.id, own.id)} className="min-h-11 rounded-md border border-input px-4">{codeBusy === own.id ? (locale === 'es' ? 'Guardando…' : 'Loading…') : (locale === 'es' ? 'Mostrar código de asistencia' : 'Show check-in code')}</button>
                 {checkIn && checkIn.bookingId === session.id && checkIn.reservationId === own.id ? <section role="status" className="mt-3 space-y-2 rounded-md border border-border p-3">

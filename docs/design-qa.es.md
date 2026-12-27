@@ -1,0 +1,165 @@
+# QA del lenguaje de diseño
+
+Base local `transaction-fixes` en `75a69f62d0ab7b1264cad4544e9f28a6254d7d77` con cambios sin confirmar. Sesión de propietario, datos de prueba, interfaz en español. W representa /workspaces/1.
+
+De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio y móvil (360 px). Las 93 direcciones incluyen variantes de una misma pantalla. «Carga y ancho» indica inspección de carga y desbordamiento de página. No certifica acciones, permisos, persistencia ni accesibilidad completa. Las columnas horizontales del tablero y la tabla completa se desplazan dentro de su contenedor.
+
+## Recorridos financieros y de configuración
+
+1. Abrir resumen, distinguir saldos de flujos y activar Excel. Solo había USD. Falta contrastar el archivo con varias monedas.
+2. Registrar ingreso, comprobar Entrada y abrir la nota avanzada. Sin guardar.
+3. Registrar gasto, comprobar Salida, cerrar y recargar. El diálogo permanece cerrado.
+4. Transferir desde Fixture cash, comprobar USD 200, destino e importe y cancelar. Sin mover dinero.
+5. Buscar Transaction 26, entrar al detalle y cerrar. La consulta permanece.
+6. Abrir cobros. El pago de USD 80 muestra el identificador 1 del cliente. Falta nombre legible y prueba de vencimiento.
+7. Abrir pagos. Comprobar proveedor, USD 100 originales y cero pendientes.
+8. Consultar obligaciones. Falta un documento vencido para comprobar el aviso.
+9. Abrir gasto 26 y comparar fecha y signo. Falta repetir con importes idénticos.
+10. Abrir comparativa y localizar los controles del periodo. Cálculos pendientes de conciliación.
+11. Abrir creación desde cuentas. Falta repetir sin cuentas previas.
+12. Buscar USD en monedas y comprobar dos decimales.
+13. Consultar ayuda de moneda predeterminada. Sin cambiarla.
+14. Entrar en Miembros, abrir invitación y revisar correo y rol. Sin enviar.
+15. Saltar a Archivos en Roles y comprobar el foco del encabezado. Sin cambiar permisos.
+16. Abrir categorías de gasto. Pendiente crear una categoría y seleccionarla en el borrador.
+17. Abrir métodos de pago. Pendiente crear un método y seleccionarlo en el borrador.
+18. Comprobar recordatorios desactivados y horario local de las 09:00 del día siguiente. Sin envío.
+19. Alternar vista compacta y tabla en móvil. Comprobar descripción e importe de la misma fila.
+20. Revisar permisos financieros con pruebas simuladas. Falta una sesión real de permisos reducidos.
+
+## Otros recorridos
+
+- Catálogo a 1126 × 861. La primera fila pasó de y=658 a y=345. Caben siete filas completas frente a dos. Buscar zzz devuelve 0 de 26, Stándard y USD devuelven 26 y service 01 devuelve uno. Abrir el detalle y volver conserva el filtro. Se abrió el formulario de alta.
+- Clientes. Abrir alta, cancelar, consultar detalle, seguimientos y redactar sin enviar.
+- Gestiones. Cambiar entre lista, tablero y cola. Dos etapas con 13 registros cada una. Falta probar mover registros.
+- Programación. Revisar zona horaria y abrir recurso, opciones avanzadas y cancelar. Sin reservas disponibles.
+- Revisión. Solo estado vacío.
+- Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
+- Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
+
+## Cobertura por pantalla
+
+Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
+
+| Pantalla | Verificación | Tarea y criterio por comprobar |
+| --- | --- | --- |
+| Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
+| Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
+| Transacciones · `W/transactions` | Carga y ancho | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
+| Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |
+| Detalle de cuenta · `W/finance/accounts/$accountId` | Carga y ancho | Registrar movimiento · Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. |
+| Nueva cuenta · `W/finance/accounts/new` | Carga y ancho | Crear cuenta · Moneda y fecha de apertura junto al saldo inicial. |
+| Tarjetas · `W/finance/cards/` | Carga y ancho | Añadir tarjeta · Comparar vencimiento y saldo pendiente sin mostrar el número completo. |
+| Detalle de tarjeta · `W/finance/cards/$cardId` | Pendiente | Registrar compra · Distinguir compras, pagos y cierre del período. |
+| Nueva tarjeta · `W/finance/cards/new` | Carga y ancho | Guardar tarjeta · Nombre identificable y moneda antes de opciones de ciclo. |
+| Cierre de caja · `W/finance/closing` | Carga y ancho | Revisar cierre · Mostrar saldo inicial, movimientos y saldo final de la misma cuenta. |
+| Comparación · `W/finance/comparison` | Carga y ancho | Comparar períodos · Alinear períodos, moneda y variación. Identificar períodos incompletos. |
+| Deudas y préstamos · `W/finance/debts/` | Carga y ancho | Registrar deuda · Separar quién debe a quién y mostrar capital pendiente. |
+| Detalle de deuda · `W/finance/debts/$debtId` | Pendiente | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
+| Movimiento de deuda · `W/finance/debts/movement` | Pendiente | Revisar movimiento · Mostrar dirección del dinero y efecto sobre el capital. |
+| Nueva deuda · `W/finance/debts/new` | Carga y ancho | Revisar deuda · Preguntar primero quién presta a quién. |
+| Gastos previstos · `W/finance/expected-expenses/` | Carga y ancho | Añadir previsión · Distinguir previsiones de facturas y pagos realizados. |
+| Detalle de previsión · `W/finance/expected-expenses/$expenseId` | Pendiente | Revisar previsión · Mostrar frecuencia, próxima fecha y vínculo con la factura. |
+| Nueva previsión · `W/finance/expected-expenses/new` | Carga y ancho | Guardar previsión · Anticipar próximas fechas y aclarar que no registra un pago. |
+| Vencimientos · `W/finance/obligations` | Carga y ancho | Abrir obligación · Ordenar por vencimiento y enlazar al documento de origen. |
+| Por pagar · `W/finance/payables/` | Carga y ancho | Registrar factura · Priorizar vencidas y mostrar el saldo restante. |
+| Factura de proveedor · `W/finance/payables/$payableId` | Carga y ancho | Revisar pago · Distinguir total, pagado y pendiente antes de registrar otro pago. |
+| Nueva factura · `W/finance/payables/new` | Carga y ancho | Guardar factura · Proveedor, número y vencimiento primero. Evitar duplicados. |
+| Situación financiera · `W/finance/position` | Carga y ancho | Elegir fecha de corte · Separar activos y obligaciones por moneda. Señalar datos incompletos. |
+| Por cobrar · `W/finance/receivables/` | Carga y ancho | Registrar cuenta por cobrar · Cliente, fecha límite y saldo en una línea de lectura. |
+| Detalle de cobro · `W/finance/receivables/$receivableId` | Carga y ancho | Registrar cobro · Diferenciar abono parcial y liquidación. Mostrar saldo restante. |
+| Nuevo cobro pendiente · `W/finance/receivables/new` | Carga y ancho | Guardar cuenta por cobrar · Explicar que el dinero todavía no entró. |
+| Informes · `W/finance/reports` | Carga y ancho | Descargar CSV · Filtro, período, moneda y alcance de todas las páginas junto a la descarga. |
+| Detalle de liquidación · `W/finance/settlements/$settlementId` | Carga y ancho | Ver documento de origen · Relacionar movimiento, documento y fecha efectiva. |
+| Proveedores · `W/finance/suppliers/` | Carga y ancho | Nuevo proveedor · Buscar por nombre antes de crear otro registro. |
+| Ficha del proveedor · `W/finance/suppliers/$supplierId` | Carga y ancho | Ver facturas · Mostrar contacto y documentos pendientes juntos. |
+| Alta de proveedor · `W/finance/suppliers/new` | Carga y ancho | Crear proveedor · Nombre primero. Conservar la factura de origen al volver. |
+| Clientes · `W/clients/` | Carga y ancho | Nuevo cliente · Buscar por nombre o correo. Distinguir homónimos antes de abrir. |
+| Ficha del cliente · `W/clients/$clientId` | Carga y ancho | Registrar seguimiento · Identidad y próxima acción primero. Separar historial de administración. |
+| Permisos de contacto · `W/clients/$clientId_/communication-preferences` | Pendiente | Revisar permiso · Separar finalidad, canal, fecha y procedencia antes de cambiar. |
+| Seguimientos · `W/clients/$clientId_/follow-ups` | Carga y ancho | Registrar seguimiento · Próxima fecha arriba y cronología debajo. |
+| Mensaje al cliente · `W/clients/$clientId_/messages/new` | Carga y ancho | Revisar mensaje · Destinatario y canal junto al texto. Separar borrador de envío. |
+| Alta de cliente · `W/clients/new` | Carga y ancho | Crear cliente · Detectar posibles duplicados sin borrar lo escrito. |
+| Resultado del registro · `W/clients/result` | Pendiente | Ver cliente · Distinguir guardado, conflicto y error antes de reintentar. |
+| Gestiones · `W/engagements/` | Carga y ancho | Crear gestión · Responsable, etapa y próxima acción en la misma fila. |
+| Detalle de gestión · `W/engagements/$engagementId` | Carga y ancho | Actualizar etapa · Mostrar siguiente paso antes del historial y conservar el origen. |
+| Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
+| Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |
+| Nueva gestión · `W/engagements/new` | Carga y ancho | Crear gestión · Cliente, etapa inicial y responsable antes de datos adicionales. |
+| Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
+| Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
+| Resolver caso · `W/review-cases/$caseId_/resolve` | Pendiente | Confirmar resolución · Previsualizar consecuencias y pedir motivo antes de confirmar. |
+| Nuevo caso · `W/review-cases/new` | Pendiente | Crear caso · Mantener vinculado el registro que originó la revisión. |
+| Archivos · `W/files/` | Carga y ancho | Cargar archivo · Buscar por nombre y comparar tipo, fecha y tamaño. |
+| Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
+| Copiar archivo · `W/files/$fileId/copy` | Pendiente | Confirmar copia · Distinguir origen y destino. Advertir nombres repetidos. |
+| Versiones · `W/files/$fileId/versions` | Carga y ancho | Descargar versión · Marcar la vigente y ordenar por fecha y autor. |
+| Conversaciones · `W/conversations` | Carga y ancho | Nueva conversación · Historial al lado del hilo. En móvil volver a la misma posición. |
+| Fuentes de respuesta · `W/settings/reply-sources` | Carga y ancho | Guardar borrador · Separar contenido en revisión del aprobado. |
+| Inicio · `W/` | Carga y ancho | Retomar actividad · Ordenar pendientes por urgencia y enlazar al registro exacto. |
+| Elegir espacio · `/` | Pendiente | Abrir espacio · Nombre, rol y último uso juntos. No mezclar empresas. |
+| Notificaciones · `/notifications` | Carga y ancho | Abrir origen · Agrupar por fecha y diferenciar las pendientes sin depender del color. |
+| Recuperar espacio · `/workspaces/recoverable` | Pendiente | Revisar restauración · Identificar empresa y plazo restante antes de confirmar. |
+| Configuración · `W/settings/` | Carga y ancho | Buscar ajuste · Enlaces por tarea y sinónimos habituales. Aislar acciones irreversibles. |
+| Datos de empresa · `W/settings/general` | Carga y ancho | Guardar cambios · Nombre y zona horaria con ejemplo de hora local. |
+| Monedas · `W/settings/currencies` | Carga y ancho | Añadir moneda · Marcar la predeterminada y explicar qué pasa con importes existentes. |
+| Campos de cliente · `W/settings/client-fields` | Carga y ancho | Añadir campo · Previsualizar el formulario y avisar si ya existen datos. |
+| Etapas de gestión · `W/settings/engagement-stages` | Carga y ancho | Crear etapa · Previsualizar orden y mostrar gestiones afectadas al archivar. |
+| Admisión · `W/settings/intake` | Carga y ancho | Revisar formulario · Separar edición interna y vista pública. Mostrar estado del enlace. |
+| Asistente de empresa · `W/settings/ai` | Carga y ancho | Revisar configuración · Distinguir permisos del espacio y preferencias personales. |
+| Ajustes de transacciones · `W/settings/transactions/` | Carga y ancho | Elegir ajuste · Separar categorías y métodos de pago con ejemplos. |
+| Categorías de gasto · `W/settings/transactions/categories` | Carga y ancho | Crear categoría · Buscar antes de crear. Permitir retorno al gasto en curso. |
+| Métodos de pago · `W/settings/transactions/payment-methods` | Carga y ancho | Añadir método · Distinguir método de pago y cuenta de origen. |
+| Miembros · `W/settings/members` | Carga y ancho | Invitar persona · Buscar por correo y abrir permisos desde cada persona. |
+| Invitaciones · `W/settings/invitations` | Carga y ancho | Invitar persona · Correo, rol y estado. Evitar duplicar invitaciones pendientes. |
+| Roles · `W/settings/roles` | Carga y ancho | Crear rol · Comparar alcance y cantidad de personas afectadas. |
+| Permisos del rol · `W/settings/roles/$roleId` | Carga y ancho | Revisar cambios · Agrupar por tarea y mostrar diferencias antes de guardar. |
+| Transferir propiedad · `W/settings/ownership` | Carga y ancho | Revisar transferencia · Identificar al sucesor y explicar cuándo cambian los permisos. |
+| Aprovisionamiento · `W/settings/provisioning` | Carga y ancho | Revisar estado · Mostrar sincronización, errores y próximo paso sin jerga innecesaria. |
+| Correo de empresa · `W/settings/email` | Carga y ancho | Revisar correo · Mostrar remitente y estado de entrega con instrucciones de corrección. |
+| Correos de admisión · `W/settings/authorities/intake-email` | Carga y ancho | Revisar envío · Explicar requisitos pendientes antes de habilitar envíos. |
+| Entrega de recordatorios · `W/settings/authorities/reminders` | Carga y ancho | Revisar entrega · Diferenciar autorización de envío y programación. |
+| Recordatorios de cobro · `W/settings/receivable-reminders` | Carga y ancho | Revisar plantilla · Previsualizar destinatarios, hora y contenido antes de activar. |
+| Auditoría · `W/settings/audit` | Carga y ancho | Filtrar eventos · Mostrar quién cambió qué y cuándo. Desplegar diferencias al abrir. |
+| Exportación del espacio · `W/settings/export` | Carga y ancho | Preparar exportación · Explicar alcance y disponibilidad antes de descargar. |
+| Exportación de archivos · `W/settings/files/export` | Carga y ancho | Ver archivos disponibles · Lista con tamaño, estado y descarga por archivo. |
+| Eliminar espacio · `W/settings/deletion` | Carga y ancho | Revisar consecuencias · Identificar la empresa y ofrecer salida segura antes de confirmar. |
+| Stripe · `W/settings/stripe` | Carga y ancho | Revisar conexión · Identificar cuenta vinculada y estado. Explicar fallos de conexión. |
+| Tokens de API · `W/settings/tokens` | Carga y ancho | Crear token · Mostrar finalidad y permisos antes de generar. Ocultar secretos después. |
+| Tokens de miembros · `W/settings/member-tokens` | Carga y ancho | Revisar token · Identificar propietario y alcance sin revelar valores secretos. |
+| Webhooks · `W/settings/webhooks/` | Carga y ancho | Añadir destino · Mostrar estado y último intento sin exponer credenciales. |
+| Entregas de webhook · `W/settings/webhooks/$webhookId/deliveries` | Pendiente | Ver intento · Ordenar por hora y distinguir errores de entregas exitosas. |
+| Límites por espacio · `/admin/workspace-allowances` | Pendiente | Revisar límite · Identificar la empresa y el límite vigente antes de editar. |
+| Espacios administrados · `W/settings/managed-workspaces/` | Carga y ancho | Abrir espacio · Nombre de empresa y alcance siempre visibles. |
+| Conexiones administradas · `W/settings/managed-workspaces/$targetId/connections` | Pendiente | Revisar conexión · Mostrar claramente las dos empresas vinculadas. |
+| Funciones del espacio · `W/settings/managed-workspaces/$targetId/features` | Pendiente | Revisar cambios · Mostrar dependencias y consecuencias de desactivar. |
+| Accesos delegados · `W/settings/managed-workspaces/$targetId/grants` | Pendiente | Revisar acceso · Quién tiene acceso, a qué y hasta cuándo. |
+| Plantillas de gestión · `W/settings/managed-workspaces/presets/` | Carga y ancho | Ver plantilla · Resumir funciones y permisos incluidos. |
+| Aplicar plantilla · `W/settings/managed-workspaces/presets/apply/$targetId` | Pendiente | Comparar cambios · Mostrar diferencias por empresa antes de confirmar. |
+| Invitar con plantilla · `W/settings/managed-workspaces/presets/invitations/new` | Carga y ancho | Revisar invitación · Verificar destinatario, empresa y permisos heredados. |
+| Mi perfil · `/account/` | Carga y ancho | Editar perfil · Mostrar identidad y preferencias antes de seguridad. |
+| Preferencias de IA · `/account/ai` | Carga y ancho | Revisar preferencias · Explicar qué cambia para esta persona y qué controla la empresa. |
+| Idioma · `/account/language` | Carga y ancho | Guardar idioma · Vista previa de fecha e importe antes de confirmar. |
+| Seguridad · `/account/security` | Carga y ancho | Revisar métodos · Mostrar estado y métodos de recuperación sin revelar secretos. |
+| Sesiones · `/account/sessions` | Carga y ancho | Revisar sesión · Distinguir este dispositivo y la última actividad antes de cerrar. |
+| Verificar correo · `/account/verify-email/$token` | Pendiente | Verificar dirección · Indicar si el enlace venció y cómo pedir otro. |
+| Inicio de sesión · `/login` | Pendiente | Entrar · Credenciales y recuperación visibles. Volver a la tarea inicial. |
+| Segundo factor · `/mfa` | Pendiente | Verificar · Enfocar el código y ofrecer recuperación junto al campo. |
+| Autorizar aplicación · `/oauth/authorize` | Pendiente | Revisar permisos · Identificar aplicación y alcance. Dar igual visibilidad a rechazar. |
+| Recuperar contraseña · `/password-reset` | Pendiente | Solicitar enlace · Explicar el siguiente paso sin revelar si existe la cuenta. |
+| Nueva contraseña · `/password-reset/$token` | Pendiente | Guardar contraseña · Reglas antes del campo y recuperación si caducó el enlace. |
+| Primera configuración · `/setup` | Pendiente | Crear cuenta inicial · Pedir solo los datos indispensables para comenzar. |
+| Invitación · `/invitations/$token` | Pendiente | Revisar invitación · Mostrar empresa, cuenta y rol antes de aceptar. |
+| Verificar invitación · `/invitations/$token/verify` | Pendiente | Verificar correo · Indicar el correo de destino parcialmente oculto. |
+| Retomar invitación · `/invitations/continue` | Pendiente | Continuar · Conservar la empresa elegida tras iniciar sesión. |
+| Invitación administrada · `/managed-invitations/$token` | Pendiente | Revisar vínculo · Explicar quién administrará qué espacio. |
+| Retomar administración · `/managed-invitations/continue` | Pendiente | Continuar · Mantener el contexto del espacio y la cuenta. |
+| Verificar administrador · `/managed-invitations/verify/$token` | Pendiente | Verificar identidad · Distinguir este paso de aceptar el acceso. |
+| Mis reservas · `/my-bookings` | Pendiente | Ver reserva · Próxima cita primero, con hora local y recurso. |
+| Accesos de cliente · `/customer-grants` | Pendiente | Ver acceso · Diferenciar empresas y permisos de las cuentas internas. |
+| Formulario público · `/intake/$token` | Pendiente | Enviar datos · Mostrar quién recibe los datos y mantener campos tras un error. |
+| Admisión por enlace · `/intake_` | Pendiente | Continuar · Validar el enlace antes de pedir datos. Ofrecer una salida si caducó. |
+| Cancelar suscripción · `/unsubscribe/$token` | Pendiente | Confirmar baja · Especificar qué mensajes se dejarán de recibir. |
+| Baja por enlace · `/unsubscribe_` | Pendiente | Revisar suscripción · Mostrar resultado sin exigir iniciar sesión. |
+| Correo del cliente · `/verify-client-email/$workspaceId` | Pendiente | Verificar dirección · Confirmar empresa y destinatario antes de continuar. |

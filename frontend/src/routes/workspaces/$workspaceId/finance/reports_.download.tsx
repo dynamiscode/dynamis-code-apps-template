@@ -18,8 +18,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports_/
         query.delete('report')
         query.delete('page')
         query.delete('exportError')
-        const response = await fetchFinanceReportDownload(workspaceId, report, query.toString())
-        if (response.ok) {
+        const response = await fetchFinanceReportDownload(workspaceId, report, query.toString()).catch(() => new Response(null, { status: 503 }))
+        if (response.ok && response.headers.get('content-type')?.split(';')[0] === 'text/csv') {
           const headers = new Headers({ 'Cache-Control': 'private, no-store' })
           for (const name of ['content-type', 'content-disposition', 'content-length', 'x-content-type-options', 'x-report-role', 'x-report-report']) {
             const value = response.headers.get(name)
@@ -33,12 +33,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports_/
             const problem = await response.clone().json().catch(() => null) as { code?: string } | null
             failure = problem?.code === 'report-limit' ? 'limit' : problem?.code === 'report-unresolved' ? 'unresolved' : 'conflict'
           }
-          const back = new URLSearchParams(query)
+          const back = new URLSearchParams(url.searchParams)
           back.set('report', report)
           back.set('exportError', failure)
           return new Response(null, { status: 303, headers: { Location: `/workspaces/${workspaceId}/finance/reports?${back}`, 'Cache-Control': 'no-store' } })
         }
-        return response
+        return new Response(null, { status: response.ok ? 502 : response.status, headers: { 'Cache-Control': 'no-store' } })
       },
     },
   },

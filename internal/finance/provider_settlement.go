@@ -23,6 +23,7 @@ type ProviderCollectionInput struct {
 type ProviderCollection struct {
 	ID                     int64           `json:"id,string"`
 	ReceivableID           ReceivableID    `json:"receivableId"`
+	ClientName             string          `json:"-"`
 	AmountMinor            int64           `json:"amountMinor,string"`
 	Currency               string          `json:"currency"`
 	CollectedOn            string          `json:"collectedOn"`
@@ -78,10 +79,10 @@ type ProviderSettlement struct {
 
 const providerCollectionFields = `id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,settlement_id,created_by,created_at`
 
-func scanProviderCollection(row interface{ Scan(...any) error }) (ProviderCollection, error) {
+func scanProviderCollection(row interface{ Scan(...any) error }, extra ...any) (ProviderCollection, error) {
 	var c ProviderCollection
 	var settlement sql.NullInt64
-	err := row.Scan(&c.ID, &c.ReceivableID, &c.AmountMinor, &c.Currency, &c.CollectedOn, &c.Provider, &c.ProviderAccount, &c.ProviderEnvironment, &c.ProviderObjectType, &c.ProviderReference, &c.Reason, &settlement, &c.CreatedBy, &c.CreatedAt)
+	err := row.Scan(append([]any{&c.ID, &c.ReceivableID, &c.AmountMinor, &c.Currency, &c.CollectedOn, &c.Provider, &c.ProviderAccount, &c.ProviderEnvironment, &c.ProviderObjectType, &c.ProviderReference, &c.Reason, &settlement, &c.CreatedBy, &c.CreatedAt}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, identity.ErrNotFound
 	}
@@ -432,13 +433,15 @@ func (s *Service) ListProviderCollectionsPage(ctx context.Context, actor identit
 		return nil, err
 	}
 	args := append(scope, id, afterID)
-	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.receivable_id,c.amount_minor,c.currency,c.collected_on,c.provider,c.provider_account,c.provider_environment,c.provider_object_type,c.provider_reference,c.reason,c.settlement_id,c.created_by,c.created_at FROM finance_provider_collections c JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id WHERE c.workspace_id=$1 AND `+receivableVisible+` AND (($7=0 AND c.settlement_id IS NULL) OR ($7<>0 AND c.receivable_id=$7)) AND c.id>$8 ORDER BY c.id LIMIT 100`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT c.id,c.receivable_id,c.amount_minor,c.currency,c.collected_on,c.provider,c.provider_account,c.provider_environment,c.provider_object_type,c.provider_reference,c.reason,c.settlement_id,c.created_by,c.created_at,(SELECT cl.display_name FROM clients cl WHERE cl.workspace_id=r.workspace_id AND cl.id=r.client_id) FROM finance_provider_collections c JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id WHERE c.workspace_id=$1 AND `+receivableVisible+` AND (($7=0 AND c.settlement_id IS NULL) OR ($7<>0 AND c.receivable_id=$7)) AND c.id>$8 ORDER BY c.id LIMIT 100`, args...)
 	if err != nil {
 		return nil, err
 	}
 	result := []ProviderCollection{}
 	for rows.Next() {
-		c, e := scanProviderCollection(rows)
+		var clientName string
+		c, e := scanProviderCollection(rows, &clientName)
+		c.ClientName = clientName
 		if e != nil {
 			rows.Close()
 			return nil, e

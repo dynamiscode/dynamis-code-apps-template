@@ -110,16 +110,15 @@ function FileDetailContent({ params }: { params: { workspaceId: string; fileId: 
 
   return (
     <div className={pageStackClass}>
-      <section className="relative overflow-hidden rounded-2xl bg-hero-bg p-6 text-hero-text sm:p-8">
-        <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
+      <section className="pb-2">
         <div className="relative flex flex-col gap-2">
           <p>
-            <Link className="text-sm font-medium text-hero-accent underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
+            <Link className="text-sm font-medium text-muted-foreground underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
           </p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">
               <h1 tabIndex={-1} autoFocus className="text-stat leading-tight font-semibold tracking-tight outline-none wrap-anywhere">{context.name}</h1>
-              <p className="max-w-xl text-base text-hero-text/80">{labels.type}: {context.mime} · {labels.size}: {context.size} {labels.bytes}</p>
+              <p className="max-w-xl text-base text-muted-foreground">{labels.type}: {context.mime} · {labels.size}: {context.size} {labels.bytes}</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <AskAIButton
@@ -137,7 +136,7 @@ function FileDetailContent({ params }: { params: { workspaceId: string; fileId: 
         </div>
       </section>
 
-      <section aria-labelledby="file-preview-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-5 shadow-card">
+      <section aria-labelledby="file-preview-heading" className="flex flex-col gap-3 border-t border-border py-4">
         <h2 id="file-preview-heading" className="text-base font-semibold">{labels.preview}</h2>
         {previewKind === 'image' ? (
           <img src={`${downloadPath}?preview=1`} alt={context.name} className="max-h-preview w-auto max-w-full" />

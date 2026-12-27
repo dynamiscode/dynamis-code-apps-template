@@ -1,8 +1,53 @@
-@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans/latin-700.css";
 @import "@fontsource-variable/geist-mono/wght.css";
 @import "@fontsource/geist-serif/latin-400.css";
 @import "tailwindcss";
+@layer components {
+  .flow-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 
+  #main-content tbody tr:nth-child(odd):not([aria-selected=true]),
+  .money-flows li:nth-child(odd) {
+    background: color-mix(in oklab, var(--shadcn-foreground) 7%, var(--shadcn-background));
+  }
+  #main-content tbody tr:hover, .money-flows li:hover { background: var(--shadcn-muted); }
+  #main-content table.w-full.text-left:not(.table-density-cells) :is(td,th) { padding: .75rem; }
+  #main-content table { font-variant-numeric: tabular-nums; }
+  .activity-navigation { container-type: inline-size; }
+  .activity-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 .75rem;
+    border-bottom: 3px solid transparent;
+  }
+  .activity-link:hover { background: var(--shadcn-muted); }
+  .activity-link.chosen, .activity-navigation details:has(.chosen:not(.activity-extra)) summary {
+    font-weight: 600;
+    border-color: var(--shadcn-primary);
+    background: color-mix(in oklab, var(--shadcn-primary) 12%, transparent);
+  }
+  .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:none; }
+  @container (max-width: 36rem) {
+    .activity-navigation .activity-link { padding: 0 .35rem; font-size: .8125rem; }
+    .activity-navigation > div > a.activity-extra { display:none; }
+    .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:flex; }
+    .activity-navigation details:has(.chosen) summary { border-color: var(--shadcn-primary); font-weight:600; }
+  }
+  @container (max-width: 20rem) {
+    .activity-navigation > div { flex-wrap:wrap; }
+  }
+  html:has(.activity-navigation) { scroll-padding-top: calc(var(--topbar-h) + 6rem); }
+  .money-flows { container-type:inline-size; }
+  .money-switch { display:none; }
+  @container (max-width: 40rem) {
+    .money-switch { display:flex; }
+    .money-flows .flow-columns { display:block; }
+    .money-flows .flow-inactive { display:none; }
+  }
+}
 /* Brand theme (R1, §10.1/§10.3) — the only theme identity. __root
    resolves data-theme by saved mode: "brand-light" (saved light),
    "brand-dark" (saved dark), "brand" (system/absent; its light/dark
@@ -37,7 +82,7 @@
   --shadcn-shadow-card: 0 1px 2px oklch(0% 0 0/.08);
   --shadcn-shadow-pop: 0 4px 16px oklch(0% 0 0/.12), 0 12px 32px oklch(0% 0 0/.10);
   --topbar-h: 3.5rem;
-  --font-sans-stack: "Geist Variable", "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans-stack: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono-stack: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-serif-stack: "Geist Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
 }
@@ -67,7 +112,7 @@
   --shadcn-shadow-card: 0 1px 2px oklch(0% 0 0/.12);
   --shadcn-shadow-pop: 0 4px 16px oklch(0% 0 0/.18), 0 12px 32px oklch(0% 0 0/.15);
   --topbar-h: 3.5rem;
-  --font-sans-stack: "Geist Variable", "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans-stack: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono-stack: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-serif-stack: "Geist Serif", ui-serif, Georgia, "Times New Roman", Times, serif;
 }
@@ -146,6 +191,7 @@
   --color-hero-text: oklch(94% .006 80);
   --max-width-panel-viewport: min(20rem, calc(100vw - 1.5rem));
   --max-height-overlay: 85dvh;
+  --max-height-money-menu: min(65dvh, 28rem);
   --max-width-overlay: 85vw;
   --max-height-filter: 75dvh;
   --max-height-list-panel: 75vh;
@@ -269,10 +315,8 @@ body {
    definitions below intentionally match the sibling utility bundles
    (.eyebrowClass etc.). Deliberate visual fix, not byte-identical. */
 .settings-panel {
-  background: var(--shadcn-background);
-  border-radius: 1rem;
-  padding: 1.25rem;
-  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  border-top: 1px solid var(--shadcn-border);
+  padding-block: 1rem;
 }
 .eyebrow {
   font-size: 0.875rem;

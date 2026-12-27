@@ -1,4 +1,5 @@
 import { createFileRoute, defer, getRouteApi } from '@tanstack/react-router'
+import { reportLabels, reportValues, translatedColumns } from './-report-labels'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
@@ -39,7 +40,8 @@ type ReportAccount = { id: string; name: string; currency: string; archived: boo
 function loadReportAccounts(workspaceId: number, returnTo: string): Promise<ReportAccount[]> {
   return loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } }).then(closing => {
     if (closing.accounts.status === 'signed-out') throwSignedOut({ returnTo })
-    return closing.accounts.status === 'ok' ? closing.accounts.data.accounts.map(account => ({ id: account.id, name: account.name, currency: account.currency, archived: account.archived })) : []
+    if (closing.accounts.status !== 'ok') throw new Error('Accounts unavailable')
+    return closing.accounts.data.accounts.map(account => ({ id: account.id, name: account.name, currency: account.currency, archived: account.archived }))
   })
 }
 
@@ -113,11 +115,10 @@ function ReportsPage() {
       case 'current-inventory': return canAll('inventory:read', 'catalog_entries:read', 'prices:read', 'currencies:read')
     }
   }
-  const activeKey = report === 'expenses' && search.support === 'supported' ? 'supported-expenses' : report === 'expenses' && search.support === 'unsupported' ? 'unsupported-expenses' : report
-  const allTabs: { key: string; report: ReportKey; support?: string; label: string }[] = [
+  const activeKey = report
+  const allTabs: { key: string; report: ReportKey; label: string }[] = [
     { key: 'payments', report: 'payments', label: t('Payments', 'Pagos') },
-    { key: 'supported-expenses', report: 'expenses', support: 'supported', label: t('Supported expenses', 'Gastos admitidos') },
-    { key: 'unsupported-expenses', report: 'expenses', support: 'unsupported', label: t('Unsupported expenses', 'Gastos no admitidos') },
+    { key: 'expenses', report: 'expenses', label: t('Expenses', 'Gastos') },
     { key: 'upcoming-obligations', report: 'upcoming-obligations', label: t('Upcoming obligations', 'Obligaciones próximas') },
     { key: 'supplier-bills', report: 'supplier-bills', label: t('Supplier bills', 'Facturas de proveedores') },
     { key: 'ledger-movements', report: 'ledger-movements', label: t('Ledger movements', 'Movimientos del libro') },
@@ -127,14 +128,13 @@ function ReportsPage() {
   const tabs = allTabs.filter((tab) => reportAllowed(tab.report))
   const tabHref = (tab: typeof tabs[number]) => {
     const params = new URLSearchParams({ report: tab.report })
-    if (tab.support) params.set('support', tab.support)
     return `${base}?${params}`
   }
   const returnParams = new URLSearchParams({ report })
   if (report === 'expenses' && search.support) returnParams.set('support', search.support)
   for (const [key, value] of new URLSearchParams(reportQuery(search, report, true))) returnParams.set(key, value)
   const returnPath = `${base}?${returnParams}`
-  const downloadQuery = new URLSearchParams(reportQuery(search, report, false))
+  const downloadQuery = new URLSearchParams(reportQuery(search, report, true))
   downloadQuery.set('report', report)
   const downloadHref = `/workspaces/${encodeURIComponent(workspaceId)}/finance/reports/download?${downloadQuery}`
   const exportError = search.exportError
@@ -150,10 +150,10 @@ function ReportsPage() {
     : result.status === 'invalid' ? t('Check the dates, account and ordering filters.', 'Revisa las fechas, la cuenta y los filtros de orden.')
     : result.status === 'unavailable' ? t('The report is unavailable. Try again.', 'El informe no está disponible. Inténtalo de nuevo.') : ''
   const data = result.status === 'ok' ? result.data : null
-  const page = Math.max(1, search.page ?? 1)
+  const pageCount = data ? Math.max(1, Math.ceil(data.totalRows / PAGE_SIZE)) : 1
+  const page = Math.min(pageCount, Math.max(1, search.page ?? 1))
   const start = (page - 1) * PAGE_SIZE
   const pageRows = data ? data.rows.slice(start, start + PAGE_SIZE) : []
-  const pageCount = data ? Math.max(1, Math.ceil(data.totalRows / PAGE_SIZE)) : 1
   const pageHref = (next: number) => {
     const params = new URLSearchParams(reportQuery(search, report, false))
     params.set('report', report)
@@ -173,6 +173,19 @@ function ReportsPage() {
       default: return [['default', t('Report order', 'Orden del informe')]]
     }
   })()
+  const title = allTabs.find(tab => tab.report === report)?.label
+  const orderLabel = orderOptions.find(([key]) => key === search.order)?.[1] ?? orderOptions[0][1]
+  const supportLabel = search.support === 'supported' ? t('With support', 'Con respaldo') : search.support === 'unsupported' ? t('Without support', 'Sin respaldo') : t('All expenses', 'Todos los gastos')
+  const closing = report === 'cash-closing' ? data?.rows[0] : undefined
+  const scope = locale !== 'es' ? data?.scope : [
+    report === 'expenses' && supportLabel,
+    ['payments', 'expenses', 'supplier-bills', 'ledger-movements'].includes(report) && (search.from || search.to ? [search.from && `Desde ${search.from}`, search.to && `Hasta ${search.to}`].filter(Boolean).join(' · ') : 'Todas las fechas'),
+    ['payments', 'ledger-movements'].includes(report) && (search.accountId ? `Cuenta ${search.accountId}` : 'Todas las cuentas'),
+    report === 'upcoming-obligations' && `Corte y límite de vencimiento ${data?.scope.match(/\d{4}-\d{2}-\d{2}/g)?.join(' — ') ?? search.cutoff ?? ''}`,
+    closing && `${closing[1]} · ${closing[3]} — ${closing[4]}`,
+    report === 'current-inventory' && `Existencias actuales · ${data?.scope.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? ''}`,
+    orderLabel,
+  ].filter(Boolean).join(' · ')
   const sourceLink = (row: string[], columnIndex: number): string | null => {
     if (!data) return null
     const value = row[columnIndex] ?? ''
@@ -191,7 +204,7 @@ function ReportsPage() {
       const sourceType = get('sourceType')
       if (sourceType === 'supplier_bill') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`
       if (sourceType === 'provider_fee') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(value)}?${ret}`
-      if (sourceType === 'inventory_consumption') return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
+      if (sourceType === 'inventory_consumption' && permissions.has('catalog_entries:read')) return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
       if (sourceType === 'card_interest_fee') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(value)}?${ret}`
     }
     if (data.report === 'ledger-movements' && columnIndex === byKey.get('movementId')) {
@@ -199,7 +212,7 @@ function ReportsPage() {
       return `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}?${ret}#movement-${encodeURIComponent(value)}`
     }
     if (data.report === 'cash-closing' && columnIndex === byKey.get('accountId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(value)}?${ret}`
-    if (data.report === 'current-inventory' && columnIndex === byKey.get('entryId')) return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
+    if (data.report === 'current-inventory' && permissions.has('catalog_entries:read') && columnIndex === byKey.get('entryId')) return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
     return null
   }
   return <div className="space-y-6">
@@ -209,7 +222,7 @@ function ReportsPage() {
       {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
     </nav>
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
-    <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
+    <form key={returnPath} method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
       <input type="hidden" name="report" value={report} />
       <div className="flex flex-wrap items-end gap-3">
         {report !== 'upcoming-obligations' && report !== 'current-inventory' && report !== 'cash-closing' && <>
@@ -223,8 +236,9 @@ function ReportsPage() {
           <label className={formLabelClass}>{t('Start date (custom range only)', 'Fecha inicial (solo intervalo personalizado)')}<input className={field} type="date" name="start" defaultValue={search.start ?? ''} /></label>
           <label className={formLabelClass}>{t('End date', 'Fecha final')}<input className={field} type="date" name="end" defaultValue={search.end ?? ''} /></label>
         </>}
-        {report === 'expenses' && <label className={formLabelClass}>{t('Expense support', 'Admisibilidad del gasto')}<select className={field} name="support" defaultValue={search.support ?? ''}><option value="">{t('All expenses', 'Todos los gastos')}</option><option value="supported">{t('Supported', 'Admitidos')}</option><option value="unsupported">{t('Unsupported', 'No admitidos')}</option></select></label>}
-        {report === 'current-inventory' ? <p>{t('Current stock as of the workspace today. This report is not date-filtered history.', 'Existencias actuales a la fecha de hoy del espacio. Este informe no es un historial filtrado por fecha.')}</p> : report !== 'cash-closing' && <label className={formLabelClass}>{t('Order', 'Orden')}<select className={field} name="order" defaultValue={search.order ?? orderOptions[0][0]}>{orderOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+        {report === 'expenses' && <label className={formLabelClass}>{t('Expense support', 'Respaldo por clasificación')}<select className={field} name="support" defaultValue={search.support ?? ''}><option value="">{t('All expenses', 'Todos los gastos')}</option><option value="supported">{t('Supported', 'Con respaldo')}</option><option value="unsupported">{t('Unsupported', 'Sin respaldo')}</option></select></label>}
+        {report === 'expenses' && <p>{t('Supported expenses are classified as fixed or variable. This filter does not check for attachments.', 'Con respaldo agrupa los gastos clasificados como fijos o variables. Sin respaldo reúne el resto. El filtro no comprueba si hay archivos adjuntos.')}</p>}
+        {report === 'current-inventory' ? <p>{t('Current stock as of the workspace today. Variant prices are separate from inventory cost.', 'Existencias actuales a la fecha de hoy del espacio. El precio de la variante se muestra por separado del costo del inventario.')}</p> : report !== 'cash-closing' && <label className={formLabelClass}>{t('Order', 'Orden')}<select className={field} name="order" defaultValue={search.order ?? orderOptions[0][0]}>{orderOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
         {report === 'current-inventory' && <label className={formLabelClass}>{t('Order', 'Orden')}<select className={field} name="order" defaultValue={search.order ?? 'name_asc'}>{orderOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
         {report === 'cash-closing' && <input type="hidden" name="order" value="default" />}
         <button className={buttonVariants()} type="submit">{t('Apply report filters', 'Aplicar filtros del informe')}</button>
@@ -233,18 +247,26 @@ function ReportsPage() {
     {failureMessage && <p role="alert">{failureMessage}</p>}
     {data && <>
       <section aria-labelledby="report-scope-heading" className="space-y-2">
-        <h2 id="report-scope-heading" className="text-xl font-semibold">{data.title}</h2>
-        <p id="report-scope">{data.scope}. {t('This CSV export includes all authorized rows matching these filters and ordering, including rows on other pages.', 'Esta exportación CSV incluye todas las filas autorizadas que coinciden con estos filtros y este orden, incluidas las filas de otras páginas.')} {t('Authorized rows', 'Filas autorizadas')}: {data.totalRows}. {t('Access role', 'Rol de acceso')}: {data.role}.</p>
-        <a download href={downloadHref} aria-describedby="report-scope" className="underline underline-offset-4 font-medium">{t('Download CSV', 'Descargar CSV')}</a>
+        <h2 id="report-scope-heading" className="text-xl font-semibold">{title}</h2>
+        {report === 'current-inventory' && <p>{t('Report generated', 'Informe generado')} <time dateTime={data.generatedAt}>{data.generatedAt}</time></p>}
+        {closing && <Link href={`${base}?${new URLSearchParams({ report: 'ledger-movements', accountId: closing[0], from: closing[3], to: closing[4] })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link>}
+        <p id="report-scope">{scope}. {t('This CSV export includes all authorized rows matching these filters and ordering, including rows on other pages.', 'Esta exportación CSV incluye todas las filas autorizadas que coinciden con estos filtros y este orden, incluidas las filas de otras páginas.')} {t('Authorized rows', 'Filas autorizadas')}: {data.totalRows}. {t('Access role', 'Rol de acceso')}: {data.role}.</p>
+        <a href={downloadHref} aria-describedby="report-scope" className="underline underline-offset-4 font-medium">{t('Download CSV', 'Descargar CSV')}</a>
       </section>
       {data.totalRows === 0 ? <p role="status">{t('No authorized rows match the selected report and filters.', 'Ninguna fila autorizada coincide con el informe y los filtros seleccionados.')}</p> : <section aria-label={t('Report rows', 'Filas del informe')} className="space-y-3">
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <caption className="text-left font-medium">{data.title} · {t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</caption>
-            <thead><tr>{data.columns.map(column => <th scope="col" key={column.key}>{column.key}</th>)}</tr></thead>
+            <caption className="text-left font-medium">{title} · {t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</caption>
+            <thead><tr>{data.columns.map(column => <th scope="col" key={column.key}>{locale === 'es' ? reportLabels.get(column.key) ?? column.key : column.key}</th>)}</tr></thead>
             <tbody>{pageRows.map((row, rowIndex) => <tr key={`${start + rowIndex}-${row[0]}`}>{row.map((value, columnIndex) => {
               const href = sourceLink(row, columnIndex)
-              return <td key={columnIndex}>{href ? <Link className="underline underline-offset-2" href={href}>{value}</Link> : value}</td>
+              const column = data.columns[columnIndex]
+              const label = locale === 'es' && translatedColumns.has(column.key) ? reportValues.get(value) ?? value : value
+              if (locale === 'es' && column.kind === 'identifier' && value) return <td key={columnIndex}>
+                {href && <Link className="underline" href={href}>{data.report === 'current-inventory' ? 'Ver catálogo' : 'Ver origen'}</Link>}
+                <details><summary>Identificador</summary>{value}</details>
+              </td>
+              return <td key={columnIndex}>{href ? <Link className="underline underline-offset-2" href={href}>{label}</Link> : label}</td>
             })}</tr>)}</tbody>
           </table>
         </div>

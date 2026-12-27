@@ -5,6 +5,7 @@ import { useRouteQuery } from '../../lib/use-route-query'
 import { useServerFn } from '@tanstack/react-start'
 import { attestWorkspaceCreator, setWorkspaceAllowance, workspaceAllowancesOptions } from '../../server/workspace-allowances'
 import type { AttestWorkspaceCreatorRequest, SetWorkspaceAllowanceRequest, WorkspaceAllowanceResult, WorkspaceCreatorAccount } from '../../server/private-ui-types'
+import { ReviewDetails } from '../../components/TaskReview'
 import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
@@ -33,6 +34,7 @@ const LABELS = createLabels({
     reviewConfirm: 'I reviewed the current count and attribution status.',
     reviewConfirmButton: 'Confirm and save',
     currentCount: 'Current count',
+    account: 'Account', currentLimit: 'Current allowance', proposedLimit: 'Proposed allowance',
     unable: 'Unable to save this allowance. Please try again.',
     attestTitle: 'Attest a workspace creator',
     attestDescription: 'Record verified external evidence that an account created a workspace that is missing from the count.',
@@ -58,6 +60,7 @@ const LABELS = createLabels({
     reviewConfirm: 'Revisé el conteo actual y el estado de atribución.',
     reviewConfirmButton: 'Confirmar y guardar',
     currentCount: 'Conteo actual',
+    account: 'Cuenta', currentLimit: 'Límite actual', proposedLimit: 'Límite propuesto',
     unable: 'No se pudo guardar este límite. Inténtalo de nuevo.',
     attestTitle: 'Atestiguar al creador de un espacio',
     attestDescription: 'Registra evidencia externa verificada de que una cuenta creó un espacio que falta en el conteo.',
@@ -272,7 +275,12 @@ function WorkspaceAllowancesPage() {
           <div className="flex flex-col p-5 sm:p-6">
             <h2 className={headingSectionClass}>{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
-            <p className="mt-2">{labels.currentCount}: {review.account.count} · {labels.allowance}: {review.account.limit === null ? labels.unlimited : review.account.limit}</p>
+            <ReviewDetails rows={[
+              [labels.account, review.account.email],
+              [labels.currentCount, review.account.count],
+              [labels.currentLimit, review.account.limit ?? labels.unlimited],
+              [labels.proposedLimit, review.requestedLimit ?? labels.unlimited],
+            ]} />
             <form onSubmit={(e) => void submitAllowance(e, review.account, true)}>
               <label className="mt-3 flex min-h-11 items-center gap-2" htmlFor="allowance-review-confirm">
                 <Checkbox id="allowance-review-confirm" name="confirm" value="yes" checked={reviewConfirm} onChange={(e) => setReviewConfirm(e.target.checked)} disabled={savingID !== null} />
@@ -289,16 +297,16 @@ function WorkspaceAllowancesPage() {
       {accounts.length === 0 ? (
         <p>{labels.empty}</p>
       ) : (
-        <ul className="flex flex-col gap-4">
+        <ul className="divide-y divide-border border-y border-border">
           {accounts.map((raw) => {
             const account = review && review.account.userId === raw.userId ? review.account : raw
             return (
-              <li key={account.userId} className="flex min-w-0 flex-col rounded-lg border bg-card p-5 text-card-foreground shadow-sm">
+              <li key={account.userId} className="flex min-w-0 flex-col p-4 odd:bg-muted">
                 <div className="flex flex-wrap items-center gap-2">
                   <strong className="min-w-0 break-all">{account.email}</strong>
                   <span className="text-muted-foreground">#{account.userId}</span>
                 </div>
-                <p className="mt-2">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
+                <p className="mt-2 tabular-nums">{labels.count}: {account.count} · {labels.allowance}: {account.limit === null ? labels.unlimited : account.limit}</p>
                 <AllowanceLimitForm
                   account={account}
                   labels={labels}
@@ -307,7 +315,13 @@ function WorkspaceAllowancesPage() {
                   draft={drafts[account.userId]}
                   savingAll={savingID !== null}
                   savingThis={savingID === account.userId}
-                  onDraft={(userId, next) => setDrafts((d) => (d[userId] === next ? d : { ...d, [userId]: next }))}
+                  onDraft={(userId, next) => {
+                    if (review?.account.userId === userId) {
+                      setReview(null)
+                      setReviewConfirm(false)
+                    }
+                    setDrafts((d) => (d[userId] === next ? d : { ...d, [userId]: next }))
+                  }}
                   onSubmitLimit={submitLimit}
                 />
               </li>

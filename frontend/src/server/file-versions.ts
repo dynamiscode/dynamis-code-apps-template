@@ -1,12 +1,14 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader } from '@tanstack/react-start/server'
-import type { FileVersionsContext, FileVersionUploadResult, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
+import type { FileDetailContext, FilesListContext, FileVersionsContext, FileVersionUploadResult, MutationOutcome, PostSelectView, Problem } from './private-ui-types'
 import { clearSessionOn401, fetchAuthed, loadAuthedGet, privateMutation, privateUIFetch, readProblem, sessionCookieName } from './private-ui'
 import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 
 export type FileVersionsLoadResult = PostSelectView<{ context: FileVersionsContext; csrf: string | null }, 'not-found'>
+
+type LegacyVersions = { id: string; name: string; size: number; versionNumber: number }[]
 
 const versionsPath = (workspaceId: number, fileId: string) =>
   `/_internal/ui/v1/workspaces/${workspaceId}/files/${encodeURIComponent(fileId)}/versions`
@@ -14,7 +16,7 @@ const versionsPath = (workspaceId: number, fileId: string) =>
 export const loadFileVersions = createServerFn({ method: 'GET' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; fileId: string }) => input)
   .handler(async ({ data, context }): Promise<FileVersionsLoadResult> => {
-    const result = await loadAuthedGet<FileVersionsContext, true>(
+    const result = await loadAuthedGet<FileVersionsContext | LegacyVersions, true>(
       context,
       {
         path: versionsPath(data.workspaceId, data.fileId),
@@ -25,6 +27,30 @@ export const loadFileVersions = createServerFn({ method: 'GET' }).middleware([se
       { onUnauthorized: () => clearSessionCookies() },
     )
     if (result.status !== 'ok') return result
+    // During a rolling update older servers only return rows. Obtain file metadata
+    // and upload permissions from the same authenticated workspace, never infer them.
+    if (Array.isArray(result.data)) {
+      const path = `/_internal/ui/v1/workspaces/${data.workspaceId}/files`
+      const options = { deniedStatuses: [403], mapNotFound: true as const, errorMessage: 'Unable to load file metadata' }
+      const session = { onUnauthorized: () => clearSessionCookies() }
+      const detail = await loadAuthedGet<FileDetailContext, true>(context, {
+        ...options, path: path + '/' + encodeURIComponent(data.fileId),
+      }, session)
+      if (detail.status !== 'ok') return detail
+      const list = await loadAuthedGet<FilesListContext, true>(context, { ...options, path }, session)
+      if (list.status !== 'ok') return list
+      const { canUpload, operationId, recovery } = list.data
+      if (!list.data.canRead || list.data.workspaceId !== data.workspaceId || detail.data.workspaceId !== data.workspaceId) {
+        return { status: 'denied' }
+      }
+      return {
+        status: 'ok', csrf: context.csrfCookie,
+        context: {
+          ...detail.data, canUpload, operationId, recovery,
+          versions: result.data.map(({ name, ...row }) => ({ ...row, originalName: name })),
+        },
+      }
+    }
     return {
       status: 'ok',
       context: result.data,

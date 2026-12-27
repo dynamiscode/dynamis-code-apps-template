@@ -29,6 +29,7 @@ func ParseReceivableID(value string) (ReceivableID, error) {
 type Receivable struct {
 	ID                     ReceivableID    `json:"id"`
 	ClientID               int64           `json:"clientId"`
+	ClientName             string          `json:"-"`
 	EngagementID           *int64          `json:"engagementId,omitempty"`
 	AmountMinor            int64           `json:"amountMinor,string"`
 	AppliedMinor           int64           `json:"appliedMinor,string"`
@@ -168,11 +169,11 @@ func (s *Service) CanCorrectReceivable(ctx context.Context, actor identity.Princ
 	}
 	return true, nil
 }
-func receivableScan(row interface{ Scan(...any) error }, asOf string) (Receivable, error) {
+func receivableScan(row interface{ Scan(...any) error }, asOf string, extra ...any) (Receivable, error) {
 	var r Receivable
 	var engagement sql.NullInt64
 	var canceled bool
-	err := row.Scan(&r.ID, &r.ClientID, &engagement, &r.AmountMinor, &r.Currency, &r.IssueOn, &r.DueOn, &canceled, &r.Revision, &r.CreatedBy, &r.CreatedAt)
+	err := row.Scan(append([]any{&r.ID, &r.ClientID, &engagement, &r.AmountMinor, &r.Currency, &r.IssueOn, &r.DueOn, &canceled, &r.Revision, &r.CreatedBy, &r.CreatedAt}, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, identity.ErrNotFound
 	}
@@ -464,6 +465,10 @@ func (s *Service) ListReceivables(ctx context.Context, actor identity.Principal,
 	return s.ListReceivablesFiltered(ctx, actor, workspace, asOf, page, 0, 0, "")
 }
 func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status string) ([]Receivable, error) {
+	return s.ListReceivablesByAge(ctx, actor, workspace, asOf, page, clientID, engagementID, status, "")
+}
+
+func (s *Service) ListReceivablesByAge(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, asOf string, page int, clientID, engagementID int64, status, age string) ([]Receivable, error) {
 	ctx = withReadFeatureAccess(ctx)
 	if page < 1 || page > 10000 || clientID < 0 || engagementID < 0 || (status != "" && status != "open" && status != "due" && status != "overdue" && status != "canceled" && status != "partial" && status != "paid" && status != "unknown") {
 		return nil, ErrInvalidInput
@@ -488,7 +493,19 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 	if err != nil {
 		return nil, err
 	}
-	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50, all, own)
+	issuedBy := asOf
+	if age != "" {
+		if age != "30" && age != "60" && age != "90" {
+			return nil, ErrInvalidInput
+		}
+		days, _ := strconv.Atoi(age)
+		date, err := time.Parse(time.DateOnly, asOf)
+		if err != nil {
+			return nil, ErrInvalidInput
+		}
+		issuedBy = date.AddDate(0, 0, -days).Format(time.DateOnly)
+	}
+	args := append(scope, clientID, engagementID, status, asOf, (page-1)*50, all, own, issuedBy)
 	preflightScope := strings.NewReplacer("$12", "$9", "$13", "$10").Replace(receivableTransactionsVisible)
 	preflightArgs := append(scope, clientID, engagementID, all, own)
 	heldRows, err := tx.QueryContext(ctx, `SELECT DISTINCT r.id FROM finance_receivables r JOIN finance_provider_collections c ON c.workspace_id=r.workspace_id AND c.receivable_id=r.id WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+preflightScope+` AND ($7=0 OR r.client_id=$7) AND ($8=0 OR r.engagement_id=$8)`, preflightArgs...)
@@ -555,14 +572,16 @@ func (s *Service) ListReceivablesFiltered(ctx context.Context, actor identity.Pr
 		}
 	}
 	applied := `COALESCE((SELECT SUM(a.amount_minor) FROM finance_receipt_allocations a WHERE a.workspace_id=r.workspace_id AND a.receivable_id=r.id AND a.effective_on<=$10),0)+COALESCE((SELECT SUM(c.amount_minor) FROM finance_provider_collections c WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND c.collected_on<=$10),0)-COALESCE((SELECT SUM(f.amount_minor) FROM finance_provider_refunds f JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id WHERE c.workspace_id=r.workspace_id AND c.receivable_id=r.id AND f.effective_on<=$10),0)`
-	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables r WHERE r.workspace_id=$1 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR $9=CASE WHEN `+heldCondition+` THEN 'unknown' WHEN canceled THEN 'canceled' WHEN `+applied+`>=r.amount_minor THEN 'paid' WHEN `+applied+`>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT `+receivableFields+`, (SELECT c.display_name FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id) FROM finance_receivables r WHERE r.workspace_id=$1 AND r.issue_on<=$14 AND `+receivableVisible+` AND `+receivableTransactionsVisible+` AND ($7=0 OR client_id=$7) AND ($8=0 OR engagement_id=$8) AND ($9='' OR $9=CASE WHEN `+heldCondition+` THEN 'unknown' WHEN canceled THEN 'canceled' WHEN `+applied+`>=r.amount_minor THEN 'paid' WHEN `+applied+`>0 THEN 'partial' WHEN due_on<>'' AND due_on=$10 THEN 'due' WHEN due_on<>'' AND due_on<$10 THEN 'overdue' ELSE 'open' END) ORDER BY id DESC LIMIT 51 OFFSET $11`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	result := []Receivable{}
 	for rows.Next() {
-		r, err := receivableScan(rows, asOf)
+		var clientName string
+		r, err := receivableScan(rows, asOf, &clientName)
+		r.ClientName = clientName
 		if err != nil {
 			return nil, err
 		}

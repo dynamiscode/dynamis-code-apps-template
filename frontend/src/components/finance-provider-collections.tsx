@@ -73,8 +73,11 @@ export function ProviderCollectionsSection({history,pending,categories,canReadSt
   {saved==='provider-refund'&&<p role="status">{t('Collection refund recorded.','Reembolso del cobro registrado.')}</p>}
   {!mode&&!activeRefund&&(!history?<p role="alert">{t('Collection history is unavailable.','El historial de cobros no está disponible.')}</p>:history.collections.length===0?<p>{t('No collections identified.','No hay cobros identificados.')}</p>:<ul>{history.collections.map(c=><li key={c.id}>{c.amount} · {c.collectedOn} · {c.provider} · {c.providerReference} {c.providerAccount && `· ${c.providerAccount} · ${c.providerEnvironment} · ${c.providerObjectType}`} {c.reason && `· ${t('Reason','Motivo')}: ${c.reason}`} · {c.reconciliationRequired ? t('Reconciliation required','Requiere conciliación') : c.settlementId ? <><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(c.settlementId)}${returnContext}`}>{t('Settlement','Liquidación')} {c.settlementId}</a></> : c.inTransitMinor==='0' ? t('Fully refunded','Reembolsado por completo') : t('In transit','En tránsito')}{csrf&&<button type="button" className="ml-2 min-h-11 underline underline-offset-4" onClick={() => setActiveRefund(c)}>{t('View refunds or record a refund','Ver reembolsos o registrar un reembolso')}</button>}{renderCollectionTrace(c)}</li>)}</ul>)}
   {!mode&&activeRefund&&csrf&&<ProviderRefundPanel collection={activeRefund} workspaceId={workspaceIdNumber} receivableId={activeRefund.receivableId} csrf={csrf} locale={locale} operationKey={`${operationKey}-refund-${activeRefund.id}`} returnHref={returnHref} onClose={() => setActiveRefund(null)} onSaved={() => { setActiveRefund(null); void finish('provider-refund') }} />}
+  {!mode&&!activeRefund&&history?.collections.some(c=>c.provider==='stripe'&&c.reconciliationRequired)&&<h3 className="font-semibold">{t('Processor exceptions','Excepciones del procesador')}</h3>}
   {!mode&&!activeRefund&&history?.collections.filter(c=>c.provider==='stripe'&&c.reconciliationRequired).map(c=><div key={`hold-${c.id}`} className="space-y-2">
    <p role="status">{c.settlementId ? t('Reconciliation required for a settled collection','Se requiere conciliación para un cobro liquidado') : t('Reconciliation required; settlement is on hold','Se requiere conciliación; la liquidación está retenida')}: {c.providerReference} · {c.amount}</p>
+   <p>{c.provider} · {c.clientName} · {c.providerAccount} · {c.providerEnvironment} · {c.collectedOn} · {c.currency}</p>
+   {c.attestations?.map(a=><p key={a.id}>{t('Evidence','Evidencia')} · {a.evidenceReference} · {a.createdAt}</p>)}
    {history.canAttest&&csrf&&<details><summary>{t('Review evidence','Revisar evidencia')}</summary><AttestationForm collection={c} workspaceId={workspaceIdNumber} receivableId={c.receivableId} csrf={csrf} locale={locale} operationKey={`${operationKey}-attest-${c.id}`} returnHref={returnHref} onSaved={() => void finish('provider-attestation')} /></details>}
   </div>)}
   {!mode&&!activeRefund&&history?.canIdentify&&csrf&&<p><a href={identifyHref}>{t('Identify a collection','Identificar un cobro')}</a></p>}
@@ -199,6 +202,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
   accountId: t('Bank account ID','ID de cuenta bancaria'),
  }
  const settled = Boolean((context?.collection.settlementId ?? collection.settlementId))
+ const duplicate=context?.refunds.refunds.find(item=>item.reference===draft.reference.trim()&&item.reference!=='')
  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
  useEffect(() => {
   const first = REFUND_FIELD_ORDER.find(field => fieldErrors[field])
@@ -222,7 +226,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
  }, [workspaceId, receivableId, collection.id, locale])
  async function review(event?: FormEvent<HTMLFormElement>) {
   event?.preventDefault()
-  if (busy) return
+  if (busy || duplicate) return
   setError(null); setFieldErrors({}); setBusy(true)
   try {
    const outcome = await reviewProviderRefund({ data: { workspaceId, receivableId, collectionId: collection.id, csrf, draft } })
@@ -284,7 +288,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
   <p>{context.collection.amount} · {context.collection.collectedOn} · {context.collection.provider} · {context.collection.providerReference}</p>
   {context.settlement ? <p>{t('Settlement date','Fecha de liquidación')}: {context.settlement.settledOn} · {t('Original fees','Comisiones originales')}: {context.settlement.fee} · <a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/settlements/${encodeURIComponent(context.collection.settlementId ?? '')}`}>{t('View settlement','Ver liquidación')}</a></p> : null}
   <h3 className="text-lg font-semibold">{t('Previous refunds','Reembolsos anteriores')}</h3>
-  {context.refunds.refunds.length ? <ul>{context.refunds.refunds.map(item => <li key={`${item.reference}-${item.effectiveOn}`}>{item.amount} · {item.effectiveOn} · {item.reference} {item.movementId ? <a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/accounts/${encodeURIComponent(item.accountId)}#movement-${encodeURIComponent(item.movementId)}`}>{t('Bank movement','Movimiento bancario')}</a> : null}</li>)}</ul> : <p>{t('No refunds recorded.','No hay reembolsos registrados.')}</p>}
+  {context.refunds.refunds.length ? <ul>{context.refunds.refunds.map(item => <li id={`refund-record-${encodeURIComponent(item.reference)}`} tabIndex={-1} key={`${item.reference}-${item.effectiveOn}`}>{item.amount} · {item.effectiveOn} · {item.reference} {item.movementId ? <a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/accounts/${encodeURIComponent(item.accountId)}#movement-${encodeURIComponent(item.movementId)}`}>{t('Bank movement','Movimiento bancario')}</a> : null}</li>)}</ul> : <p>{t('No refunds recorded.','No hay reembolsos registrados.')}</p>}
  </div> : null
  const submittedDetails = <dl>
   {REFUND_DISPLAY_FIELDS.map(field => <div key={field}><dt>{labels[field]}</dt><dd>{shownDraft[field] || '—'}</dd></div>)}
@@ -307,7 +311,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
   <input type="hidden" name="operationKey" value={operationKey} />
   {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
   <div className="flex flex-wrap gap-2">
-   <button className={buttonVariants()} type="button" disabled={busy} onClick={() => void confirm()}>{t('Confirm refund','Confirmar reembolso')}</button>
+   <button className={buttonVariants()} type="button" disabled={busy} onClick={() => void confirm()}>{t('Confirm refund record','Registrar reembolso realizado')}</button>
    <button className={buttonVariants({ variant: 'secondary' })} type="button" disabled={busy} onClick={() => { setDraft(reviewDraft); setFieldErrors({}); setError(null); setStage('edit') }}>{t('Edit refund','Editar reembolso')}</button>
   </div>
   {closeLink}
@@ -336,6 +340,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
   {original}
   {context ? <p>{t('Remaining refundable amount','Importe reembolsable restante')}: {context.refunds.remaining}</p> : null}
   <p>{t('This records a refund already made. It does not contact the provider or initiate a refund.','Esto registra un reembolso ya realizado. No contacta al proveedor ni inicia un reembolso.')}</p>
+  {duplicate&&<p role="alert"><a className="underline" href={`#refund-record-${encodeURIComponent(duplicate.reference)}`}>{t('Reference already recorded. View refund','Referencia ya registrada. Ver reembolso')} · {duplicate.amount} · {duplicate.effectiveOn}</a></p>}
   {settled ? <p><a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/accounts`} target="_blank" rel="noreferrer">{t('Find a bank account','Buscar una cuenta bancaria')}</a></p> : null}
   <input type="hidden" name="operationKey" value={operationKey} />
   {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
@@ -364,7 +369,7 @@ function ProviderRefundPanel({ collection, workspaceId, receivableId, csrf, loca
      {errorCode ? <p id={`refund-${field}-error`}>{refundFieldErrorText(errorCode, locale)}</p> : null}
     </div>
    })}
-   <button className={buttonVariants()} type="submit" disabled={busy}>{t('Review refund','Revisar reembolso')}</button>
+   <button className={buttonVariants()} type="submit" disabled={busy||!!duplicate}>{t('Review refund','Revisar reembolso')}</button>
   </form>
   {closeLink}
  </section>
@@ -586,7 +591,7 @@ function ProviderSettlementForm({ workspaceId, currency, csrf, operationKey, loc
   <p>{t('Select collections in the same currency. Amounts in transit are net of recorded refunds. The evidenced deposit must equal funds in transit minus fees plus adjustments.','Selecciona cobros de la misma moneda. Los importes en tránsito descuentan los reembolsos registrados. El depósito comprobado debe ser igual a los fondos en tránsito menos comisiones más ajustes.')}</p>
   {selectedSummary}
   <input type="hidden" name="accountId" value={account.id} />
-  {eligible.length===0?<p>{t('No eligible unsettled collections.','No hay cobros pendientes elegibles.')}</p>:<fieldset className="space-y-2"><legend>{t('Collections to settle','Cobros a liquidar')}</legend>{eligible.map(c=><div key={c.id}><label className="block space-y-1"><input className="size-4 accent-primary" type="checkbox" name="collectionIds" value={c.id} checked={selected.includes(c.id)} onChange={event => toggleSelected(c.id, event.target.checked)} /> {t('In transit','En tránsito')}: {c.inTransit ?? c.amount} · {t('Original','Original')}: {c.amount} · {c.collectedOn} · {c.provider} · {c.providerReference}</label><a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/receivables/${encodeURIComponent(c.receivableId)}`}>{t('Receivable','Cuenta por cobrar')} {c.receivableId}</a></div>)}</fieldset>}
+  {eligible.length===0?<p>{t('No eligible unsettled collections.','No hay cobros pendientes elegibles.')}</p>:<fieldset className="space-y-2"><legend>{t('Collections to settle','Cobros a liquidar')}</legend>{eligible.map(c=><div key={c.id}><label className="block space-y-1"><input className="size-4 accent-primary" type="checkbox" name="collectionIds" value={c.id} checked={selected.includes(c.id)} onChange={event => toggleSelected(c.id, event.target.checked)} /> {t('In transit','En tránsito')}: {c.inTransit ?? c.amount} · {t('Original','Original')}: {c.amount} · {c.collectedOn} · {c.provider} · {c.providerReference} · {c.clientName} · {c.providerAccount} · {c.providerEnvironment}</label><a href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/receivables/${encodeURIComponent(c.receivableId)}`}>{t('Receivable','Cuenta por cobrar')} {c.receivableId}</a></div>)}</fieldset>}
   <p>{t('Bank account','Cuenta bancaria')}: {account.name} ({account.currency})</p>
   <div><label className="block space-y-1">{t('Settlement date','Fecha de liquidación')} <Input name="settledOn" type="date" value={draft.settledOn} onChange={event => setField('settledOn', event.target.value)} required /></label></div>
   <div><label className="block space-y-1">{t('Reason for past date','Motivo de fecha pasada')} <Input name="reason" value={draft.reason} onChange={event => setField('reason', event.target.value)} /></label></div>

@@ -519,6 +519,19 @@ func TestPrivateUIFileTransferRoutes(t *testing.T) {
 	if err := json.Unmarshal(version.Body.Bytes(), &versionView); err != nil || versionView.Status != "ready" {
 		t.Fatalf("ui version body = %s, %v", version.Body.String(), err)
 	}
+	history := httptest.NewRecorder()
+	mux.ServeHTTP(history, httptest.NewRequest(http.MethodGet, base+"/"+fileID+"/versions", nil))
+	var screen struct {
+		FileID      string        `json:"fileId"`
+		CanUpload   bool          `json:"canUpload"`
+		OperationID string        `json:"operationId"`
+		Versions    []FileVersion `json:"versions"`
+	}
+	if err := json.Unmarshal(history.Body.Bytes(), &screen); err != nil || history.Code != http.StatusOK ||
+		screen.FileID != fileID || !screen.CanUpload || screen.OperationID == "" || len(screen.Versions) != 2 ||
+		screen.Versions[0].OriginalName != "report.txt" || screen.Versions[0].VersionNumber != 2 {
+		t.Fatalf("invalid private version history: status=%d err=%v", history.Code, err)
+	}
 	versionDownload := httptest.NewRecorder()
 	mux.ServeHTTP(versionDownload, httptest.NewRequest(http.MethodGet, base+"/"+fileID+"/versions/"+versionView.ID+"/content", nil))
 	if versionDownload.Code != http.StatusOK || versionDownload.Body.String() != "later" {

@@ -567,7 +567,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum }: { workspaceIdNum: numbe
               <p className="mt-4">{labels.empty}</p>
             ) : (
               <>
-                <p id="invitation-table-scroll-help" className="mt-2 text-sm text-muted-foreground">{labels.tableScroll}</p>
+                <p id="invitation-table-scroll-help" className="sr-only">{labels.tableScroll}</p>
                 <div
                   className="mt-4 max-w-full overflow-x-auto"
                   tabIndex={0} role="region" aria-labelledby="invitation-list-title"

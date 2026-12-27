@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Search, type LucideIcon } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
+  CommandGroup,
+  CommandGroupLabel,
   CommandInput,
   CommandItem,
   CommandItemIcon,
@@ -15,7 +17,7 @@ import { controlClass, disabledClass, focusRingClass } from './ui/class-names'
 import { Dialog } from './ui/dialog'
 import { Kbd } from './ShortcutsHelp'
 
-export type CommandDestination = { label: string; href: string; icon?: LucideIcon }
+export type CommandDestination = { label: string; href: string; icon?: LucideIcon; keywords?: string[]; category?: string }
 
 const LABELS = createLabels({
   title: 'Command palette',
@@ -32,8 +34,7 @@ const LABELS = createLabels({
 })
 
 /**
- * ⌘K palette over a static destination list (AppShell's already
- * permission-filtered workspace + account links; no server search).
+ * ⌘K searches permitted destinations and records already loaded for this view.
  * Owns its open state + global ⌘K/Ctrl+K toggle; the SDK Command inside
  * the transformed Dialog owns filtering, highlight and arrow keys, and
  * Dialog's initialFocusRef focuses its input. The sidebar links
@@ -47,12 +48,18 @@ const LABELS = createLabels({
  * listener already matches SDK guard semantics: repeat and composing
  * ignored, Meta/Ctrl only, Alt/Shift rejected, runs from text fields.
  */
-export function CommandPalette({ destinations, locale }: { destinations: readonly CommandDestination[]; locale: Locale }) {
+export function CommandPalette({ destinations, locale, triggerRef }: { destinations: readonly CommandDestination[]; locale: Locale; triggerRef?: Ref<HTMLButtonElement> }) {
   const labels = LABELS[locale]
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const groups = new Map<string, CommandDestination[]>()
+  for (const item of destinations) {
+    const group = item.category ?? (locale === 'es' ? 'Destinos' : 'Destinations')
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group)!.push(item)
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -75,6 +82,7 @@ export function CommandPalette({ destinations, locale }: { destinations: readonl
   return (
     <>
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="sm"
@@ -98,10 +106,10 @@ export function CommandPalette({ destinations, locale }: { destinations: readonl
           query={query}
           onQueryChange={(next) => setQuery(next)}
           onAction={(value) => {
-            const dest = destinations.find((d) => d.href === value)
+            const dest = destinations.find((d) => d.href + ' ' + d.label === value)
             if (!dest) return
             close()
-            void navigate({ to: dest.href })
+            void navigate({ href: dest.href })
           }}
         >
           <CommandInput
@@ -112,20 +120,26 @@ export function CommandPalette({ destinations, locale }: { destinations: readonl
           />
           <CommandEmpty className="mt-4 text-sm text-muted-foreground">{labels.empty}</CommandEmpty>
           <CommandList className="mt-2 max-h-80 overflow-y-auto">
-            {destinations.map((dest) => (
-              <CommandItem
-                key={dest.href}
-                value={dest.href}
-                label={dest.label}
-                className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-accent hover:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:font-semibold data-[highlighted]:text-accent-foreground"
-              >
-                {dest.icon ? (
-                  <CommandItemIcon>
-                    <dest.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-                  </CommandItemIcon>
-                ) : null}
-                {dest.label}
-              </CommandItem>
+            {Array.from(groups, ([category, items]) => (
+              <CommandGroup key={category}>
+                <CommandGroupLabel className="mt-2 px-3 text-sm font-semibold">{category}</CommandGroupLabel>
+                {items.map((dest) => (
+                  <CommandItem
+                    key={dest.href + dest.label}
+                    value={dest.href + ' ' + dest.label}
+                    label={dest.label}
+                    keywords={dest.keywords}
+                    className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left hover:bg-accent hover:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:font-semibold data-[highlighted]:text-accent-foreground"
+                  >
+                    {dest.icon ? (
+                      <CommandItemIcon>
+                        <dest.icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+                      </CommandItemIcon>
+                    ) : null}
+                    {dest.label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
             ))}
           </CommandList>
         </Command>

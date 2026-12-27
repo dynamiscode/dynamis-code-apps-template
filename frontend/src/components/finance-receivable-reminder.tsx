@@ -19,6 +19,7 @@ const REASON_LABELS: Record<string, { en: string; es: string }> = {
   'receivable-unavailable': { en: 'The receivable is no longer available.', es: 'La cuenta por cobrar ya no está disponible.' },
   'consent-withdrawn': { en: 'An operational communication withdrawal is recorded.', es: 'Hay una retirada de comunicación operativa registrada.' },
   'consent-missing': { en: 'No approved operational lawful basis is recorded.', es: 'No hay base legal operativa aprobada registrada.' },
+  'grant-unconfirmed': { en: 'Explicit permission is unconfirmed. Check operational settings.', es: 'Permiso explícito sin confirmar. Revisa la configuración operativa.' },
   'email-unverified': { en: 'The recipient address is not verified.', es: 'La dirección del destinatario no está verificada.' },
   'address-mismatch': { en: 'The recipient address changed.', es: 'La dirección del destinatario cambió.' },
   'address-changed': { en: 'The recipient address changed.', es: 'La dirección del destinatario cambió.' },
@@ -67,8 +68,8 @@ export function ReceivableReminderSection({ workspaceId, receivableId, reminder:
   if (!reminder) return null
   const statusText = reminder.status ? labelFor(STATUS_LABELS, reminder.status, locale, t('Status unavailable', 'Estado no disponible')) : t('Not scheduled', 'No programado')
   const reasonText = reminder.reason ? labelFor(REASON_LABELS, reminder.reason, locale, reminder.reason) : ''
-  const eligibilityText = reminder.eligible ? t('Eligible', 'Elegible') : labelFor(REASON_LABELS, reminder.eligibilityReason, locale, t('Not eligible', 'No elegible'))
-  const timeZone = reminder.scheduledFor ? `${reminder.scheduledFor.replace('T', ' ').replace(/Z$/, ' UTC')}` : ''
+  const eligibilityText = reminder.eligible ? t('Document eligible', 'Documento elegible') : labelFor(REASON_LABELS, reminder.eligibilityReason, locale, t('Not eligible', 'No elegible'))
+  const timeZone = reminder.status === 'pending' && reminder.scheduledFor ? `${reminder.scheduledFor.replace('T', ' ').replace(/Z$/, ' UTC')}` : ''
   async function reconcile() {
     setError(null)
     setSaved(false)
@@ -105,13 +106,18 @@ export function ReceivableReminderSection({ workspaceId, receivableId, reminder:
   return (
     <section aria-labelledby="receivable-reminder-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card sm:p-6">
       <h2 id="receivable-reminder-heading" className="text-xl font-bold">{t('Overdue reminder', 'Recordatorio de vencimiento')}</h2>
+      <a className="underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/settings/receivable-reminders`}>{t('Reminder settings','Configurar recordatorios')}</a>
+      <a className="underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/clients/${reminder.clientId}`}>{t('Review recipient and permission in client profile','Revisar destinatario y permiso en la ficha del cliente')}</a>
       <p>{t('One operational email can remind the client after the due date using the approved template and lawful basis. It is not a payment request or a charge.', 'Un correo operativo puede recordar al cliente después del vencimiento usando la plantilla y base legal aprobadas. No es una solicitud de pago ni un cargo.')}</p>
       <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
         <div><dt className="text-muted-foreground">{t('Reminder status', 'Estado del recordatorio')}</dt><dd>{statusText}</dd></div>
         <div><dt className="text-muted-foreground">{t('Eligibility', 'Elegibilidad')}</dt><dd>{eligibilityText}</dd></div>
         {reminder.dueOn ? <div><dt className="text-muted-foreground">{t('Due date', 'Vencimiento')}</dt><dd>{reminder.dueOn}</dd></div> : null}
-        {timeZone ? <div><dt className="text-muted-foreground">{t('Scheduled for', 'Programado para')}</dt><dd>{timeZone}</dd></div> : null}
+        {reminder.eligible && reminder.status === 'pending' && <div><dt>{t('Recipient','Destinatario')}</dt><dd>{reminder.recipient || labelFor(REASON_LABELS,reminder.recipientReason||'',locale,t('Recipient unavailable','Destinatario no disponible'))}</dd></div>}
+        {timeZone ? <div><dt className="text-muted-foreground">{t('Scheduled check', 'Comprobación programada')}</dt><dd>{timeZone}</dd></div> : null}
         {reminder.attemptCount > 0 ? <div><dt className="text-muted-foreground">{t('Attempts', 'Intentos')}</dt><dd>{reminder.attemptCount}</dd></div> : null}
+        {reminder.lastAttemptAt&&<div><dt>{t('Last attempt','Último intento')}</dt><dd>{reminder.lastAttemptAt}</dd></div>}
+        {reminder.completedAt&&<div><dt>{t('Completed','Finalizado')}</dt><dd>{reminder.completedAt}</dd></div>}
       </dl>
       {reasonText ? <p role="status">{t('Reason', 'Motivo')}: {reasonText}</p> : null}
       {reminder.reconciliationNote ? <p>{t('Reconciliation note', 'Nota de conciliación')}: {reminder.reconciliationNote}</p> : null}

@@ -1,3 +1,8 @@
+import { useQuery } from '@tanstack/react-query'
+import { loadProviderCollectionsPage } from '../../../../../server/finance-provider-collections'
+import { ReceivableClient } from '../../../../../components/ReceivableClient'
+import { useState } from 'react'
+import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadReceivables } from '../../../../../server/finance-receivables'
@@ -5,17 +10,46 @@ import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { InternalLink as Link } from '../-internal-link'
 
 const queryId = z.union([z.string(), z.number()]).transform(String).optional().catch(undefined)
-const schema = z.object({ asOf: z.string().optional().catch(undefined), clientId: queryId, engagementId: queryId, status: z.string().optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) })
+const schema = z.object({ asOf: z.string().optional().catch(undefined), clientId: queryId, engagementId: queryId, age:queryId,status: z.string().optional().catch(undefined), page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined) })
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/receivables/')({
  validateSearch: schema,
- loaderDeps: ({search}) => ({asOf:search.asOf ?? '',clientId:search.clientId,engagementId:search.engagementId,status:search.status,page:search.page ?? 1}),
+ loaderDeps: ({search}) => ({asOf:search.asOf ?? '',clientId:search.clientId,engagementId:search.engagementId,age:search.age,status:search.status,page:search.page ?? 1}),
  staleTime: 0,
  loader: async ({params,deps}) => { const workspaceId=Number(params.workspaceId); if(!Number.isSafeInteger(workspaceId)||workspaceId<1)return {status:'denied' as const}; const result=await loadReceivables({data:{workspaceId,...deps}}); if(result.status==='signed-out')throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/receivables`}); return result },
  component: Page,
 })
+function ProcessorExceptions({workspaceId,base,locale}:{workspaceId:number;base:string;locale:string}) {
+ const t=(en:string,es:string)=>locale==='es'?es:en
+ const [open,setOpen]=useState(false)
+ const [after,setAfter]=useState('')
+ const page=useQuery({
+  queryKey:['processor-exceptions',workspaceId,after],
+  queryFn:()=>loadProviderCollectionsPage({data:{workspaceId,after}}),
+  enabled:open,
+ })
+ const data=page.data?.kind==='ok'?page.data.data:null
+ const rows=data?.collections.filter(c=>c.reconciliationRequired)??[]
+ return <details onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary>{t('Unsettled processor exceptions','Cobros del procesador por revisar')}</summary>
+  {open&&(page.isPending?<p role="status">{t('Loading…','Cargando…')}</p>:!data?<p role="alert">{t('Review unavailable or unauthorized.','Revisión no disponible o no autorizada.')}</p>:<>
+   <p>{t('Compare the client, reference and evidence before identifying a collection.','Compara cliente, referencia y evidencia antes de identificar un cobro.')}</p>
+   {!rows.length&&<p role="status">{t('No exceptions on this page.','Sin incidencias en esta página.')}</p>}
+   <ul className="divide-y">{rows.map(c=><li key={c.id} className="py-3">
+    <Link href={`${base}/${encodeURIComponent(c.receivableId)}?${new URLSearchParams({reviewId:JSON.stringify(c.id)})}`}>{c.clientName} · {c.providerReference} · {c.amount}</Link>
+    <p>{c.provider} · {c.providerEnvironment} · {c.collectedOn} · {t('Reconciliation required','Requiere conciliación')}</p>
+    {c.attestations?.map(a=><p key={a.id}>{a.evidenceReference} · {a.createdAt}</p>)}
+   </li>)}</ul>
+   {after&&<button type="button" onClick={()=>setAfter('')}>{t('First page','Primera página')}</button>}
+   {data.nextCursor&&<button type="button" onClick={()=>setAfter(data.nextCursor)}>{t('Next page','Página siguiente')}</button>}
+  </>)}
+ </details>
+}
+
 function Page(){
+ const pageLocale = useLocale()
  const result=Route.useLoaderData(); const {workspaceId}=Route.useParams(); const search=Route.useSearch(); const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables`; const query=new URLSearchParams(); for(const [key,value] of Object.entries(search)) if(value)query.set(key,String(value)); const suffix=query.toString()?`?${query}`:''
+ const [scope,setScope]=useState({clientId:search.clientId??'',engagementId:search.engagementId??''})
  if(result.status!=='ok')return <div><h1>Receivables unavailable</h1><p>You cannot view receivables in this workspace.</p></div>
- const t=(en:string,es:string)=>result.data.locale==='es'?es:en; const status=(s:string)=>({open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada'),unknown:t('Unknown — reconciliation required','Desconocido — requiere conciliación')}[s]??s); const items=result.data.receivables
- return <div className="space-y-6"><h1 className="text-2xl font-bold">{t('Receivables','Cuentas por cobrar')}</h1><p>{t('Receivables are amounts expected from clients, not payments received.','Las cuentas por cobrar son importes esperados de clientes, no pagos recibidos.')}</p>{result.data.canCreate&&<Link href={`${base}/new${suffix}`}>{t('Create receivable','Crear cuenta por cobrar')}</Link>}<form method="get" className="flex flex-wrap gap-3"><label>{t('As of','A fecha de')} <input type="date" name="asOf" defaultValue={search.asOf}/></label><label>{t('Client ID','ID de cliente')} <input name="clientId" inputMode="numeric" defaultValue={search.clientId}/></label><label>{t('Engagement ID','ID de gestión')} <input name="engagementId" inputMode="numeric" defaultValue={search.engagementId}/></label><label>{t('Status','Estado')} <select name="status" defaultValue={search.status ?? ''}><option value="">{t('All','Todos')}</option>{['open','due','overdue','canceled'].map(s=><option key={s} value={s}>{status(s)}</option>)}</select></label><button type="submit">{t('Apply filters','Aplicar filtros')}</button></form>{!result.data.canRead?<p>{t('You can create receivables but cannot view them.','Puedes crear cuentas por cobrar, pero no verlas.')}</p>:items.length===0?<p>{t('No receivables match these filters.','No hay cuentas por cobrar con estos filtros.')}</p>:<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{t('Client','Cliente')}</th><th>{t('Amount','Importe')}</th><th>{t('Due date','Vencimiento')}</th><th>{t('Status','Estado')}</th><th>{t('As of','A fecha de')}</th></tr></thead><tbody>{items.map(v=><tr key={v.id}><td><Link href={`${base}/${encodeURIComponent(v.id)}${suffix}`}>{v.clientId}</Link></td><td>{v.amount}</td><td>{v.dueOn||t('No due date','Sin vencimiento')}</td><td>{status(v.status)}</td><td>{v.asOf}</td></tr>)}</tbody></table></div>}{(result.data.page>1||result.data.hasNext)&&<nav aria-label={t('Receivable pages','Páginas de cuentas por cobrar')}>{result.data.page>1&&<Link href={`${base}?${new URLSearchParams({...Object.fromEntries(query),page:String(result.data.page-1)})}`}>{t('Previous','Anterior')}</Link>} <span>{t('Page','Página')} {result.data.page}</span> {result.data.hasNext&&<Link href={`${base}?${new URLSearchParams({...Object.fromEntries(query),page:String(result.data.page+1)})}`}>{t('Next','Siguiente')}</Link>}</nav>}</div>
+ const t=(en:string,es:string)=>pageLocale==='es'?es:en; const status=(s:string)=>({partial:t('Partial','Parcial'),paid:t('Paid','Pagada'),open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada'),unknown:t('Unknown — reconciliation required','Desconocido — requiere conciliación')}[s]??s); const items=result.data.receivables
+ return <div className="space-y-6"><h1 className="text-2xl font-bold">{t('Receivables','Cuentas por cobrar')}</h1><p>{t('Receivables are amounts expected from clients, not payments received.','Las cuentas por cobrar son importes esperados de clientes, no pagos recibidos.')}</p>{result.data.canCreate&&<Link href={`${base}/new${suffix}`}>{t('Create receivable','Crear cuenta por cobrar')}</Link>}{result.data.canRead&&<ProcessorExceptions workspaceId={Number(workspaceId)} base={base} locale={pageLocale}/>}<form method="get" className="flex flex-wrap gap-3"><label>{t('As of','A fecha de')} <input type="date" name="asOf" defaultValue={search.asOf}/></label><details open={!!scope.clientId}><summary className="min-h-11 cursor-pointer py-2 underline">{t('Filter by client','Filtrar por cliente')}</summary><ReceivableClient workspaceId={Number(workspaceId)} locale={pageLocale} {...scope} change={(clientId,engagementId)=>setScope({clientId,engagementId})}/></details><label>{t('Days since issue','Antigüedad desde la emisión')} <select name="age" defaultValue={search.age??''}><option value="">{t('All','Todas')}</option>{[30,60,90].map(days=><option key={days} value={days}>{days}+ {t('days','días')}</option>)}</select></label><label>{t('Status','Estado')} <select name="status" defaultValue={search.status ?? ''}><option value="">{t('All','Todos')}</option>{['open','due','overdue','partial','paid','canceled','unknown'].map(s=><option key={s} value={s}>{status(s)}</option>)}</select></label><button type="submit">{t('Apply filters','Aplicar filtros')}</button><Link href={base}>{t('Clear filters','Quitar filtros')}</Link></form>{!result.data.canRead?<p>{t('You can create receivables but cannot view them.','Puedes crear cuentas por cobrar, pero no verlas.')}</p>:items.length===0?<p>{t('No receivables match these filters.','No hay cuentas por cobrar con estos filtros.')}</p>:<div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{t('Client','Cliente')}</th><th>{t('Amount','Importe')}</th><th>{t('Due date','Vencimiento')}</th><th>{t('Status','Estado')}</th><th>{t('As of','A fecha de')}</th></tr></thead><tbody>{items.map(v=><tr key={v.id}><td><Link href={`${base}/${encodeURIComponent(v.id)}${suffix}`}>{v.clientName||v.clientId} · {v.issueOn}</Link></td><td>{v.amount}</td><td>{v.dueOn||t('No due date','Sin vencimiento')}</td><td>{status(v.status)}</td><td>{v.asOf}</td></tr>)}</tbody></table></div>}{(result.data.page>1||result.data.hasNext)&&<nav aria-label={t('Receivable pages','Páginas de cuentas por cobrar')}>{result.data.page>1&&<Link href={`${base}?${new URLSearchParams({...Object.fromEntries(query),page:String(result.data.page-1)})}`}>{t('Previous','Anterior')}</Link>} <span>{t('Page','Página')} {result.data.page}</span> {result.data.hasNext&&<Link href={`${base}?${new URLSearchParams({...Object.fromEntries(query),page:String(result.data.page+1)})}`}>{t('Next','Siguiente')}</Link>}</nav>}</div>
 }

@@ -1,5 +1,7 @@
 # UX decisions for browser work
 
+Choose the surface and sequence using the [interaction rules](interaction-design.md).
+
 Use this guide with the [UX standard](ux.md) before building a new journey or
 changing a meaningful interaction. Assess the whole task, not each control in
 isolation. Product context and observed user needs take precedence over generic

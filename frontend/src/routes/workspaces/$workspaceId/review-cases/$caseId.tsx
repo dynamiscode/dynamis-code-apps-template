@@ -31,7 +31,7 @@ function ReviewCasePage() {
   return <ReviewCaseDetail workspaceId={workspaceId} id={id} caseId={caseId} search={search} />
 }
 
-function ReviewCaseDetail({ workspaceId, id, caseId, search }: { workspaceId: string; id: number; caseId: string; search: z.infer<typeof searchSchema> }) {
+export function ReviewCaseDetail({ workspaceId, id, caseId, search, panel }: { panel?: boolean; workspaceId: string; id: number; caseId: string; search: z.infer<typeof searchSchema> }) {
   const { data } = useSuspenseQuery(reviewDetailOptions({ workspaceId: id, caseId }))
   const labels = useLabels(REVIEW_CASE_LABELS)
   const locale = useLocale()
@@ -41,12 +41,12 @@ function ReviewCaseDetail({ workspaceId, id, caseId, search }: { workspaceId: st
   const value = data.detail.case
   const root = `/workspaces/${encodeURIComponent(workspaceId)}`
   const context = new URLSearchParams({ status: search.status, assigneeId: search.assigneeId, clientId: search.clientId, page: String(search.page) })
-  return <main className="max-w-2xl space-y-5">
+  return <div className="max-w-2xl space-y-5 break-words">
     {backQueue}
-    <a className="underline underline-offset-4" href={`${root}/review-cases?${context}`}>{labels.backCases}</a><h1 className="text-2xl font-semibold">{labels.detail}</h1>
+    {!panel && <><a className="underline underline-offset-4" href={`${root}/review-cases?${context}`}>{labels.backCases}</a><h1 className="text-2xl font-semibold">{labels.detail}</h1></>}
     <dl className="space-y-3"><div><dt className="font-semibold">{labels.reason}</dt><dd>{value.reason}</dd></div><div><dt className="font-semibold">{labels.nextAction}</dt><dd>{value.nextAction}</dd></div><div><dt className="font-semibold">{labels.assignee}</dt><dd>{data.detail.assigneeName || (value.assigneeId === data.detail.currentUserId ? labels.you : labels.noAssignee)}</dd></div><div><dt className="font-semibold">{labels.state}</dt><dd>{value.resolvedAt ? labels.resolved : labels.open}</dd></div>{value.resolvedAt && <div><dt className="font-semibold">{labels.resolution}</dt><dd>{value.resolution}</dd></div>}</dl>
     <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}`}>{labels.returnClient}</a></p>
     {value.sourceId && <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}?timeline_page=${data.detail.sourcePage}#timeline-${encodeURIComponent(value.sourceId)}`}>{labels.source}</a></p>}
-    {data.detail.canResolve && <p><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}/resolve?${context}`}>{labels.resolve}</a></p>}
-  </main>
+    {data.detail.canResolve && <p><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}/resolve?${context}${queueReturn ? `&returnTo=${encodeURIComponent(queueReturn)}` : ''}`}>{labels.resolve}</a></p>}
+  </div>
 }

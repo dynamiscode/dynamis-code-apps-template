@@ -1,3 +1,4 @@
+import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
 })
 
 function AccountsPage() {
+  const pageLocale = useLocale()
   const result = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const search = Route.useSearch()
@@ -31,13 +33,13 @@ function AccountsPage() {
   if (archived) listParams.set('archived', '1')
   if ((search.page ?? 1) > 1) listParams.set('page', String(search.page))
   const context = listParams.toString() ? `?${listParams}` : ''
-  if (result.status !== 'ok') return <div><h1>Accounts</h1><p>You do not have permission to view accounts in this workspace.</p></div>
-  const es = result.data.locale === 'es'
+  const es = pageLocale === 'es'
+  if (result.status !== 'ok') return <div><h1>{es ? 'Cuentas' : 'Accounts'}</h1><p role="alert">{es ? 'No tienes permiso para ver las cuentas de este espacio.' : 'You do not have permission to view accounts in this workspace.'}</p></div>
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-bold">{es ? 'Cuentas' : 'Accounts'}</h1>{result.data.canCreate && <Link className={buttonVariants()} href={`${base}/new${context}`}>{es ? 'Crear cuenta' : 'Create account'}</Link>}</div>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     <nav aria-label={es ? 'Estado de la cuenta' : 'Account status'}><Link href={base} activeOptions={{ exact: true }} aria-current={!archived ? 'page' : undefined}>{es ? 'Activas' : 'Active'}</Link>{' · '}<Link href={`${base}?archived=1`} activeOptions={{ exact: true }} aria-current={archived ? 'page' : undefined}>{es ? 'Archivadas' : 'Archived'}</Link></nav>
-    {!result.data.canRead ? <p>{es ? 'Puedes crear cuentas, pero no verlas.' : 'You can create accounts, but cannot view them.'}</p> : result.data.accounts.length === 0 ? <p>{archived ? (es ? 'No hay cuentas archivadas.' : 'No archived accounts.') : (es ? 'No hay cuentas todavía.' : 'No accounts yet.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{es ? 'Nombre' : 'Name'}</th><th>{es ? 'Moneda' : 'Currency'}</th><th>{es ? 'Saldo actual' : 'Current balance'}</th><th>{es ? 'Estado' : 'Status'}</th></tr></thead><tbody>{result.data.accounts.map(account => <tr key={account.id}><td><Link href={`${base}/${encodeURIComponent(account.id)}${context}`}>{account.name}</Link></td><td>{account.currency}</td><td>{account.balance}</td><td>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</td></tr>)}</tbody></table></div>}
+    {!result.data.canRead ? <p>{es ? 'Puedes crear cuentas, pero no verlas.' : 'You can create accounts, but cannot view them.'}</p> : result.data.accounts.length === 0 ? <p>{archived ? (es ? 'No hay cuentas archivadas.' : 'No archived accounts.') : (es ? 'No hay cuentas todavía.' : 'No accounts yet.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left"><caption className="sr-only">{archived ? (es ? 'Cuentas archivadas' : 'Archived accounts') : (es ? 'Cuentas activas' : 'Active accounts')}</caption><thead><tr><th>{es ? 'Nombre' : 'Name'}</th><th>{es ? 'Moneda' : 'Currency'}</th><th>{es ? 'Saldo actual' : 'Current balance'}</th><th>{es ? 'Estado' : 'Status'}</th></tr></thead><tbody>{result.data.accounts.map(account => <tr key={account.id}><td><Link href={`${base}/${encodeURIComponent(account.id)}${context}`}>{account.name}</Link></td><td>{account.currency}</td><td className="whitespace-nowrap tabular-nums">{account.balance}</td><td>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</td></tr>)}</tbody></table></div>}
     {result.data.canRead && (result.data.page > 1 || result.data.hasNext) && <nav aria-label={es ? 'Páginas de cuentas' : 'Account pages'} className="flex gap-4">{result.data.page > 1 && <Link href={`${base}?${new URLSearchParams({ ...(archived ? { archived: '1' } : {}), page: String(result.data.page - 1) })}`}>{es ? 'Anterior' : 'Previous'}</Link>}<span>{es ? 'Página' : 'Page'} {result.data.page}</span>{result.data.hasNext && <Link href={`${base}?${new URLSearchParams({ ...(archived ? { archived: '1' } : {}), page: String(result.data.page + 1) })}`}>{es ? 'Siguiente' : 'Next'}</Link>}</nav>}
   </div>
 }

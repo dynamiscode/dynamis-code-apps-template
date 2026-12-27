@@ -323,12 +323,12 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
           fields.length === 0 ? (
             <p className="mt-4 text-sm text-muted-foreground">{labels.none}</p>
           ) : (
-            <ul className="settings-records mt-4 grid list-none gap-4 p-0">
+            <ul className="settings-records mt-4 divide-y divide-border list-none p-0">
               {fields.map((field) => {
                 const failed = error !== null && errorTarget === field.id
                 const isChoice = field.type === 'single_choice'
                 return (
-                  <li key={field.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
+                  <li key={field.id} className="settings-record flex flex-col odd:bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{field.label}</span>
                       <span className={MUTED_TEXT}>{typeLabel(field.type)}</span>

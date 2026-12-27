@@ -115,4 +115,10 @@ func testDebtRESTExactRepayment(t *testing.T, auth *identity.Service, db *sql.DB
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"outstandingMinor":"0"`) || !strings.Contains(r.Body.String(), `"paidMinor":"500"`) || !strings.Contains(r.Body.String(), "90,071,992,547,409.93") {
 		t.Fatalf("settled: %d %s", r.Code, r.Body.String())
 	}
+	for _, target := range []string{detail, path + "?movements=1"} {
+		r = send("GET", target, "", "")
+		if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), `"movements":[]`) {
+			t.Fatalf("fully used principal offered again: %d %s", r.Code, r.Body.String())
+		}
+	}
 }

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, notFound, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { buttonVariants } from '../../../../components/ui/button'
+import { Dialog } from '../../../../components/ui/dialog'
+import { ReviewActions, ReviewDetails } from '../../../../components/TaskReview'
+import type { RecordCommunicationPreferenceRequest } from '../../../../server/communication-preferences'
 import { loadCommunicationPreferences, recordCommunicationPreference } from '../../../../server/communication-preferences'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
@@ -105,15 +108,29 @@ function CommunicationPreferencesPage() {
   const current = search.purpose ? preferences.current[search.purpose] : undefined
   const action = search.purpose && search.decision && preferences.canRecord
   const csrfValue = csrf ?? ''
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const [withdrawal, setWithdrawal] = useState<RecordCommunicationPreferenceRequest | null>(null)
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !search.purpose || !search.decision) return
     const form = new FormData(event.currentTarget)
     const value = (key: string) => String(form.get(key) ?? '')
+    const body = { purpose: search.purpose, decision: search.decision, source: value('source'), policyVersion: value('policyVersion'), wording: value('wording'), expectedVersion: current?.version ?? 0 }
+    if (body.decision === 'withdrawn') {
+      if (!event.currentTarget.reportValidity()) return
+      setError(null)
+      setWithdrawal(body)
+      return
+    }
+    void save(body)
+  }
+
+  async function save(body: RecordCommunicationPreferenceRequest) {
+    if (busy) return
+    setWithdrawal(null)
     setError(null)
     setBusy(true)
     try {
-      const outcome = await recordCommunicationPreference({ data: { workspaceId: Number(params.workspaceId), clientId: params.clientId, csrf: csrfValue, body: { purpose: search.purpose, decision: search.decision, source: value('source'), policyVersion: value('policyVersion'), wording: value('wording'), expectedVersion: current?.version ?? 0 } } })
+      const outcome = await recordCommunicationPreference({ data: { workspaceId: Number(params.workspaceId), clientId: params.clientId, csrf: csrfValue, body } })
       if (outcome.status >= 200 && outcome.status < 300) { void navigate({ to: '/workspaces/$workspaceId/clients/$clientId', params: { workspaceId: params.workspaceId, clientId: params.clientId } }); return }
       if (outcome.status === 412) { setError(labels.conflict); await router.invalidate(); return }
       setError(outcome.status === 422 ? labels.invalid : outcome.status === 403 ? labels.forbidden : labels.invalid)
@@ -136,6 +153,19 @@ function CommunicationPreferencesPage() {
             <label className="flex flex-col gap-1" htmlFor="preference-wording">{labels.wording}<textarea className="rounded border px-3 py-2" id="preference-wording" name="wording" required maxLength={2000} rows={5} /></label>
             <div className="flex flex-wrap gap-3"><button className={buttonVariants()} type="submit" disabled={busy}>{busy ? labels.saving : (search.decision === 'granted' ? labels.grant : labels.withdraw)}</button><a className={buttonVariants({ variant: 'outline' })} href={clientPath}>{labels.cancel}</a></div>
           </form>
+          <Dialog open={!!withdrawal} onClose={() => setWithdrawal(null)} closeLabel={labels.cancel} title={spanish ? 'Confirmar retirada' : 'Confirm withdrawal'}>
+            {withdrawal && <>
+              <ReviewDetails rows={[
+                [labels.recipient, `${preferences.client.displayName} · ${preferences.client.email}`],
+                [spanish ? 'Se dejará de enviar' : 'Email to suppress', withdrawal.purpose === 'operational' ? labels.operational : labels.promotional],
+                [labels.source, withdrawal.source], [labels.policy, withdrawal.policyVersion],
+                [labels.wording, <span className="whitespace-pre-wrap">{withdrawal.wording}</span>],
+              ]} />
+              <p>{labels.withdrawalNote}</p>
+              <ReviewActions busy={busy} confirmLabel={labels.withdraw} editLabel={labels.cancel}
+                onEdit={() => setWithdrawal(null)} onConfirm={() => void save(withdrawal)} />
+            </>}
+          </Dialog>
         </section>
       ) : search.view === 'history' ? (
         <section className="flex flex-col gap-4" aria-labelledby="preference-history">

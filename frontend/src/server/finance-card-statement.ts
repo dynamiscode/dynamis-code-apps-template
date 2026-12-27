@@ -38,6 +38,7 @@ export type CardStatementReview = {
   rows: CardStatementReviewRow[]
   note: string
   needsAdjustment: boolean
+  difference?: string
   adjustmentAlert?: string
   preconditions: { revision: number; expectedAccountBalanceMinor?: string; expectedAccountRevision?: string }
 }
@@ -191,6 +192,7 @@ export const previewCardStatement = createServerFn({ method: 'POST' }).middlewar
           status: 'review',
           review: {
             currency: parsed.data.currency,
+            difference: p.difference,
             rows: [
               { label: t('Statement date', 'Fecha del extracto'), value: p.statementOn },
               { label: t('Calculated balance', 'Saldo calculado'), value: p.calculatedBalance },
@@ -201,14 +203,17 @@ export const previewCardStatement = createServerFn({ method: 'POST' }).middlewar
               { label: t('Issuer minimum payment (informational)', 'Pago mínimo del emisor (informativo)'), value: p.minimumPayment || t('None', 'Ninguno') },
               { label: t('Minimum payment due date', 'Fecha de vencimiento del pago mínimo'), value: p.dueOn || t('None', 'Ninguno') },
               { label: t('Support reference', 'Referencia de respaldo'), value: p.reference || t('None', 'Ninguno') },
-              { label: t('Adjustment type', 'Tipo de ajuste'), value: adjustmentLabel || t('None', 'Ninguno') },
-              { label: t('Expense category', 'Categoría de gasto'), value: categoryName || t('None', 'Ninguno') },
-              { label: t('Expense classification', 'Clasificación del gasto'), value: p.classification === 'fixed' ? t('Fixed', 'Fijo') : p.classification === 'variable' ? t('Variable', 'Variable') : t('None', 'Ninguno') },
-              { label: t('Mismatch reason', 'Motivo de la diferencia'), value: p.reason || t('None', 'Ninguno') },
+              ...(p.adjustmentType && !needsAdjustment ? [
+                { label: t('Adjustment type', 'Tipo de ajuste'), value: adjustmentLabel || t('None', 'Ninguno') },
+                { label: t('Expense category', 'Categoría de gasto'), value: categoryName || t('None', 'Ninguno') },
+                { label: t('Expense classification', 'Clasificación del gasto'), value: p.classification === 'fixed' ? t('Fixed', 'Fijo') : p.classification === 'variable' ? t('Variable', 'Variable') : t('None', 'Ninguno') },
+                { label: t('Mismatch reason', 'Motivo de la diferencia'), value: p.reason || t('None', 'Ninguno') },
+                { label: t('Remaining difference after adjustment', 'Diferencia tras el ajuste'), value: '0' },
+              ] : []),
             ],
             note: t('The annual rate and minimum payment are informational. The minimum is not the full principal. Comparing a statement does not reverse a payment.', 'La tasa anual y el pago mínimo son informativos. El mínimo no es el capital total. Comparar un extracto no revierte un pago.'),
             needsAdjustment,
-            adjustmentAlert: needsAdjustment ? t('The balances differ. Edit the draft to choose a compatible adjustment and explain the difference before confirming.', 'Los saldos difieren. Edita el borrador para elegir un ajuste compatible y explicar la diferencia antes de confirmar.') : undefined,
+            adjustmentAlert: needsAdjustment ? t('Explain the difference before confirming. No adjustment has been recorded.', 'Explica la diferencia antes de confirmar. Aún no se ha registrado ningún ajuste.') : undefined,
             preconditions: { revision: parsed.data.revision },
           },
         }

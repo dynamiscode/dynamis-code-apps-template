@@ -143,15 +143,21 @@ func (h *Handler) payableDetail(w http.ResponseWriter, r *http.Request) {
 		MovementID    string `json:"movementId,omitempty"`
 		Amount        string `json:"amount"`
 		EffectiveOn   string `json:"effectiveOn"`
+		AccountName   string `json:"accountName"`
+		CorrectionOn  string `json:"correctionOn,omitempty"`
+		ReversalID    string `json:"reversalId,omitempty"`
 		Corrected     bool   `json:"corrected"`
 		Reason        string `json:"reason"`
 		CreatedAt     string `json:"createdAt"`
 	}
 	history := make([]paymentView, 0, len(payments))
 	for _, v := range payments {
-		view := paymentView{ID: strconv.FormatInt(v.ID, 10), AccountID: v.AccountID.String(), Amount: strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, p.Currency, locale), p.Currency+" "), EffectiveOn: v.EffectiveOn, Corrected: v.Corrected, Reason: v.Reason, CreatedAt: v.CreatedAt}
+		view := paymentView{ID: strconv.FormatInt(v.ID, 10), AccountID: v.AccountID.String(), AccountName: v.AccountName, CorrectionOn: v.CorrectionOn, Amount: strings.TrimPrefix(transactions.FormatAmount(v.AmountMinor, p.Currency, locale), p.Currency+" "), EffectiveOn: v.EffectiveOn, Corrected: v.Corrected, Reason: v.Reason, CreatedAt: v.CreatedAt}
 		if v.TransactionID != 0 {
 			view.TransactionID = v.TransactionID.String()
+		}
+		if v.ReversalID != 0 {
+			view.ReversalID = v.ReversalID.String()
 		}
 		if v.MovementID != 0 {
 			view.MovementID = v.MovementID.String()
@@ -208,6 +214,7 @@ type payableRequest struct {
 	DueOn                       string `json:"dueOn"`
 	Reason                      string `json:"reason"`
 	CategoryID                  string `json:"categoryId"`
+	DocumentNumber              string `json:"documentNumber"`
 	Classification              string `json:"classification"`
 	MethodID                    string `json:"methodId"`
 	OperationKey                string `json:"operationKey"`
@@ -232,7 +239,7 @@ func (h *Handler) createPayable(w http.ResponseWriter, r *http.Request) {
 		h.financeError(w, r, finance.ErrInvalidInput)
 		return
 	}
-	p, err := h.payables.CreatePayable(r.Context(), actor, workspace, finance.PayableInput{SupplierID: supplier, Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, Classification: b.Classification, OperationKey: b.OperationKey})
+	p, err := h.payables.CreatePayable(r.Context(), actor, workspace, finance.PayableInput{SupplierID: supplier, Amount: b.Amount, Currency: b.Currency, Locale: txnLocale(h, r, session, workspace), EffectiveOn: b.EffectiveOn, DueOn: b.DueOn, Reason: b.Reason, CategoryID: b.CategoryID, Classification: b.Classification, DocumentNumber: b.DocumentNumber, OperationKey: b.OperationKey})
 	if err != nil {
 		h.financeError(w, r, err)
 		return

@@ -1,3 +1,4 @@
+import { RecordViews } from '../../../../components/RecordViews'
 import { Badge } from '../../../../components/ui/badge'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../../components/FilterCondition'
@@ -327,7 +328,7 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
   }, [query.data, workspaceId])
 
   return (
-    <Dialog open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+    <Dialog surface="panel" open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
       {query.isPending ? <p role="status">{labels.loading}</p> : query.isError ? (
         <div role="alert">
           <p>{labels.loadFailed}</p>
@@ -604,18 +605,25 @@ function WorkspaceEngagementsContent() {
         title={labels.title}
         description={labels.context}
         stats={context.totalAll > 0 ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard className="min-w-0" label={labels.title} value={context.totalAll} icon={Briefcase} tone="primary" />
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <StatCard inline className="min-w-0" label={labels.title} value={context.totalAll} icon={Briefcase} tone="primary" />
             {openStages.length > 0 ? (
-              <StatCard className="min-w-0" label={labels.stage} value={openStages.length} icon={Layers} tone="warning" />
+              <StatCard inline className="min-w-0" label={labels.stage} value={openStages.length} icon={Layers} tone="warning" />
             ) : null}
           </div>
         ) : undefined}
-        actions={context.canReadStages ? (
+        actions={<>
+{context.canReadStages ? (
           <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
             {labels.manageStages}
           </Link>
         ) : undefined}
+          {!isEmptyList && context.canCreate && openStages.length > 0 ? (
+            <a className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
+              {labels.create}
+            </a>
+          ) : null}
+</>}
       />
 
       {isEmptyList ? (
@@ -684,7 +692,7 @@ function WorkspaceEngagementsContent() {
           <form
             method="get"
             action={pagePath}
-            className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
+            className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto"
             role="search"
           >
             <div>
@@ -743,11 +751,6 @@ function WorkspaceEngagementsContent() {
               <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancel} onCancel={() => setFiltersOpen(false)} />
             </form>
           </FilterPanel>
-          {!isEmptyList && context.canCreate && openStages.length > 0 ? (
-            <a className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
-              {labels.create}
-            </a>
-          ) : null}
           </div>
 
           {search.stage || search.assignee ? (
@@ -866,8 +869,13 @@ function WorkspaceEngagementsContent() {
                 </form>
               ) : null}
 
-              <p id="engagements-table-scroll" className="text-sm text-muted-foreground">{labels.tableScroll}</p>
-              <div id="engagements-table" className="max-w-full overflow-x-auto rounded-lg border border-border bg-surface shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="engagements-table-scroll" tabIndex={0}>
+              <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
+                  href: pagePath + '/' + item.id, name: item.name,
+                  context: [item.clientName, assigneeName(item.assigneeId)].filter(Boolean).join(' · '),
+                  value: stageName(item.stageId),
+                }))}>
+                <p id="engagements-table-scroll" className="sr-only">{labels.tableScroll}</p>
+              <div id="engagements-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="engagements-table-scroll" tabIndex={0}>
                 <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
                   <thead>
                     <tr>
@@ -954,6 +962,7 @@ function WorkspaceEngagementsContent() {
                   </tbody>
                 </table>
               </div>
+              </RecordViews>
             </>
           )}
 

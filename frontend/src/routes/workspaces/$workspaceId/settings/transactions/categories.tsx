@@ -5,7 +5,7 @@ import { applyProblem, busyFormOptions, useAppForm } from '../../../../../lib/ap
 import { parseRouteId } from '../../../../../lib/route-id'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { withCommonLabels, type Locale, useLabels } from '../../../../../lib/locale'
@@ -30,6 +30,7 @@ const LABELS = withCommonLabels({
     title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
     moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
     help: 'Archived categories remain on past entries but cannot be used for new entries.',
+    search: 'Search categories', noMatches: 'No matching categories.',
     signedOut: 'Sign in to manage expense categories.',
     name: 'Category name', create: 'Create category', creating: 'Creating category…',
     rename: 'Rename category', renaming: 'Renaming…',
@@ -39,12 +40,14 @@ const LABELS = withCommonLabels({
     invalid: 'Enter a valid category name or choose an active category.',
     duplicate: 'An active expense category with this name already exists.',
     failure: 'The expense category could not be saved. Review the current list and try again.',
+    unknown: 'Result unknown. Reload and check the list before making another change.', reload: 'Reload list',
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No expense categories yet.',
 }, {
     title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
     moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
     help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
+    search: 'Buscar categorías', noMatches: 'No hay categorías que coincidan.',
     signedOut: 'Inicia sesión para administrar las categorías de gastos.',
     name: 'Nombre de categoría', create: 'Crear categoría', creating: 'Creando categoría…',
     rename: 'Renombrar categoría', renaming: 'Renombrando…',
@@ -54,6 +57,7 @@ const LABELS = withCommonLabels({
     invalid: 'Introduce un nombre válido o elige una categoría activa.',
     duplicate: 'Ya existe una categoría de gasto activa con este nombre.',
     failure: 'La categoría de gasto no se pudo guardar. Revisa la lista actual e inténtalo de nuevo.',
+    unknown: 'Resultado desconocido. Recarga y verifica la lista antes de hacer otro cambio.', reload: 'Recargar lista',
     checkFields: 'Comprueba los campos marcados e inténtalo de nuevo.',
     none: 'Aún no hay categorías de gastos.',
   })
@@ -97,7 +101,7 @@ function ExpenseCategoriesPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <ExpenseCategoriesContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
+  return <ExpenseCategoriesContent key={routeWorkspaceId} workspaceIdNum={routeWorkspaceId} loaderData={loaderData} />
 }
 
 function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: ExpenseCategoriesView }) {
@@ -118,9 +122,13 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const [error, setError] = useState<string | null>(null)
   const [errorTarget, setErrorTarget] = useState('')
   const [saved, setSaved] = useState(false)
+  const permissions = getRouteApi('__root__').useLoaderData()?.shell?.currentWorkspace?.permissions ?? []
+  const blocked = error === labels.unknown || error === labels.deniedBody
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
+  const [query, setQuery] = useState('')
   const context = data.status === 'ok' ? data : null
+  const matches = context?.categories.filter(item => item.name.toLowerCase().includes(query.trim().toLowerCase())) ?? []
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
@@ -133,6 +141,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         const outcome = await createExpenseCategory({ data: { workspaceId, name: value.name, csrf } })
         if ((outcome.status === 200 || outcome.status === 201) && outcome.result) {
           createForm.setFieldValue('name', '')
+          setQuery('')
           setSaved(true)
           await queryClient.invalidateQueries({ queryKey: ['expense-categories', { workspaceId }] })
         } else if (outcome.problem) {
@@ -144,7 +153,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
               'category-duplicate': labels.duplicate,
               'category-not-found': labels.invalid,
             },
-            fallback: labels.failure, setError,
+            fallback: outcome.status === 403 ? labels.deniedBody : outcome.status >= 500 ? labels.unknown : labels.failure, setError,
             on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
             onMatch: ({ code }) => {
               if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget('new')
@@ -152,10 +161,10 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
             },
           })
         } else {
-          setError(labels.failure)
+          setError(outcome.status === 403 ? labels.deniedBody : labels.unknown)
         }
       } catch {
-        setError(labels.failure)
+        setError(labels.unknown)
       }
     },
   }))
@@ -191,7 +200,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
             'category-duplicate': labels.duplicate,
             'category-not-found': labels.invalid,
           },
-          fallback: labels.failure, setError,
+          fallback: outcome.status === 403 ? labels.deniedBody : outcome.status >= 500 ? labels.unknown : labels.failure, setError,
           on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
           onMatch: ({ code }) => {
             if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
@@ -199,10 +208,10 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
           },
         })
       } else {
-        setError(labels.failure)
+        setError(outcome.status === 403 ? labels.deniedBody : labels.unknown)
       }
     } catch {
-      setError(labels.failure)
+      setError(labels.unknown)
     } finally {
       setBusy(null)
     }
@@ -225,7 +234,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
             'category-duplicate': labels.duplicate,
             'category-not-found': labels.invalid,
           },
-          fallback: labels.failure, setError,
+          fallback: outcome.status === 403 ? labels.deniedBody : outcome.status >= 500 ? labels.unknown : labels.failure, setError,
           on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/settings/transactions/categories`),
           onMatch: ({ code }) => {
             if (code === 'category-invalid' || code === 'category-duplicate' || code === 'category-not-found') setErrorTarget(item.id)
@@ -233,10 +242,10 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
           },
         })
       } else {
-        setError(labels.failure)
+        setError(outcome.status === 403 ? labels.deniedBody : labels.unknown)
       }
     } catch {
-      setError(labels.failure)
+      setError(labels.unknown)
     } finally {
       setBusy(null)
     }
@@ -250,11 +259,10 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
       <HubTabs workspaceId={params.workspaceId} navLabel={labels.moneyNav} variant="pill" tabs={[
         { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab },
         { to: '/workspaces/$workspaceId/settings/transactions/categories', label: labels.categoriesTab, active: true },
-        { to: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: labels.paymentMethodsTab },
+        ...(permissions.some(permission => permission === 'payment_methods:read' || permission === 'payment_methods:create') ? [{ to: '/workspaces/$workspaceId/settings/transactions/payment-methods' as const, label: labels.paymentMethodsTab }] : []),
       ]} />
       <PageHeader eyebrow={labels.setup} title={labels.title} />
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="transactions-categories-heading">
-        <h2 id="transactions-categories-heading" className="text-xl font-bold">{labels.title}</h2>
+      <section className={panelVariants({ className: 'min-w-0' })} aria-label={labels.categoriesTab}>
         <p className="mt-2">{labels.help}</p>
 
         {saved ? (
@@ -266,10 +274,11 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         {error ? (
           <Alert ref={errorRef} id="transactions-category-error" tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
             <span>{error}</span>
+            {blocked && <a className="underline" href={`/workspaces/${workspaceId}/settings/transactions/categories`}>{labels.reload}</a>}
           </Alert>
         ) : null}
 
-        {context?.canCreate ? (
+        {context?.canCreate && !blocked ? (
           <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
             <div>
               <createForm.AppField
@@ -324,16 +333,19 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
           </createForm.AppForm></form>
         ) : null}
 
+        {context?.canRead && context.categories.length > 0 && <label className="mt-4 block">{labels.search}
+          <input className="block min-h-11 w-full max-w-xl rounded-md border px-3" type="search" value={query} onChange={event => setQuery(event.target.value)} />
+        </label>}
         {context?.canRead ? (
-          context.categories.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">{labels.none}</p>
+          matches.length === 0 ? (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">{context.categories.length ? labels.noMatches : labels.none}</p>
           ) : (
-            <ul className="settings-records mt-4 grid list-none gap-4 p-0">
-              {context.categories.map((item) => {
+            <ul className="settings-records mt-4 divide-y divide-border list-none p-0">
+              {matches.map((item) => {
                 const failed = error !== null && errorTarget === item.id
-                const editable = !item.archived && (context.canUpdate || context.canArchive)
+                const editable = !blocked && !item.archived && (context.canUpdate || context.canArchive)
                 return (
-                  <li key={item.id} className="settings-record flex flex-col rounded-2xl  bg-muted px-4 py-3">
+                  <li key={item.id} className="settings-record flex flex-col odd:bg-muted px-4 py-3">
                     {item.archived ? (
                       <span>{item.name} ({labels.archived})</span>
                     ) : editable ? (

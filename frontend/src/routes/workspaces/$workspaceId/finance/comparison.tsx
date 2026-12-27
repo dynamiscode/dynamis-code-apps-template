@@ -131,7 +131,7 @@ function ComparisonPage() {
       const href = sourceHref(source)
       const label = source.name ? `${sourceKindLabel(source.kind, t)} · ${source.name}` : sourceKindLabel(source.kind, t)
       return <li key={`${source.kind}-${source.id}-${source.currency ?? ''}-${index}`}>
-        {href ? <Link href={href}>{label}</Link> : label} · <time dateTime={source.effectiveOn}>{source.effectiveOn}</time> · {exactAmount(source.amountMinor, decimals, locale)} {source.currency ?? currencyCode}
+        {href ? <Link className="underline" href={href}>{label}</Link> : label} · <time dateTime={source.effectiveOn}>{source.effectiveOn}</time> · {exactAmount(source.amountMinor, decimals, locale)} {source.currency ?? currencyCode}
         {source.classification ? ` · ${source.classification === 'fixed' ? t('Fixed', 'Fijo') : t('Variable', 'Variable')}` : ''}
         {source.corrected ? ` · ${t('Corrected or reversal', 'Corregido o reversión')}` : ''}
         {source.reference ? ` · ${source.reference}` : ''}
@@ -141,8 +141,6 @@ function ComparisonPage() {
   const hasData = data?.status === 'available' && data.currencies.some(group => recognizedRows.some(row => group.recognized[row.key].sources.length > 0) || cashRows.some(row => group.cashFlow[row.key].sources.length > 0))
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">{t('Recognized results and cash flow', 'Resultados reconocidos y flujo de efectivo')}</h1>
-    <p>{t('Management-recognized results use effective dates for sales, supplier bills, inventory cost and fees. Actual cash flow uses account receipts and payments on their effective dates and excludes opening balances and internal transfers. Each currency is shown separately and never combined or converted. This comparison is not a certified income statement, tax report or audited financial statement.', 'Los resultados de gestión reconocidos usan fechas efectivas para ventas, facturas de proveedores, costo de inventario y comisiones. El flujo de efectivo real usa cobros y pagos de cuentas en sus fechas efectivas y excluye saldos iniciales y transferencias internas. Cada moneda se muestra por separado y nunca se combina ni convierte. Esta comparación no es un estado de resultados certificado, una declaración fiscal ni un estado financiero auditado.')}</p>
-    <p>{t('Later entries or corrections can restate this view; refresh after changes. Cash movement does not by itself verify bank settlement.', 'Los registros o correcciones posteriores pueden modificar esta vista; actualiza tras cambios. El movimiento de efectivo no verifica por sí mismo la liquidación bancaria.')}</p>
     {closingContext ? <p><Link href={`${base}/closing?${closingContext}`}>{t('Back to cash closing', 'Volver al cierre de caja')}</Link></p> : <p><Link href={`${base}/closing?${new URLSearchParams({ period, start, end: data?.end ?? end })}`}>{t('Cash closing', 'Cierre de caja')}</Link></p>}
     <form method="get" className="flex flex-wrap items-end gap-3">
       {closingContext && <><input type="hidden" name="closingAccount" value={search.closingAccount ?? ''} /><input type="hidden" name="closingPeriod" value={search.closingPeriod ?? 'day'} /><input type="hidden" name="closingStart" value={search.closingStart ?? ''} /><input type="hidden" name="closingEnd" value={search.closingEnd ?? ''} /></>}
@@ -152,7 +150,11 @@ function ComparisonPage() {
       <label>{t('Currency', 'Moneda')} <select name="currency" defaultValue={currency}><option value="">{t('All currencies', 'Todas las monedas')}</option>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
       <button className={buttonVariants()} type="submit">{t('Show comparison', 'Mostrar comparación')}</button>
     </form>
-    <p>{t('Leave the end date empty to use today in the workspace time zone. For a custom range, enter a start date. Period and currency are preserved when returning from source records.', 'Deja la fecha final vacía para usar hoy en la zona horaria del espacio. Para un intervalo personalizado, introduce una fecha inicial. El período y la moneda se conservan al volver de los registros de origen.')}</p>
+    <p>{t('A November bill paid in December counts toward November expenses and December cash outflows. Internal transfers and opening balances are excluded from cash flow.', 'Una factura de noviembre pagada en diciembre cuenta como gasto de noviembre y salida de caja de diciembre. Se excluyen las transferencias internas y los saldos iniciales del flujo.')}</p>
+    <p>{t("This comparison is not a certified income statement, tax report or audited financial statement.", "Esta comparación no es un estado de resultados certificado, una declaración fiscal ni un estado financiero auditado.")}</p>
+    <details><summary className="cursor-pointer underline">{t('How to read this comparison','Cómo leer la comparación')}</summary>
+      <p>{t('An empty end date means today in the workspace. Currencies stay separate. Corrections may change results. Account entries do not verify bank settlement.', 'Sin fecha final se usa hoy en el espacio. Las monedas se mantienen separadas. Las correcciones pueden cambiar los resultados. Los movimientos no verifican la liquidación bancaria.')}</p>
+    </details>
     {error && <p id="comparison-error" role="alert">{error}</p>}
     {data && data.status === 'restricted' && <p role="alert">{t('Access limited. Recognized results and cash flow are hidden because complete access to every source record cannot be confirmed.', 'Acceso limitado. Los resultados reconocidos y el flujo de efectivo están ocultos porque no se puede confirmar el acceso completo a cada registro de origen.')}</p>}
     {data && data.status === 'unresolved' && <p role="alert">{t('Historical comparison requires reconciliation or resolution of missing source dates by an authorized user. Totals are withheld.', 'La comparación histórica requiere conciliación o que una persona autorizada resuelva las fechas de origen faltantes. Los totales se ocultan.')}</p>}
@@ -164,7 +166,8 @@ function ComparisonPage() {
         const cashEmpty = cashRows.every(row => group.cashFlow[row.key].sources.length === 0)
         return <section key={group.currency} className="space-y-5" aria-labelledby={`comparison-${group.currency}`}>
           <h2 id={`comparison-${group.currency}`} className="text-xl font-semibold">{group.currency}</h2>
-          <section className="space-y-3" aria-labelledby={`recognized-${group.currency}`}>
+          <div className="grid gap-6 lg:grid-cols-2">
+          <section className="min-w-0 space-y-3" aria-labelledby={`recognized-${group.currency}`}>
             <h3 id={`recognized-${group.currency}`} className="text-lg font-semibold">{t('Recognized results', 'Resultados reconocidos')}</h3>
             <p>{t('Management recognition by effective date. Inventory purchases remain assets until sale or non-sale consumption recognizes cost; card-funded expenses are recognized without an immediate bank payment.', 'Reconocimiento de gestión por fecha efectiva. Las compras de inventario permanecen como activos hasta que la venta o el consumo sin venta reconoce el costo; los gastos con tarjeta se reconocen sin un pago bancario inmediato.')}</p>
             {recognizedEmpty ? <p>{t('No recognized sales or expenses in this period.', 'No hay ventas ni gastos reconocidos en este período.')}</p> : <>
@@ -178,7 +181,7 @@ function ComparisonPage() {
               {recognizedRows.map(row => sourceSection(`recognized-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.recognized[row.key], group.decimals, group.currency))}
             </>}
           </section>
-          <section className="space-y-3" aria-labelledby={`cash-${group.currency}`}>
+          <section className="min-w-0 space-y-3" aria-labelledby={`cash-${group.currency}`}>
             <h3 id={`cash-${group.currency}`} className="text-lg font-semibold">{t('Actual cash flow', 'Flujo de efectivo real')}</h3>
             <p>{t('Actual account receipts and payments by effective date. Internal transfers and opening balances are excluded; payments are shown as signed outflows. These figures are separate from recognized results.', 'Cobros y pagos reales de cuentas por fecha efectiva. Las transferencias internas y los saldos iniciales se excluyen; los pagos se muestran como salidas con signo. Estas cifras son independientes de los resultados reconocidos.')}</p>
             {cashEmpty ? <p>{t('No actual account receipts or payments in this period.', 'No hay cobros ni pagos reales de cuentas en este período.')}</p> : <>
@@ -192,6 +195,7 @@ function ComparisonPage() {
               {cashRows.map(row => sourceSection(`cash-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.cashFlow[row.key], group.decimals, group.currency))}
             </>}
           </section>
+          </div>
         </section>
       })}
     </>}

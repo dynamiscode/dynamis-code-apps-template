@@ -86,6 +86,12 @@ func TestReceivablesSQLite(t *testing.T) {
 	if err != nil || r.AmountMinor != 12345 {
 		t.Fatalf("create: %+v %v", r, err)
 	}
+	for _, age := range []string{"", "30"} {
+		rows, err := s.ListReceivablesByAge(ctx, actor, owner.WorkspaceID, "2024-02-27", 1, client, 0, "", age)
+		if err != nil || len(rows) != 0 {
+			t.Fatalf("before issue with age %q: %+v %v", age, rows, err)
+		}
+	}
 	again, err := s.CreateReceivable(ctx, actor, owner.WorkspaceID, input)
 	if err != nil || again.ID != r.ID {
 		t.Fatalf("retry: %+v %v", again, err)

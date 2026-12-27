@@ -14,6 +14,7 @@ type CollectionRevision struct {
 	Revision   int64  `json:"revision"`
 	ExpectedOn string `json:"expectedOn"`
 	CreatedAt  string `json:"createdAt"`
+	Author     string `json:"author,omitempty"`
 }
 
 type CollectionSchedule struct {
@@ -69,14 +70,22 @@ func (s *Service) GetCollectionSchedule(ctx context.Context, actor identity.Prin
 		return out, err
 	}
 	out.CanUpdate = err == nil && r.Status != "canceled"
-	rows, err := tx.QueryContext(ctx, `SELECT revision,expected_on,created_at FROM finance_receivable_collection_history WHERE workspace_id=$1 AND receivable_id=$2 ORDER BY revision`, workspace, id)
+	memberErr := s.authorize(ctx, tx, actor, workspace, "members:read")
+	if memberErr != nil && !errors.Is(memberErr, identity.ErrForbidden) {
+		return out, memberErr
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT h.revision,h.expected_on,h.created_at,COALESCE(u.email,'')
+		FROM finance_receivable_collection_history h
+		LEFT JOIN workspace_members m ON m.workspace_id=h.workspace_id AND m.user_id=h.created_by AND ($3 OR h.created_by=$4)
+		LEFT JOIN users u ON u.id=m.user_id
+		WHERE h.workspace_id=$1 AND h.receivable_id=$2 ORDER BY h.revision`, workspace, id, memberErr == nil, actor.UserID)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v CollectionRevision
-		if err := rows.Scan(&v.Revision, &v.ExpectedOn, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.Revision, &v.ExpectedOn, &v.CreatedAt, &v.Author); err != nil {
 			return out, err
 		}
 		out.History = append(out.History, v)

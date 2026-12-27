@@ -164,12 +164,12 @@ func testPayables(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bill := PayableInput{SupplierID: supplier.ID, Amount: "50.01", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "bill"}
+	bill := PayableInput{SupplierID: supplier.ID, Amount: "50.01", Currency: "USD", Locale: "en", EffectiveOn: "2021-01-01", DueOn: "2021-01-31", Reason: "Backdated", CategoryID: category.ID.String(), OperationKey: "bill", DocumentNumber: " INV-02 "}
 	created, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, bill)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.OutstandingMinor != 5001 || created.Status != "overdue" {
+	if created.DocumentNumber != "INV-02" || created.OutstandingMinor != 5001 || created.Status != "overdue" {
 		t.Fatalf("bill: %+v", created)
 	}
 	replay, err := s.CreatePayable(ctx, actor, owner.WorkspaceID, bill)
@@ -237,6 +237,10 @@ func testPayables(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	correctedAgain, err := s.CorrectPayablePayment(ctx, actor, owner.WorkspaceID, created.ID, history[0].ID, correction)
 	if err != nil || correctedAgain != corrected {
 		t.Fatalf("correction replay: %+v %v", correctedAgain, err)
+	}
+	_, revised, err := s.GetPayable(ctx, actor, owner.WorkspaceID, created.ID)
+	if err != nil || len(revised) != 2 || revised[0].AccountName == "" || revised[0].CorrectionOn != correction.EffectiveOn || revised[0].ReversalID == 0 || revised[1].Corrected {
+		t.Fatalf("payment history: %+v %v", revised, err)
 	}
 	if _, _, err = s.GetPayable(ctx, actor, owner.WorkspaceID+999999, created.ID); err == nil {
 		t.Fatal("cross-workspace bill access succeeded")

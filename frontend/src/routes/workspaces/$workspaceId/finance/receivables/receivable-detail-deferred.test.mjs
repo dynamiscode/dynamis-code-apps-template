@@ -1,5 +1,7 @@
 import { beforeEach, expect, mock, test } from 'bun:test'
 import { isRedirect } from '@tanstack/react-router'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
 function gate() {
   let resolve
@@ -32,6 +34,21 @@ mock.module('../../../../../server/finance-receivables', () => ({
 }))
 
 const route = await import('./$receivableId.tsx')
+
+test('Unknown receipt results require fresh history instead of resubmission', () => {
+  const view = route.ReceiptVerification({ detail: '/receivable', locale: 'es' })
+  const link = view.props.children.at(-1)
+  expect(link.props.reloadDocument).toBe(true)
+  expect(link.props.href).toBe('/receivable')
+})
+
+test('Fresh preview requires manual verification for another receipt of the same amount', () => {
+  const receipts = [{ id: '4', correctionOf: null, amountMinor: '100', reference: 'ABC' }]
+  const render = amount => renderToStaticMarkup(createElement(route.ReceiptDuplicateCheck, { receipts, amount, locale: 'es' }))
+  expect(render('100')).toContain('ABC')
+  expect(render('100')).toContain('required')
+  expect(render('101')).toBe('')
+})
 
 beforeEach(() => {
   calls = []

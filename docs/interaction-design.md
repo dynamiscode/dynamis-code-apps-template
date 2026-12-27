@@ -1,0 +1,51 @@
+# Interaction rules for every browser journey
+
+Apply these decisions to new and existing workflows, from public links to administration. This is a standalone template standard. It requires no installed skill. A route is an address, not a requirement for a separate screen.
+
+## Choose by task
+
+| Need | First choice | Escalate when |
+|---|---|---|
+| Change a single reversible value | Inline edit with save and cancel | Several dependent fields need review |
+| Find a secondary action | Named menu on the object | A frequent action should be visible directly |
+| Pick an option or read a hint | Anchored popover | Searching or creating an object needs more space |
+| Inspect, add or edit one object from a list | Side panel retaining source context | Simultaneous interaction with both sides needs a nonmodal split view |
+| Decide whether to proceed with a consequential change | Short modal with named object, impact and specific verb | Inside an overlay replace its content with the decision |
+| Work across many objects or enter independently | Dedicated page with a stable return path | A subordinate task can return to the object in place |
+
+Use **guided steps** inside the chosen surface when one answer changes the next decision. Keep the subject, progress and resulting effect visible. Back preserves inputs. A changed answer invalidates obsolete previews. Do not add a wizard for a simple form. Reserve tabs for genuinely parallel views of the same subject. Do not use tabs to launch actions or mirror a route inventory. No target percentages.
+
+## Decisions by family
+
+| Family | Keep as working context | Resolve in context | Separate when needed |
+|---|---|---|---|
+| Catalog | Searchable items and variants | Add item in panel, edit a price inline | Compare many variants in a table |
+| Scheduling | Calendar by resource | Book selected slot in panel, guide conflict resolution | Multi-resource availability |
+| Money | Ledger, commitments, balances | Receipts in panels, allocation and transfers guided with impact | Reconciliation and reporting |
+| Clients | Directory and client record | Create in panel, edit individual contact fields inline | Long relationship history |
+| Engagements | Board or queue | Create in panel, change stage from record | Cross-stage workload planning |
+| Review | Prioritized queue | Inspect evidence in panel, guide resolution | Compare conflicting documents |
+| Files | File list | Preview, history and restore action at file | Full document comparison |
+| Conversations | Thread | Rename inline, contextual composer, confirm destructive deletion | Long thread with accessible URL |
+| Home and notifications | Prioritized activity | Mark read inline, open source with return | Notification history |
+| Workspace | Company settings | Edit one property inline, guide ownership transfer | Workspace recovery |
+| Team | Members and roles | Invite in panel, review expanded access before grant | Permission matrix |
+| Communications | Templates and delivery history | Preview in panel, review audience before sending | Full template editor |
+| Data and audit | Filtered event history | Event details in panel, export filtered results directly | Compare revisions |
+| Integrations | Connection status | Guide setup, confirm disconnect with consequences | Provider redirect and callback |
+| Administration | Workspace directory | Inspect allocation in panel, review change impact | Cross-workspace grants |
+| Account | Personal preferences | Toggle reversible preferences, guide MFA enrollment | Reauthentication |
+| Access | Standalone sign-in | Reveal help inline, guide recovery | Reset and verification links |
+| Invitations | Standalone recipient link | Guide identity check and acceptance | Expired or mismatched identity recovery |
+| Portal and forms | Customer task or booking | Guide intake, review submission | Independent secure entry |
+
+## Shared contract and acceptance
+
+- Reuse components across modules. Inspect existing consumers first. Give shared behavior one owner and compose typed inputs, slots and callbacks for variable fields, permissions, steps, busy states and actions. Keep business rules, authorization and writes in the domain. Avoid route switches inside generic controls. Verify different consumers and failure states before rollout.
+- Use Dialog for placement and modal keyboard handling. Use ReviewDetails for variable summaries and ReviewActions for confirm or edit controls. Keep token-bound submissions in ReviewApplyShell. Pass localized verbs from the caller and invalidate outdated review data on edits.
+
+- Keep one active overlay. Use the existing Dialog with surface="panel" for a blocking task panel. A panel describes placement. Only modal surfaces make the background inert, contain focus and restore focus on close. Never trap focus in a nonmodal inspector. Name the surface and provide an explicit accessible exit.
+- On small screens, expand the working panel to viewport width and height. Keep the action reachable with the keyboard open. Provide keyboard and touch alternatives to hover, dragging and gestures. Check 360 px, desktop and 200% zoom.
+- Retain origin, filters, selection, page, scroll and focus on return. Keep old links usable on refresh and direct entry, with a named fallback if origin is absent. Close and discard are distinct from cancelling a business record. Guard unsaved changes on every exit path.
+- Keep permissions and validation authoritative on the server. Preserve history, evidence, precision and advanced actions. Distinguish loading, empty, partial, forbidden, conflict and failure. Retain valid inputs and check uncertain writes before retrying. Never infer zero from unavailable data.
+- Before retiring an entry, inventory its outcomes and roles. For each changed workflow record entry, surface choice, alternative, completion, return, highest-risk failure and observed evidence. Test real outcomes and denial paths. Mark missing evidence pending. This table sets defaults, not implementation status.

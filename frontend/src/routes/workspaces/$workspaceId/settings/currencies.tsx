@@ -1,5 +1,4 @@
 import { Alert } from '../../../../components/ui/alert'
-import { buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { ComboboxField, applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
@@ -12,7 +11,6 @@ import { withCommonLabels, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { saveWorkspaceCurrencies, workspaceCurrenciesOptions } from '../../../../server/workspace-currencies'
 import { PageHeader } from '../../../../components/PageHeader'
-import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { Radio, RadioGroup } from '../../../../components/ui/radio'
 
@@ -36,6 +34,8 @@ saved: 'Workspace settings saved.',
     inUse: 'A currency used by existing records cannot be disabled.',
     stale: 'The reviewed settings or your authority changed. Review this update again before submitting.',
     failure: 'Unable to save currency settings. Please try again.',
+    impact: 'Default for new entries only. Existing amounts keep their currency and precision.',
+    unknown: 'Result unknown. Reload and verify the saved currencies before making another change.',
 }, {
     title: 'Monedas', subtitle: 'Configuración del espacio de trabajo', back: 'Volver a configuración general',
     intro: 'Elige las monedas disponibles en tu espacio de trabajo.',
@@ -54,6 +54,8 @@ saved: 'Configuración del espacio de trabajo guardada.',
     inUse: 'No se puede desactivar una moneda utilizada por registros existentes.',
     stale: 'Los ajustes revisados o tu autoridad cambiaron. Vuelve a revisar esta actualización antes de enviarla.',
     failure: 'No se pudieron guardar los ajustes de monedas. Inténtalo de nuevo.',
+    impact: 'Solo se usará por defecto en registros nuevos. Los importes anteriores conservan su moneda y precisión.',
+    unknown: 'Resultado desconocido. Recarga y verifica las monedas guardadas antes de hacer otro cambio.',
   })
 
 
@@ -90,7 +92,7 @@ function CurrencySettingsPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <CurrencySettingsContent routeWorkspaceId={routeWorkspaceId} />
+  return <CurrencySettingsContent key={routeWorkspaceId} routeWorkspaceId={routeWorkspaceId} />
 }
 
 function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -108,7 +110,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
   const workspaceId = context?.workspaceId ?? 0
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
   const [query, setQuery] = useState('')
-  const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | null>(null)
+  const [errorKind, setErrorKind] = useState<'invalid' | 'in-use' | 'stale' | 'denied' | 'failure' | 'unknown' | null>(null)
   const [saved, setSaved] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const [submitBusy, setSubmitBusy] = useState<string | null>(null)
@@ -121,6 +123,8 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       try {
         const result = await saveWorkspaceCurrencies({ data: { workspaceId, csrf: csrfToken, revision: value.baselineRevision, current: contextCanRead ? value.rows.map((r) => ({ code: r.code, decimals: r.decimals, default: r.default })) : [], defaultCode: value.makeNewDefault ? '__new' : contextCanRead ? value.defaultCode : '', removeCodes: contextCanRead ? value.removeCodes : [], newCode: value.newCode } })
         if (result.status === 401) { goToLogin(`/workspaces/${workspaceId}/settings/currencies`); return }
+        if (result.status === 403) { setErrorKind('denied'); return }
+        if (result.status >= 500 || (!result.problem && !result.currencies)) { setErrorKind('unknown'); return }
         if (result.problem) {
           if (result.problem.code === 'currency-conflict') {
             await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
@@ -146,7 +150,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
           form.setFieldValue('removeCodes', []); form.setFieldValue('newCode', ''); form.setFieldValue('makeNewDefault', false)
         }
         setSaved(true); await queryClient.invalidateQueries({ queryKey: ['workspace-currencies', { workspaceId: routeWorkspaceId }] })
-      } catch { setErrorKind('failure') }
+      } catch { setErrorKind('unknown') }
     },
   }))
   const saving = submitBusy !== null
@@ -170,7 +174,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
 
-  const canWrite = context.canWrite
+  const canWrite = context.canWrite && errorKind !== 'denied' && errorKind !== 'unknown'
   const enabledCodes = new Set(context.currencies.map((c) => c.code))
   const needle = query.trim().toLowerCase()
   const choices = context.available.filter(
@@ -180,19 +184,20 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
     : errorKind === 'in-use' ? labels.inUse
       : errorKind === 'stale' ? labels.stale
         : errorKind === 'denied' ? labels.deniedBody
-          : labels.failure
+          : errorKind === 'unknown' ? labels.unknown : labels.failure
+  const nextDefault = makeNewDefault ? newCode : defaultCode
 
 
   return (
     <div className={pageStackClass}>
       {context.canReadWorkspace ? (
         <p>
-          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/general" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
+          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/general" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
         </p>
       ) : null}
 
-      <PageHeader title={labels.title} description={labels.subtitle} />
-      <p>{labels.intro}</p>
+      <PageHeader title={labels.title} description={labels.intro} />
+
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>
@@ -201,6 +206,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       {errorKind ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
           <span>{errorText}</span>
+          {errorKind === 'unknown' && <a href={`/workspaces/${workspaceId}/settings/currencies`} className={textLinkClass}>{labels.reload}</a>}
         </Alert>
       ) : null}
 
@@ -227,8 +233,8 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       ) : null}
 
       {canWrite ? (
-        <div className={panelVariants({ className: 'p-0' })}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
+        <div>
+          <div className="flex flex-col gap-2">
             <label htmlFor="currency-search" className="block font-medium">{labels.search}</label>
             <Input
               id="currency-search"
@@ -244,7 +250,7 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
       <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}><form.AppForm>
         <input type="hidden" name="revision" value={baselineRevision} />
         <input type="hidden" name="current" value={JSON.stringify(context.canRead ? rows.map(({ code, decimals, default: isDefault }) => ({ code, decimals, default: isDefault })) : [])} />
-        <div className={panelVariants({ className: 'p-0' })}>
+        <div>
           <RadioGroup
             name="default"
             value={makeNewDefault ? '__new' : defaultCode || null}
@@ -252,11 +258,11 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
               if (next === '__new') form.setFieldValue('makeNewDefault', true)
               else if (next) { form.setFieldValue('defaultCode', next); form.setFieldValue('makeNewDefault', false) }
             }}
-            className="flex flex-col gap-4 p-6 sm:p-8"
+            className="flex flex-col gap-4"
           >
             <p>{labels.defaultHelp}</p>
             {rows.map((row) => (
-              <fieldset key={row.code} className="rounded-2xl border border-border p-4">
+              <fieldset key={row.code} className="border-t border-border py-2">
                 <legend className="font-semibold">{row.code}</legend>
                 <p className="mt-1">{labels.decimals}: {row.decimals}</p>
                 {row.legacy ? <p className="mt-1">{labels.legacy}</p> : null}
@@ -277,11 +283,11 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
             ))}
             {canWrite ? (
               <>
-                <fieldset className="rounded-2xl border border-border p-4">
+                <fieldset className="border-t border-border py-2">
                   <legend className="font-semibold">{labels.add}</legend>
                   <form.AppField name="newCode">
                     {(field) => (
-                      <ComboboxField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.none }, ...choices.map((choice) => ({ value: String(choice.code), label: choice.code }))]} />
+                      <ComboboxField id="currency-choice" name="new_code" label={labels.select} labelClassName="mt-2 block font-medium" className={FIELD_CLASS} items={[{ value: '', label: labels.none }, ...choices.map((choice) => ({ value: String(choice.code), label: `${choice.code} · ${labels.decimals}: ${choice.decimals}` }))]} />
                     )}
                   </form.AppField>
                   <label className="mt-3 flex min-h-11 items-center gap-2">
@@ -289,7 +295,8 @@ function CurrencySettingsContent({ routeWorkspaceId }: { routeWorkspaceId: numbe
                     {labels.makeNewDefault}
                   </label>
                 </fieldset>
-                <form.SubmitButton className="min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
+                {nextDefault && nextDefault !== initialDefault && <p role="status"><strong>{initialDefault && `${initialDefault} → `}{nextDefault}</strong> · {labels.impact}</p>}
+                <form.SubmitButton className="min-h-11 w-full sm:w-auto sm:self-start" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
               </>
             ) : null}
           </RadioGroup>

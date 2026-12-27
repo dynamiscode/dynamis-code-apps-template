@@ -64,6 +64,7 @@ mock.module('../../../../server/finance-card-credit', () => ({
 }))
 
 mock.module('../../../../server/finance-suppliers', () => ({
+  saveSupplier: async () => ({ status: 'denied' }),
   loadSupplierList: ({ data }) => {
     calls.push(`suppliers:${data.archived}`)
     return supplierListGate.promise
@@ -138,7 +139,7 @@ async function settled(promise) {
   ])) !== marker
 }
 
-const okSupplierList = (archived) => ({ status: 'ok', data: { suppliers: [{ id: archived ? 'archived' : 'active', name: archived ? 'Archived' : 'Active' }], canRead: true } })
+const okSupplierList = (archived) => ({ status: 'ok', data: { suppliers: [{ id: archived ? 'archived' : 'active', name: archived ? 'Archived' : 'Active' }], canRead: true, canCreate: false } })
 const okAccounts = { status: 'ok', data: { accounts: [{ id: 'a1', name: 'Bank', balance: '10', currency: 'EUR' }], currencies: [{ Code: 'EUR', Decimals: 2, Default: true }] } }
 const okOptions = { categories: [{ id: 'c1', name: 'Rent', archived: false }], methods: [{ id: 'm1', name: 'Transfer', enabled: true }] }
 
@@ -260,6 +261,7 @@ test('payables new awaits permission and defers supplier, currency and category 
   accountsGate.resolve(okAccounts)
   optionsGate.resolve(okOptions)
   expect(await loaded.options).toEqual({
+    canCreateSupplier: false,
     suppliers: [{ id: 'active', name: 'Active' }],
     currencies: [{ Code: 'EUR', Decimals: 2, Default: true }],
     categories: okOptions.categories,

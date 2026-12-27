@@ -259,7 +259,7 @@ function ClientsPending() {
   const density = useTableDensity()
   const locale = useLocale()
   return (
-    <div role="status" aria-busy="true" className="overflow-hidden rounded-lg border border-border bg-surface">
+    <div role="status" aria-busy="true" className="overflow-hidden border-y border-border">
       <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-hidden="true"><tbody>
         {[0, 1, 2].map((row) => (
           <tr key={row} className={tableSkeletonRowClass}>
@@ -830,12 +830,17 @@ function WorkspaceClientsPage() {
   return (
     <div className={pageStackClass}>
       <PageHeader
+        actions={!isEmptyList && context.canCreate ? (
+            <a className={buttonVariants({ variant: 'default', className: 'min-h-11 sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
+              {labels.newClient}
+            </a>
+          ) : null}
         title={labels.title}
         stats={context.totalAll > 0 ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard className="min-w-0" label={labels.title} value={context.totalAll} icon={Users} tone="success" />
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <StatCard inline className="min-w-0" label={labels.title} value={context.totalAll} icon={Users} tone="success" />
             {context.archivedCount > 0 ? (
-              <StatCard className="min-w-0" label={labels.archived} value={context.archivedCount} icon={Archive} tone="muted" />
+              <StatCard inline className="min-w-0" label={labels.archived} value={context.archivedCount} icon={Archive} tone="muted" />
             ) : null}
           </div>
         ) : undefined}
@@ -861,7 +866,7 @@ function WorkspaceClientsPage() {
             method="get"
             action={pagePath}
             onSubmit={onSearchSubmit}
-            className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
+            className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto"
           >
             <searchForm.AppForm>
             <div>
@@ -1052,11 +1057,6 @@ function WorkspaceClientsPage() {
                 void navigate({ search: parsed })
               }}
             />
-          {!isEmptyList && context.canCreate ? (
-            <a className={buttonVariants({ variant: 'default', className: 'min-h-11 sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
-              {labels.newClient}
-            </a>
-          ) : null}
           </div>
 
           {archived === 'archived' ? <p className={MUTED_TEXT}>{labels.viewingArchived}</p> : null}
@@ -1098,7 +1098,7 @@ function WorkspaceClientsPage() {
             </div>
           ) : null}
 
-          <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <div className="overflow-hidden border-y border-border">
           {context.clients.length === 0 ? (
             context.total > 0 ? (
               <EmptyState as="p" role="status" className={MUTED_TEXT} description={<>{labels.rowsPastEnd.replace('{total}', String(context.total))}{' '}</>}>
@@ -1134,7 +1134,7 @@ function WorkspaceClientsPage() {
                 summary: client.email || undefined,
               }))}
             />
-            <p id="clients-table-scroll" className="hidden text-sm text-muted-foreground sm:block">{labels.tableScroll}</p>
+            <p id="clients-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div className="hidden max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:block" role="region" aria-label={labels.title} aria-describedby="clients-table-scroll" tabIndex={0}>
               <table className={`${tableClassName} ${tableDensityClass(density)}`} aria-label={labels.title}>
                  <thead>
@@ -1224,7 +1224,7 @@ function WorkspaceClientsPage() {
               {table.getRowModel().rows.map((row) => {
                 const client = row.original
                 return (
-                  <li key={client.id} className="space-y-3 p-4 [overflow-wrap:anywhere] focus-within:bg-accent/50">
+                  <li key={client.id} className="space-y-2 p-3 odd:bg-muted [overflow-wrap:anywhere] focus-within:bg-accent/50">
                     <div className="flex items-start gap-2">
                       <Checkbox
                         aria-label={labels.selectRow.replace('{name}', client.displayName)}

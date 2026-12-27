@@ -197,7 +197,7 @@ func (h *Handler) createFinanceCard(w http.ResponseWriter, r *http.Request) {
 	var evidenceID int64
 	if body.EvidenceFileID != "" {
 		var err error
-		evidenceID, err = strconv.ParseInt(body.EvidenceFileID, 10, 64)
+		evidenceID, err = platformid.DecodeKey(platformid.TypeFile, body.EvidenceFileID)
 		if err != nil || evidenceID <= 0 {
 			h.financeError(w, r, finance.ErrInvalidInput)
 			return

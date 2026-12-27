@@ -1,3 +1,4 @@
+import { useLocale } from '../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { acceptCustomerGrant, loadCustomerGrantPage, reviewCustomerGrant } from '../server/customer-grant'
@@ -9,6 +10,8 @@ export const Route = createFileRoute('/customer-grants')({
 })
 
 function CustomerGrantPage() {
+  const es = useLocale() === 'es'
+  const failure = es ? 'Revisa los datos e inténtalo de nuevo o solicita otra invitación.' : 'Check your details and try again or request a new invitation.'
   const { signedIn, csrf } = Route.useLoaderData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -29,9 +32,9 @@ function CustomerGrantPage() {
         setReview({ ...outcome.review, code })
         return
       }
-      setError('This request could not be completed. Check the details and try again, or ask staff for a new invitation.')
+      setError(failure)
     } catch {
-      setError('This request could not be completed. Check the details and try again, or ask staff for a new invitation.')
+      setError(failure)
     } finally { setBusy(false) }
   }
   async function onAccept() {
@@ -41,31 +44,31 @@ function CustomerGrantPage() {
     try {
       const outcome = await acceptCustomerGrant({ data: { csrf, code: review.code } })
       if (outcome.status >= 200 && outcome.status < 300) { setAccepted(true); setReview(null); return }
-      setError('This request could not be completed. Check the details and try again, or ask staff for a new invitation.')
+      setError(failure)
     } catch {
-      setError('This request could not be completed. Check the details and try again, or ask staff for a new invitation.')
+      setError(failure)
     } finally { setBusy(false) }
   }
   return <main className="mx-auto w-full max-w-xl px-4 py-8">
-    <h1 className="text-2xl font-bold">Customer access</h1>
-    <p className="mt-3">Use the invitation code provided by staff. You must sign in and verify the invited email address before reviewing the invitation.</p>
+    <h1 className="text-2xl font-bold">{es ? 'Acceso de cliente' : 'Customer access'}</h1>
+    <p className="mt-3">{es ? 'Inicia sesión y verifica el correo invitado. Luego introduce el código que te entregó el equipo.' : 'Sign in and verify the invited email address. Then enter the code provided by staff.'}</p>
     {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">{error}</p> : null}
     {accepted ? <div className="mt-6 space-y-3" role="status">
-      <p>Customer access accepted. This does not grant workspace membership.</p>
-      <p><a href="/">Home</a></p>
+      <p>{es ? 'Acceso de cliente aceptado. Solo puedes acceder a tu ficha.' : 'Customer access accepted. Access is limited to your linked client record.'}</p>
+      <p><a href="/">{es ? 'Inicio' : 'Home'}</a></p>
     </div> : review ? <section className="mt-6 space-y-4" aria-labelledby="customer-grant-review-heading">
-      <h2 id="customer-grant-review-heading" className="text-xl font-semibold">Review customer access</h2>
-      <p>Review these details before accepting.</p>
-      <dl><dt>Workspace</dt><dd>{review.workspaceName}</dd><dt>Client</dt><dd>{review.clientName}</dd><dt>Verified email</dt><dd>{review.email}</dd></dl>
-      <p>This grants access only to your linked client record, not workspace membership or staff permissions.</p>
+      <h2 id="customer-grant-review-heading" className="text-xl font-semibold">{es ? 'Revisar acceso de cliente' : 'Review customer access'}</h2>
+      <p>{es ? 'Revisa estos datos antes de aceptar.' : 'Review the details before accepting.'}</p>
+      <dl className="grid gap-2 border-y border-border py-4 wrap-anywhere sm:grid-cols-2 [&_dt]:text-muted-foreground [&_dd]:font-semibold"><dt>{es ? 'Espacio de trabajo' : 'Workspace'}</dt><dd>{review.workspaceName}</dd><dt>{es ? 'Cliente' : 'Client'}</dt><dd>{review.clientName}</dd><dt>{es ? 'Correo verificado' : 'Verified email'}</dt><dd>{review.email}</dd></dl>
+      <p>{es ? 'Solo tendrás acceso a tu ficha de cliente. La invitación no concede permisos del personal.' : 'Access is limited to your linked client record. This invitation grants no staff permissions.'}</p>
       <div className="flex flex-wrap items-center gap-4">
-        <button type="button" disabled={busy} onClick={() => void onAccept()} className="min-h-11 rounded-md border border-input px-4">{busy ? 'Saving…' : 'Accept customer access'}</button>
-        <button type="button" disabled={busy} onClick={() => { setReview(null); setError(null) }} className="underline underline-offset-4">Cancel</button>
+        <button type="button" disabled={busy} onClick={() => void onAccept()} className="min-h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground">{busy ? (es ? 'Guardando…' : 'Saving…') : (es ? 'Aceptar acceso de cliente' : 'Accept customer access')}</button>
+        <button type="button" disabled={busy} onClick={() => { setReview(null); setError(null) }} className="min-h-11 underline underline-offset-4">{es ? 'Cancelar' : 'Cancel'}</button>
       </div>
     </section> : signedIn ? <form className="mt-6 flex flex-col items-start gap-3" noValidate onSubmit={(event) => void onReview(event)}>
-      <label htmlFor="invitation-code">Invitation code</label>
+      <label htmlFor="invitation-code">{es ? 'Código de invitación' : 'Invitation code'}</label>
       <input id="invitation-code" name="code" autoComplete="off" required className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
-      <button type="submit" disabled={busy} className="min-h-11 rounded-md border border-input px-4">{busy ? 'Reviewing…' : 'Review invitation'}</button>
-    </form> : <p className="mt-6"><a className="underline" href="/login?return_to=%2Fcustomer-grants">Sign in to continue</a></p>}
+      <button type="submit" disabled={busy} className="min-h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground">{busy ? (es ? 'Revisando…' : 'Reviewing…') : (es ? 'Revisar invitación' : 'Review invitation')}</button>
+    </form> : <p className="mt-6"><a className="underline" href="/login?return_to=%2Fcustomer-grants">{es ? 'Inicia sesión para continuar' : 'Sign in to continue'}</a></p>}
   </main>
 }

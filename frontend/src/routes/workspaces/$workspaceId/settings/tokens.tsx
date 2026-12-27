@@ -362,9 +362,9 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
               <EmptyState as="p" className="mt-4" description={labels.empty} />
 
             ) : (
-              <ul className="mt-4 grid list-none gap-4 p-0">
+              <ul className="mt-4 divide-y divide-border list-none p-0">
                 {context.tokens.map((token) => (
-                  <li key={token.id} className="flex flex-col rounded-2xl  min-w-0 bg-muted px-4 py-3">
+                  <li key={token.id} className="flex flex-col min-w-0 odd:bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="min-w-0">
                         <strong className="break-words">{token.name}</strong>

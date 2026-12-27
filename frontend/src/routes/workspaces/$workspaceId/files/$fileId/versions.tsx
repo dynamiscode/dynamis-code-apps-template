@@ -273,20 +273,21 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
         </Alert>
       ) : null}
 
-      <p>{data.context.name}</p>
+      <p className="wrap-anywhere font-semibold">{data.context.name}</p>
       <p>{labels.help}</p>
 
       {data.context.versions.length > 0 ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="divide-y divide-border border-y border-border">
           {data.context.versions.map((version) => (
-            <li key={version.id} className="flex flex-wrap items-center gap-3">
+            <li key={version.id} className="flex flex-wrap items-center gap-3 px-3 py-2 odd:bg-muted">
               <a
                 href={`${selfPath}/${encodeURIComponent(version.id)}/download`}
                 className={buttonVariants({ variant: 'ghost', className: 'underline underline-offset-2 min-h-11 content-center px-0 font-normal' })}
               >
-                {labels.version} {version.versionNumber}
+                {labels.download} · {labels.version} {version.versionNumber}
               </a>
-              <span aria-label={labels.download}>{version.size} {labels.bytes}</span>
+              <span className="min-w-0 flex-1 basis-36 wrap-anywhere">{version.originalName}</span>
+              <span className="tabular-nums">{version.size} {labels.bytes}</span>
             </li>
           ))}
         </ul>

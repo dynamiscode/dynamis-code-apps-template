@@ -18,13 +18,6 @@ import { BrandMarkIcon } from '../components/BrandMark'
 // Signed-out locale comes from the loader (shell Accept-Language fallback),
 // so labels are indexed by loader locale, not the signed-in shell preference.
 const LABELS = createLabels({
-  brandTagline: 'Run your workspace — clients, engagements and money in one calm place.',
-  mockClientsHeading: 'Clients',
-  mockClient: 'Client',
-  mockStatus: 'Status',
-  mockAmount: 'Amount',
-  mockActive: 'Active',
-  mockPending: 'Pending',
   title: 'Sign in',
   subtitle: 'Sign in to continue to your workspace.',
   email: 'Email',
@@ -39,13 +32,6 @@ const LABELS = createLabels({
   oidcFailed: 'The identity provider sign-in could not be completed.',
   unavailable: 'Unable to sign in. Please try again.',
 }, {
-  brandTagline: 'Administra tu espacio de trabajo: clientes, compromisos y dinero en un solo lugar.',
-  mockClientsHeading: 'Clientes',
-  mockClient: 'Cliente',
-  mockStatus: 'Estado',
-  mockAmount: 'Monto',
-  mockActive: 'Activo',
-  mockPending: 'Pendiente',
   title: 'Iniciar sesión',
   subtitle: 'Inicia sesión para continuar a tu espacio de trabajo.',
   email: 'Correo electrónico',
@@ -61,11 +47,6 @@ const LABELS = createLabels({
   unavailable: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
 })
 
-const MOCK_CLIENT_ROWS = [
-  { name: 'Acme Studio', amount: '$4,200' },
-  { name: 'Northwind LLC', amount: '$1,850' },
-  { name: 'Bluefin Co.', amount: '$960' },
-] as const
 
 export const SIGN_IN_TIMEOUT_MS = 10_000
 
@@ -172,38 +153,13 @@ function SignIn() {
     `/auth/oidc/${encodeURIComponent(providerId)}${returnTo !== '/' ? `?return_to=${encodeURIComponent(returnTo)}` : ''}`
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 py-6 sm:py-10 lg:max-w-5xl">
-      <section aria-labelledby="sign-in-heading" className="overflow-hidden rounded-lg border border-input bg-background shadow-card">
-        <div className="grid lg:grid-cols-2">
-          <aside className="relative overflow-hidden border-b border-border bg-muted px-6 py-6 sm:px-8 lg:border-b-0 lg:border-r lg:px-10 lg:py-12">
-            <div aria-hidden="true" className="pointer-events-none absolute -left-16 -top-16 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
-            <div className="relative">
-              <p className="flex items-center gap-3">
-                <BrandMarkIcon className="h-8 w-8 text-primary lg:h-12 lg:w-12" />
-                <span className="font-serif text-lg font-semibold tracking-tight lg:text-2xl">Dynamis Code</span>
-              </p>
-              <p className="mt-4 hidden max-w-sm text-sm text-muted-foreground lg:block">{labels.brandTagline}</p>
-              <div aria-hidden="true" className="mt-10 hidden rounded-lg border border-border bg-background p-4 shadow-card lg:block">
-                <p className="text-sm font-semibold">{labels.mockClientsHeading}</p>
-                <div className="mt-3 flex flex-col divide-y divide-border">
-                  <p className="grid grid-cols-login-status items-center gap-3 pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    <span>{labels.mockClient}</span>
-                    <span>{labels.mockStatus}</span>
-                    <span className="text-right">{labels.mockAmount}</span>
-                  </p>
-                  {MOCK_CLIENT_ROWS.map((row, index) => (
-                    <p key={row.name} className="grid grid-cols-login-status items-center gap-3 py-2 text-sm">
-                      <span className="truncate">{row.name}</span>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
-                        {index === 2 ? labels.mockPending : labels.mockActive}
-                      </span>
-                      <span className="text-right tabular-nums">{row.amount}</span>
-                    </p>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </aside>
+    <div className="mx-auto w-full max-w-md px-4 py-6 sm:py-10">
+      <section aria-labelledby="sign-in-heading" className="bg-background">
+        <div>
+          <p className="flex items-center gap-3 border-b border-border px-6 py-4 sm:px-8">
+            <BrandMarkIcon className="h-8 w-8 text-primary" />
+            <span className="text-lg font-semibold tracking-tight">Dynamis Code</span>
+          </p>
           <div className="p-6 sm:p-8">
             <h1 id="sign-in-heading" className={headingPageClass}>{labels.title}</h1>
           <p className="mt-1">{labels.subtitle}</p>
