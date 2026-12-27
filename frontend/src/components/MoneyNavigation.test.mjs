@@ -30,18 +30,21 @@ test('three primary destinations keep existing routes, including nested document
     expect(primary.match(/<a /g)).toHaveLength(3)
     expect(html).not.toContain('Dinero / ')
     expect(html).not.toContain('Configurar Dinero')
-    const active = /obligations|payables|receivables|suppliers|debts|expected-expenses/.test(path)
-      ? 'finance/obligations' : path === 'transactions' ? path : 'finance'
-    expect(primary).toContain('href="/workspaces/42/' + active + '" aria-current="page"')
+    expect(html).toContain('href="/workspaces/42/' + path + '" aria-current="page"')
+    const section = money.more.find(item => item.href === '/workspaces/42/' + path)
+    expect(html.match(/<summary[^>]*>(.*?)<\/summary>/)?.[1]).toContain(section?.label ?? 'Explorar Dinero')
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
   }
   const bill = render(owner, 'finance/payables/93')
-  expect(bill).toContain('href="/workspaces/42/finance/obligations" aria-current="page"')
+  expect(bill).toContain('href="/workspaces/42/finance/payables" aria-current="location"')
+  expect(bill).not.toContain('aria-current="page"')
   expect(bill).not.toContain('Registrar')
   expect(bill).not.toContain('?create=')
 })
 
 test('record and configuration links respect permissions and feature flags', () => {
+  expect(render(reader, 'finance')).not.toContain('/finance/cards')
+  expect(render({ ...reader, features: ['transactions'] }, 'transactions')).not.toContain('<details')
   expect(render(owner, 'finance')).toContain('aria-haspopup="dialog"')
   expect(moneyLinks(owner, 'es').actions.map(item => item.href)).toEqual(expect.arrayContaining([
     '/workspaces/42/transactions?create=in', '/workspaces/42/transactions?create=out',

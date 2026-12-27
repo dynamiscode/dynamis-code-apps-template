@@ -101,7 +101,8 @@ function MoneyOverview() {
   const permissions = new Set(workspace?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
   const finance = features.has('finance')
-  const reports = workspace && moneyLinks(workspace, locale).more.find(item => item.href.endsWith('/reports'))
+  const destinations = workspace ? moneyLinks(workspace, locale).more : []
+  const reports = destinations.find(item => item.href.endsWith('/reports'))
   const base = `/workspaces/${encodeURIComponent(workspaceId)}`
   const { from = '', to = '', breakdown, currency } = Route.useSearch()
   const range = { from, to }
@@ -191,11 +192,17 @@ function MoneyOverview() {
         <h1 className="text-2xl font-semibold">{t('Overview', 'Resumen')}</h1>
         {reports && <Link className="py-2 text-sm underline" href={reports.href}>{reports.label}</Link>}
       </header>
-      {finance && !can('finance_accounts:read') && <div className="flex flex-wrap gap-4 text-sm underline">
-        {can('finance_accounts:create') && <Link href={base + '/finance/accounts/new'}>{t('Create account','Crear cuenta')}</Link>}
-        {(can('suppliers:read') || can('suppliers:create')) && <Link href={base + '/finance/suppliers'}>{t('Suppliers','Proveedores')}</Link>}
-        {can('payables:read') && <Link href={base + '/finance/expected-expenses'}>{t('Expected expenses','Gastos previstos')}</Link>}
-      </div>}
+      {finance && !can('finance_accounts:read') && <section className="space-y-2">
+        <p className="text-sm text-muted-foreground">{t(
+          'Your role does not include account balances.',
+          'Tu rol no incluye acceso a los saldos de cuentas.',
+        )}</p>
+        <div className="flex flex-wrap gap-x-4 text-sm">
+          {can('finance_accounts:create') && <Link className="py-3 underline" href={base + '/finance/accounts/new'}>{t('Create account','Crear cuenta')}</Link>}
+          {destinations.filter(item => item !== reports && !item.href.endsWith('/accounts')).map(item =>
+            <Link key={item.href} className="py-3 underline" href={item.href}>{item.label}</Link>)}
+        </div>
+      </section>}
       {finance && can('finance_accounts:read') && (
         <section className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
