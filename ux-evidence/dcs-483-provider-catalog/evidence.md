@@ -13,9 +13,9 @@ Tested on a disposable SQLite/loopback stack with synthetic workspace data, a sy
 
 ## Artifacts
 
-- [01-provider-valid.jpg](01-provider-valid.jpg)
-- [02-catalog-browse.jpg](02-catalog-browse.jpg)
-- [03-custom-model.jpg](03-custom-model.jpg)
+- [01-provider-valid.jpg](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-provider-catalog/01-provider-valid.jpg)
+- [02-catalog-browse.jpg](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-provider-catalog/02-catalog-browse.jpg)
+- [03-custom-model.jpg](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-provider-catalog/03-custom-model.jpg)
 
 ## Limits
 

@@ -24,15 +24,15 @@ Redesigned `Settings → AI assistant` on the `dcs-483-ai-assistant` branch, tes
 
 ## Artifacts
 
-- [01-overview-empty.png](01-overview-empty.png)
-- [02-connection-model.png](02-connection-model.png)
-- [03-budget-validation.png](03-budget-validation.png)
-- [04-overview-ready.png](04-overview-ready.png)
-- [05-access-table.png](05-access-table.png)
-- [06-skills.png](06-skills.png)
-- [07-exceptions.png](07-exceptions.png)
-- [08-access-desktop.png](08-access-desktop.png)
-- [09-access-mobile.png](09-access-mobile.png)
+- [01-overview-empty.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/01-overview-empty.png)
+- [02-connection-model.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/02-connection-model.png)
+- [03-budget-validation.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/03-budget-validation.png)
+- [04-overview-ready.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/04-overview-ready.png)
+- [05-access-table.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/05-access-table.png)
+- [06-skills.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/06-skills.png)
+- [07-exceptions.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/07-exceptions.png)
+- [08-access-desktop.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/08-access-desktop.png)
+- [09-access-mobile.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/dcs-483-ai-settings-redesign/09-access-mobile.png)
 
 ## Limits
 
