@@ -3,7 +3,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 mock.module('./-internal-link', () => ({ InternalLink: ({ href, children }) => createElement('a', { href }, children) }))
-mock.module('../../../../lib/locale', () => ({ useLocale: () => 'es' }))
+const locale = await import('../../../../lib/locale')
+mock.module('../../../../lib/locale', () => ({ ...locale, useLocale: () => 'es' }))
 
 const calls = []
 mock.module('../../../../server/finance-position', () => ({ loadFinancialPosition: async () => { calls.push('position'); return { status: 'denied' } } }))
