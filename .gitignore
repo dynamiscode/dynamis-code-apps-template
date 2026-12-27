@@ -6,6 +6,17 @@
 /frontend/.output/
 /frontend/dist/
 
+# Attach review screenshots to the PR. Keep test baselines versioned.
+/ux-evidence/**/*.png
+/ux-evidence/**/*.jpg
+/ux-evidence/**/*.jpeg
+/docs/ux-evidence/**/*.png
+/docs/ux-evidence/**/*.jpg
+/docs/ux-evidence/**/*.jpeg
+/docs/evidence/**/*.png
+/docs/evidence/**/*.jpg
+/docs/evidence/**/*.jpeg
+
 # Generated statechart output (regenerate with the statechart script)
 docs/statecharts/*/chart/tlc.out
 docs/statecharts/*/chart/tlc-*.out
