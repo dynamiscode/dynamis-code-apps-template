@@ -44,7 +44,7 @@ for (const role of ['owner', 'member']) {
       await page.getByRole('link', { name: 'Choose a client' }).click()
       await page.waitForURL(workspace + '/clients*')
       await open('/settings')
-      await page.keyboard.press('Control+k')
+      await page.getByRole('button', { name: 'Search · Open command palette' }).click()
       const search = page.getByPlaceholder('Find a page, task or setting')
       await search.fill('Currencies')
       await page.getByRole('dialog').getByText('Currencies', { exact: true }).waitFor()
