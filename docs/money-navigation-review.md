@@ -14,17 +14,3 @@ changes the isolated test's locale mock and adds these review artifacts.
 
 The checks above cover discovery and reading. They do not certify every
 posting, export, permission combination or other workspace screen.
-
-## Recording against an existing balance
-
-Synthetic Table fixture at `754603fb`. Compared the [previous menu](evidence/money/money-before-ma.png)
-with the [owner dialog](evidence/money/ma-desktop.png) at 1200 × 766.
-Escape returned focus to Record. Searching [cuota](evidence/money/ma-search.png)
-found Repay a loan. The [restricted member](evidence/money/ma-access.png)
-had no Record button.
-
-At 360 × 780 the [expanded sheet](evidence/money/ma-mobile.png) scrolled to
-the last action with keyboard focus. Pay a bill opened [outstanding bills](evidence/money/ma-bills.png)
-and Repay a loan opened [debts](evidence/money/ma-debts.png). Collect a
-payment selected [receivables](evidence/money/ma-collections.png) on desktop.
-These lists were empty, so the review stopped before payment entry.
