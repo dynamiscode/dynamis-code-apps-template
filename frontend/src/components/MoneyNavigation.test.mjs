@@ -37,17 +37,37 @@ test('three primary destinations keep existing routes, including nested document
   }
   const bill = render(owner, 'finance/payables/93')
   expect(bill).toContain('href="/workspaces/42/finance/obligations" aria-current="page"')
-  expect(bill).not.toContain('Registrar ▾')
+  expect(bill).not.toContain('Registrar')
   expect(bill).not.toContain('?create=')
 })
 
 test('record and configuration links respect permissions and feature flags', () => {
-  expect(render(owner, 'finance')).toContain('/transactions?create=in')
-  expect(render(owner, 'finance')).toContain('/transactions?create=out')
+  expect(render(owner, 'finance')).toContain('aria-haspopup="dialog"')
+  expect(moneyLinks(owner, 'es').actions.map(item => item.href)).toEqual(expect.arrayContaining([
+    '/workspaces/42/transactions?create=in', '/workspaces/42/transactions?create=out',
+  ]))
   expect(moneyLinks(owner, 'es').settings).toHaveLength(6)
   expect(moneyLinks(reader, 'es').actions).toEqual([])
   expect(moneyLinks(reader, 'es').tasks.some(item => item.href.includes('/cards'))).toBe(false)
   expect(moneyLinks({ ...owner, features: [] }, 'es').tasks).toEqual([])
+})
+
+test('existing balances lead to record selection and enforce permissions in search and the dialog', () => {
+  const money = moneyLinks(owner, 'es')
+  expect(money.settlements.map(item => item.href)).toEqual([
+    '/workspaces/42/finance/obligations?kind=receivables',
+    '/workspaces/42/finance/payables?filter=open',
+    '/workspaces/42/finance/debts',
+  ])
+  for (const [index, permission] of ['payment_methods:read', 'payables:create', 'finance_accounts:create'].entries()) {
+    const restricted = moneyLinks({ ...owner, permissions: owner.permissions.filter(p => p !== permission) }, 'es')
+    const label = money.settlements[index].label
+    expect(money.tasks.some(item => item.label === label)).toBe(true)
+    expect(restricted.tasks.some(item => item.label === label)).toBe(false)
+    expect(restricted.settlements).toHaveLength(2)
+  }
+  expect(moneyLinks(reader, 'en').settlements).toEqual([])
+  expect(render(reader, 'finance')).not.toContain('Registrar')
 })
 
 test('search synonyms resolve to pages and never submit money operations', () => {

@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Dialog } from './ui/dialog'
+import { Collapsible } from './ui/collapsible'
 import { useMatch } from '@tanstack/react-router'
 import type { CommandDestination } from './CommandPalette'
 import type { ShellWorkspace } from '../server/private-ui-types'
@@ -25,10 +27,10 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     link('transactions', 'Transactions', 'Movimientos', tx && (can('transactions:read') || can('transactions:create')), ['transacciones']),
   ].filter(item => item.visible)
   const more = [
-    link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt']),
+    link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt', 'cartera', 'cobranza', 'collections']),
     link('finance/payables', 'Payables', 'Por pagar', bills, ['abono', 'factura', 'payment']),
-    link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank']),
-    link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement']),
+    link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank', 'tesorería', 'transferencias', 'treasury']),
+    link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement', 'cupo', 'credit limit']),
     link('finance/debts', 'Debts and loans', 'Deudas y préstamos', read),
     link('finance/expected-expenses', 'Expected expenses', 'Gastos previstos', bills),
     link(
@@ -51,9 +53,18 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
             (can('inventory:read') && can('catalog_entries:read') && can('prices:read')))),
     ),
   ].filter((item) => item.visible)
-  const paid = t('Already happened', 'Ya pasó')
-  const due = t('Still pending', 'Queda pendiente')
-  const other = t('Other records', 'Otros registros')
+  const settlements = [
+    link('finance/obligations?kind=receivables', 'Collect a payment', 'Cobrar a un cliente',
+      read && tx && ['finance_accounts:update', 'transactions:create', 'transactions:read', 'payment_methods:read', 'currencies:read'].every(can),
+      ['receipt', 'cobro', 'recibo', 'customer payment']),
+    link('finance/payables?filter=open', 'Pay a bill', 'Pagar una factura',
+      read && bills && can('payables:create') && can('finance_accounts:update'), ['supplier payment', 'pago a proveedor']),
+    link('finance/debts', 'Repay a loan', 'Abonar a un préstamo',
+      read && can('finance_accounts:create'), ['repayment', 'abono', 'cuota', 'pagar deuda']),
+  ].filter(item => item.visible)
+  const paid = t('New transaction', 'Nuevo movimiento')
+  const due = t('New receivable or bill', 'Nueva cuenta por cobrar o pagar')
+  const other = t('Planned expenses, loans and accounts', 'Gastos previstos, préstamos y cuentas')
   const actions = [
     { ...link('transactions?create=in', 'Income', 'Ingreso', tx && can('transactions:create')), section: paid },
     { ...link('transactions?create=out', 'Expense', 'Gasto', tx && can('transactions:create')), section: paid },
@@ -73,9 +84,9 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     .filter(page => names[page.id])
     .map(page => ({ label: names[page.id]!, href: page.path.replace('$workspaceId', String(workspace.id)),
       category: t('Configure Money', 'Configurar Dinero'), keywords: [t('Configure Money', 'Configurar Dinero')] }))
-  const tasks = [...tabs.slice(1), ...more, ...actions]
+  const tasks = [...tabs.slice(1), ...more, ...actions, ...settlements]
   if (tx && can('transactions:read')) tasks.push(link('finance', 'Export to Excel', 'Exportar a Excel', true))
-  return { tabs, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
+  return { tabs, settlements, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
 }
 
 export function useMoneyRecords(workspace: ShellWorkspace | null, locale: string, search: string) {
@@ -119,6 +130,41 @@ export function useMoneyRecords(workspace: ShellWorkspace | null, locale: string
     }
   }
   return results
+}
+
+function RecordMoney({ money, es }: { money: ReturnType<typeof moneyLinks>; es: boolean }) {
+  const [open, setOpen] = useState(false)
+  const label = es ? 'Registrar' : 'Record'
+  const choice = (item: { href: string; label: string }) => (
+    <a key={item.href} href={item.href} onClick={() => setOpen(false)}
+      className="flex min-h-11 items-center rounded-md px-3 hover:bg-muted focus-visible:bg-muted">
+      {item.label}
+    </a>
+  )
+  const groups = [...new Set(money.actions.map(item => item.section))]
+  return <>
+    <button type="button" aria-haspopup="dialog" className="activity-link rounded-md bg-primary text-primary-foreground hover:!bg-primary"
+      onClick={() => setOpen(true)}>{label}</button>
+    {open && <Dialog open size="sm" title={es ? 'Registrar operación' : 'Record an operation'}
+      closeLabel={es ? 'Cerrar' : 'Close'} onClose={() => setOpen(false)}>
+      {money.settlements.length > 0 && <section>
+        <h3 className="px-3 text-sm font-semibold text-muted-foreground">{es ? 'Cobros y pagos pendientes' : 'Existing balances'}</h3>
+        {money.settlements.map(choice)}
+      </section>}
+      {groups.map(section => {
+        const entries = money.actions.filter(item => item.section === section)
+        if (entries.length > 1 && section !== groups[0]) return (
+          <Collapsible key={section} className="border-t border-border" trigger={section} triggerClassName="text-sm">
+            {entries.map(choice)}
+          </Collapsible>
+        )
+        return <section key={section} className="mt-2 border-t border-border pt-3 first:mt-0 first:border-0 first:pt-0">
+          <h3 className="px-3 text-sm font-semibold text-muted-foreground">{section}</h3>
+          {entries.map(choice)}
+        </section>
+      })}
+    </Dialog>}
+  </>
 }
 
 export function ActivityNavigation({
@@ -172,24 +218,19 @@ export function ActivityNavigation({
       {item.label}
     </a>
   )
-  const showRecord = money?.actions.length && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
-  const dropdown = (label: string, entries: { href: string; label: string; section?: string }[], primary = false) => (
+  const showRecord = money && (money.actions.length || money.settlements.length) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
+  const dropdown = (label: string, entries: { href: string; label: string }[]) => (
     <details name="money-menu" className="relative" onKeyDown={event => {
       if (event.key === 'Escape') {
         event.currentTarget.open = false
         event.currentTarget.querySelector('summary')?.focus()
       }
     }}>
-      <summary className={'activity-link cursor-pointer ' + (primary ? 'rounded-md bg-primary text-primary-foreground hover:!bg-primary' : '')}>
+      <summary className="activity-link cursor-pointer">
         {label} ▾
       </summary>
-      <div className={'absolute top-full max-h-money-menu w-64 max-w-overlay overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop ' + (primary ? 'right-0' : 'left-0')}>
-        {entries.map((item, index) => (
-          <div key={item.href}>
-            {item.section && item.section !== entries[index - 1]?.section && <strong className="block px-2 pt-2">{item.section}</strong>}
-            {render(item)}
-          </div>
-        ))}
+      <div className="absolute left-0 top-full max-h-money-menu w-64 max-w-overlay overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop">
+        {entries.map(render)}
       </div>
     </details>
   )
@@ -205,7 +246,7 @@ export function ActivityNavigation({
         </div>
         {(onSearch || showRecord) && <div className="ml-auto flex items-center gap-3">
           {onSearch && <button type="button" className="min-h-11 underline" onClick={onSearch}>{es ? 'Buscar' : 'Search'}</button>}
-          {showRecord ? dropdown(es ? 'Registrar' : 'Record', money.actions, true) : null}
+          {showRecord ? <RecordMoney money={money} es={es} /> : null}
         </div>}
       </div>
     </nav>
