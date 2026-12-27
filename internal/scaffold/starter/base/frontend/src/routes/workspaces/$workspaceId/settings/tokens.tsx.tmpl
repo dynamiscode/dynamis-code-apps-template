@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
@@ -103,6 +104,7 @@ const ACTIONS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'tokens', scope: 'integrations', path: '/workspaces/$workspaceId/settings/tokens', label: { en: 'API tokens', es: 'Tokens de API' }, order: 904, icon: 'tokens', gate: { always: true } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
   head: () => ({ meta: [{ title: 'API tokens' }] }),
   loader: ({ params }) => {

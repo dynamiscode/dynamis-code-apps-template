@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Alert } from '../../../../../components/ui/alert'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
@@ -18,7 +19,8 @@ import {headingSectionClass, pageStackClass} from '../../../../../lib/table-clas
 import { PageHeader } from '../../../../../components/PageHeader'
 import { panelVariants } from '../../../../../components/ui/panel'
 import type { WorkspacePaymentMethod } from '../../../../../server/private-ui-types'
-import { HubTabs } from '../../../../../components/HubTabs'
+import { SettingsTabs } from '../../../../../settings/SettingsTabs'
+import { factsFromWorkspace } from '../../../../../settings/facts'
 
 
 // Legacy payment-method strings, kept word for word in both locales.
@@ -64,6 +66,9 @@ const LABELS = withCommonLabels({
 
 
 
+const rootApi = getRouteApi('__root__')
+
+export const settings = defineSettingsPage({ id: 'paymentMethods', scope: 'transactions', path: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: { en: 'Manage payment methods', es: 'Administrar métodos de pago' }, order: 303, gate: { feature: 'transactions', anyPermissions: ['payment_methods:read', 'payment_methods:create'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/transactions/payment-methods')({
   head: () => ({ meta: [{ title: 'Payment methods' }] }),
   loader: async ({ params, context }) => {
@@ -115,6 +120,8 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   const { data: queryData } = useSuspenseQuery(workspacePaymentMethodsOptions({ workspaceId: workspaceIdNum }))
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
   const labels = useLabels(LABELS)
+  const current = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const facts = factsFromWorkspace(current)
   const queryClient = useQueryClient()
   const errorRef = useRef<HTMLDivElement>(null)
 
@@ -213,11 +220,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
 
   return (
     <div className={pageStackClass}>
-      <HubTabs workspaceId={params.workspaceId} navLabel={labels.moneyNav} variant="pill" tabs={[
-        { to: '/workspaces/$workspaceId/settings/transactions', label: labels.settingsTab },
-        ...(permissions.some(permission => permission === 'expense_categories:read' || permission === 'expense_categories:create') ? [{ to: '/workspaces/$workspaceId/settings/transactions/categories' as const, label: labels.categoriesTab }] : []),
-        { to: '/workspaces/$workspaceId/settings/transactions/payment-methods', label: labels.paymentMethodsTab, active: true },
-      ]} />
+      <SettingsTabs workspaceId={params.workspaceId} scope="transactions" facts={facts} navLabel={labels.moneyNav} variant="pill" />
       <PageHeader title={labels.title} description={labels.help} />
 
       {saved ? (

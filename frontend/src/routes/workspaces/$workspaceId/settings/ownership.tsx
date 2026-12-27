@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { panelVariants } from '../../../../components/ui/panel'
@@ -116,6 +117,7 @@ const ownershipSearchSchema = z
 
 
 
+export const settings = defineSettingsPage({ id: 'ownership', scope: 'danger', path: '/workspaces/$workspaceId/settings/ownership', label: { en: 'Ownership transfer', es: 'Transferencia de propiedad' }, order: 1201, icon: 'ownership', gate: { anyPermissions: ['ownership:transfer'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/ownership')({
   head: () => ({ meta: [{ title: 'Ownership and membership' }] }),
   validateSearch: ownershipSearchSchema,

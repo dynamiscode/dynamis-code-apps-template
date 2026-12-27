@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { cardClass } from '../../../../../components/ui/card'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../components/ui/alert'
@@ -126,6 +127,7 @@ const CONDITIONS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'roleDetail', scope: 'people', path: '/workspaces/$workspaceId/settings/roles/$roleId', label: { en: 'Roles', es: 'Roles' }, order: 704, hidden: true, gate: { anyPermissions: ['roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:assign'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles/$roleId')({
   head: () => ({ meta: [{ title: 'Roles' }] }),
   loader: ({ params }) => {

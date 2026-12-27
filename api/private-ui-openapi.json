@@ -7029,6 +7029,44 @@
         },
         "type": "object"
       },
+      "ListViewColumnsContext": {
+        "additionalProperties": false,
+        "properties": {
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "listKey": {
+            "type": "string"
+          },
+          "order": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "visible": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "workspaceId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspaceId",
+          "listKey",
+          "visible",
+          "order",
+          "fixed"
+        ],
+        "type": "object"
+      },
       "ListViewColumnsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7038,6 +7076,9 @@
             },
             "type": "array"
           },
+          "reset": {
+            "type": "boolean"
+          },
           "visible": {
             "additionalProperties": {
               "type": "boolean"
@@ -7045,10 +7086,6 @@
             "type": "object"
           }
         },
-        "required": [
-          "visible",
-          "order"
-        ],
         "type": "object"
       },
       "ListViewsContext": {
@@ -7059,6 +7096,12 @@
           },
           "defaultViewId": {
             "type": "integer"
+          },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "listKey": {
             "type": "string"
@@ -27995,9 +28038,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28061,9 +28146,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28139,9 +28266,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28190,6 +28359,111 @@
       }
     },
     "/workspaces/{workspaceId}/lists/{list}/views/columns": {
+      "get": {
+        "operationId": "getWorkspaceListColumns",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "list",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
+                "clients",
+                "conversations",
+                "engagements",
+                "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
+                "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
+                "transactions"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListViewColumnsContext"
+                }
+              }
+            },
+            "description": "Current column visibility, order, and fixed keys for one list"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      },
       "post": {
         "operationId": "setWorkspaceListColumns",
         "parameters": [
@@ -28207,9 +28481,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28279,9 +28595,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28365,9 +28723,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28441,9 +28841,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28517,9 +28959,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"
@@ -28603,9 +29087,51 @@
             "required": true,
             "schema": {
               "enum": [
+                "ai.access",
+                "ai.eligible_actions",
+                "ai.grants",
+                "ai.member_usage",
+                "ai.models",
+                "ai.provider_catalog",
+                "ai.provider_models",
+                "ai.provider_privacy",
+                "ai.skills",
                 "clients",
+                "conversations",
+                "engagements",
                 "files",
+                "finance.account_movements",
+                "finance.accounts",
+                "finance.closing",
+                "finance.comparison",
+                "finance.expected_expenses",
+                "finance.obligations",
+                "finance.obligations.card_debt",
+                "finance.obligations.loans",
+                "finance.obligations.supplier_bills",
+                "finance.obligations.upcoming",
+                "finance.payables",
+                "finance.position.accounts",
+                "finance.position.card_expenses",
+                "finance.position.cards",
+                "finance.position.debts",
+                "finance.position.expenses",
+                "finance.position.payables",
+                "finance.position.receivables",
+                "finance.receivables",
+                "finance.reports.cash-closing",
+                "finance.reports.current-inventory",
+                "finance.reports.expenses",
+                "finance.reports.ledger-movements",
+                "finance.reports.payments",
+                "finance.reports.supplier-bills",
+                "finance.reports.upcoming-obligations",
+                "items",
                 "members",
+                "settings.audit",
+                "settings.invitations",
+                "settings.managed_workspaces",
+                "settings.webhook_deliveries",
                 "transactions"
               ],
               "type": "string"

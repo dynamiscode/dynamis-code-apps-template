@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Table } from '../../../../components/ui/table'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { loadWorkspaceAuditHistory } from '../../../../server/audit-history'
@@ -79,6 +80,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'audit', scope: 'data', path: '/workspaces/$workspaceId/settings/audit', label: { en: 'Audit history', es: 'Historial de auditoría' }, order: 1003, icon: 'audit', gate: { anyPermissions: ['audit:read'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/audit')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

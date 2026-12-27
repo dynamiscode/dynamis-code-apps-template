@@ -55,10 +55,38 @@ export function useTableDensity(): TableDensity {
 
 // The horizontal scroll container is the sticky containing block.
 export const stickyTableHeadClass =
-  '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted'
+  '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted [&_thead_th]:px-4 [&_thead_th]:py-3 [&_thead_th]:font-semibold [&_thead_th]:text-muted-foreground [&_thead_th]:align-middle'
+export const tableRowLinkClass =
+  'font-semibold text-foreground underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
+// The link extends over its positioned parent cell; keep that th/td relative.
+export const tableCellHitClass = "after:absolute after:inset-0 after:content-['']"
+export const tableRowCellLinkClass = `${tableRowLinkClass} ${tableCellHitClass}`
+export const tableDensityCellsClass =
+  '[&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-[var(--row-pad,0.75rem)] [&_td]:[overflow-wrap:anywhere] [&_tbody_th]:px-4 [&_tbody_th]:py-[var(--row-pad,0.75rem)] [&_tbody_th]:font-normal [&_tbody_th]:text-left [&_tbody_th]:[overflow-wrap:anywhere]'
 export const tableClassName =
-  `w-full text-left text-sm tabular-nums [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-[var(--row-pad,0.75rem)] [&_td]:[overflow-wrap:anywhere] [&_thead_th]:font-semibold [&_thead_th]:text-muted-foreground [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent/50 [&_tbody_tr:focus-within]:bg-accent/50 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`
+  `w-full text-left text-sm tabular-nums ${tableDensityCellsClass} [&_thead_th]:font-semibold [&_thead_th]:text-muted-foreground [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-accent [&_tbody_tr:focus-within]:bg-accent [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`
 export const tableScrollWrapperClass = 'max-w-full overflow-x-auto'
+
+const tableRowStateClass =
+  '[&_tbody_tr]:bg-surface [&_tbody_tr:hover]:bg-accent [&_tbody_tr:focus-within]:bg-accent'
+const stickySelectionColumnClass =
+  '[&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_thead_th:first-child]:py-4 [&_thead_th:first-child]:pl-3 [&_thead_th:first-child]:pr-2 [&_thead_th:first-child_button]:relative [&_thead_th:first-child_button]:after:absolute [&_thead_th:first-child_button]:after:-inset-3 [&_thead_th:first-child_button]:after:content-[\'\'] [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:z-10 [&_tbody_td:first-child]:bg-inherit [&_tbody_td:first-child]:pl-3 [&_tbody_td:first-child]:pr-2 [&_tbody_td:first-child_button]:relative [&_tbody_td:first-child_button]:after:absolute [&_tbody_td:first-child_button]:after:-inset-3 [&_tbody_td:first-child_button]:after:content-[\'\']'
+const stickyActionsColumnClass =
+  '[&_thead_th:last-child]:sticky [&_thead_th:last-child]:right-0 [&_thead_th:last-child]:z-20 [&_thead_th:last-child]:pl-1 [&_thead_th:last-child]:pr-3 [&_thead_th:last-child]:text-right [&_tbody_td:last-child]:sticky [&_tbody_td:last-child]:right-0 [&_tbody_td:last-child]:z-10 [&_tbody_td:last-child]:bg-inherit [&_tbody_td:last-child]:pl-1 [&_tbody_td:last-child]:pr-3 [&_tbody_td:last-child]:text-right'
+const stickyIdentifierAfterSelectionClass =
+  '[&_thead_th:nth-child(2)]:sticky [&_thead_th:nth-child(2)]:left-[38px] [&_thead_th:nth-child(2)]:z-20 [&_tbody_td:nth-child(2)]:sticky [&_tbody_td:nth-child(2)]:left-[38px] [&_tbody_td:nth-child(2)]:z-10 [&_tbody_td:nth-child(2)]:bg-inherit [&_tbody_th:nth-child(2)]:sticky [&_tbody_th:nth-child(2)]:left-[38px] [&_tbody_th:nth-child(2)]:z-10 [&_tbody_th:nth-child(2)]:bg-inherit'
+const stickyFirstColumnClass =
+  '[&_thead_th:first-child]:sticky [&_thead_th:first-child]:left-0 [&_thead_th:first-child]:z-20 [&_tbody_td:first-child]:sticky [&_tbody_td:first-child]:left-0 [&_tbody_td:first-child]:z-10 [&_tbody_td:first-child]:bg-inherit [&_tbody_th:first-child]:sticky [&_tbody_th:first-child]:left-0 [&_tbody_th:first-child]:z-10 [&_tbody_th:first-child]:bg-inherit'
+
+// First column is selection, last column is actions; middle columns scroll between them.
+export const tableSelectionActionsClass =
+  `min-w-max [&_thead_th:first-child]:w-px [&_tbody_td:first-child]:w-px [&_thead_th:last-child]:w-px [&_tbody_td:last-child]:w-px [&_thead_th:nth-child(2)]:pl-1 [&_tbody_td:nth-child(2)]:pl-1 [&_tbody_th:nth-child(2)]:pl-1 [&_thead_th:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_td:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_th:not(:first-child):not(:last-child)]:whitespace-nowrap ${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} ${stickyIdentifierAfterSelectionClass}`
+// Fixed-layout tables (colgroup widths own column sizing) only need pinned edges.
+export const tableStickyEdgesClass =
+  `${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} [&_tbody_th]:font-normal [&_tbody_th]:text-left`
+// Tables without a selection column still pin their identifier and actions columns.
+export const tableStickyActionsClass =
+  `${tableRowStateClass} ${stickyActionsColumnClass} ${stickyFirstColumnClass}`
 // Bulk-selection bar is in flow so it cannot cover pagination or table controls.
 export const bulkBarPillClass =
   'flex w-full flex-wrap items-end gap-3 rounded-lg border border-border bg-surface-raised px-5 py-3 shadow-pop'

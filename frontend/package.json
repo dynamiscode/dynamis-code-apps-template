@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
-    "build": "vite build",
+    "settings:generate": "node ../scripts/generate-settings-manifest.mjs",
+    "settings:check": "node ../scripts/generate-settings-manifest.mjs --check",
+    "dev": "npm run --silent settings:generate && PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "npm run --silent settings:generate && vite build",
     "test": "test -n \"$(find src -type f \\( -name '*.test.*' -o -name '*.spec.*' -o -name '*_test.*' -o -name '*_spec.*' \\) -print -quit)\" && find src -type f \\( -name '*.test.*' -o -name '*.spec.*' -o -name '*_test.*' -o -name '*_spec.*' \\) | (status=0; while IFS= read -r file; do bun test --timeout=30000 \"./$file\" || status=1; done; exit \"$status\")",
     "start": "node .output/server/index.mjs",
     "storybook": "storybook dev --host 127.0.0.1 --port 6006 --no-open",

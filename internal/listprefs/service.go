@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
+	"example.com/dynamis-code/apps-template/internal/listcolumns"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
@@ -15,11 +16,11 @@ import (
 var ErrInvalidInput = errors.New("list preference input is invalid")
 
 const (
-	ListClients      = "clients"
-	ListItems        = "items"
-	ListFiles        = "files"
-	ListMembers      = "members"
-	ListTransactions = "transactions"
+	ListClients      = listcolumns.ListClients
+	ListItems        = listcolumns.ListItems
+	ListFiles        = listcolumns.ListFiles
+	ListMembers      = listcolumns.ListMembers
+	ListTransactions = listcolumns.ListTransactions
 )
 
 type Service struct {
@@ -44,7 +45,7 @@ func (s *Service) Get(
 		return nil, err
 	}
 	if err := s.authorizeList(ctx, actor, workspaceID, listKey); err != nil {
-		return nil, identity.ErrForbidden
+		return nil, err
 	}
 	result := make(map[string]bool, len(defaults))
 	for key, visible := range defaults {
@@ -68,7 +69,15 @@ func (s *Service) Get(
 			result[key] = visible
 		}
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for key := range result {
+		if listcolumns.IsFixed(listKey, key) {
+			result[key] = true
+		}
+	}
+	return result, nil
 }
 
 // Set changes one known column and leaves every other override untouched.
@@ -114,13 +123,21 @@ func (s *Service) apply(
 	saveOrder bool,
 	defaults map[string]bool,
 ) error {
+	for columnKey, value := range visible {
+		if _, known := defaults[columnKey]; !known {
+			continue
+		}
+		if !value && listcolumns.IsFixed(listKey, columnKey) {
+			return ErrInvalidInput
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
-		return identity.ErrForbidden
+		return err
 	}
 	for columnKey, value := range visible {
 		if _, known := defaults[columnKey]; !known {
@@ -135,7 +152,63 @@ func (s *Service) apply(
 			return err
 		}
 	}
+	if err := s.requireVisibleColumnInTx(ctx, tx, actor, workspaceID, listKey, defaults); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// requireVisibleColumnInTx refuses a state that hides every visible data column
+// when the list has no fixed identifier column to keep the table visible.
+func (s *Service) requireVisibleColumnInTx(
+	ctx context.Context,
+	tx *sql.Tx,
+	actor identity.Principal,
+	workspaceID identity.WorkspaceID,
+	listKey string,
+	defaults map[string]bool,
+) error {
+	selectable := 0
+	for key := range defaults {
+		if listcolumns.IsFixed(listKey, key) {
+			return nil
+		}
+		selectable++
+	}
+	if selectable == 0 {
+		return nil
+	}
+	result := make(map[string]bool, len(defaults))
+	for key, visible := range defaults {
+		result[key] = visible
+	}
+	rows, err := tx.QueryContext(ctx, database.Rebind(s.driver, `
+		SELECT column_key, visible FROM list_column_preferences
+		WHERE workspace_id = ? AND user_id = ? AND list_key = ?
+	`), workspaceID, actor.UserID, listKey)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var visible bool
+		if err := rows.Scan(&key, &visible); err != nil {
+			return err
+		}
+		if _, known := defaults[key]; known {
+			result[key] = visible
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for key := range defaults {
+		if !listcolumns.IsFixed(listKey, key) && result[key] {
+			return nil
+		}
+	}
+	return ErrInvalidInput
 }
 
 // writeVisibleInTx stores one column's visibility, or removes the override when it matches the default.
@@ -166,7 +239,7 @@ func (s *Service) Reset(
 	}
 	defer tx.Rollback()
 	if err := s.authorizeListInTx(ctx, tx, actor, workspaceID, listKey); err != nil {
-		return identity.ErrForbidden
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, database.Rebind(s.driver, `
 		DELETE FROM list_column_preferences WHERE workspace_id = ? AND user_id = ? AND list_key = ?
@@ -179,40 +252,24 @@ func (s *Service) Reset(
 	return tx.Commit()
 }
 
-func listReadPermission(listKey string) identity.Permission {
-	if listKey == ListMembers {
-		return identity.MembersRead
-	}
-	if listKey == ListFiles {
-		return "files:read"
-	}
-	return identity.ResourcesRead
-}
-
 func (s *Service) authorizeList(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
-	if listKey == ListClients {
-		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "clients:read")
+	if err := listcolumns.AuthorizeRead(ctx, s.auth, actor, workspaceID, listKey); err != nil {
+		if errors.Is(err, listcolumns.ErrUnknownList) {
+			return ErrInvalidInput
+		}
 		return err
 	}
-	if listKey == ListTransactions {
-		_, err := s.auth.PlanResourceAccess(ctx, actor, workspaceID, "transactions:read")
-		return err
-	}
-	_, err := s.auth.AuthorizePrincipal(ctx, actor, workspaceID, listReadPermission(listKey))
-	return err
+	return nil
 }
 
 func (s *Service) authorizeListInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspaceID identity.WorkspaceID, listKey string) error {
-	if listKey == ListClients {
-		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "clients:read")
+	if err := listcolumns.AuthorizeReadInTx(ctx, s.auth, tx, actor, workspaceID, listKey); err != nil {
+		if errors.Is(err, listcolumns.ErrUnknownList) {
+			return ErrInvalidInput
+		}
 		return err
 	}
-	if listKey == ListTransactions {
-		_, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspaceID, "transactions:read")
-		return err
-	}
-	_, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspaceID, listReadPermission(listKey))
-	return err
+	return nil
 }
 
 func validInput(listKey, columnKey string, defaults map[string]bool) error {
@@ -233,10 +290,8 @@ func validInput(listKey, columnKey string, defaults map[string]bool) error {
 }
 
 func validListKey(listKey string) error {
-	switch listKey {
-	case ListClients, ListItems, ListFiles, ListMembers, ListTransactions:
-		return nil
-	default:
+	if !listcolumns.ValidListKey(listKey) {
 		return ErrInvalidInput
 	}
+	return nil
 }

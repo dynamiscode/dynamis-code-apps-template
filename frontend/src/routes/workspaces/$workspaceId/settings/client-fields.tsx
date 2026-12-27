@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
 import { Button } from '../../../../components/ui/button'
@@ -73,6 +74,7 @@ const TYPE_LABELS: Record<string, string> = {
 
 
 
+export const settings = defineSettingsPage({ id: 'clientFields', scope: 'clients', path: '/workspaces/$workspaceId/settings/client-fields', label: { en: 'Client fields', es: 'Campos de cliente' }, order: 40, icon: 'clientFields', gate: { feature: 'clients', anyPermissions: ['client_fields:read', 'client_fields:create'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/client-fields')({
   head: () => ({ meta: [{ title: 'Custom fields' }] }),
   // Reference data: within the gc window revisits reuse this loader's data

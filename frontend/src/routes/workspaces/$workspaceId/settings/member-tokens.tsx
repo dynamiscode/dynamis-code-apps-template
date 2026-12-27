@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Combobox } from '../../../../components/ui/combobox'
 import { Alert } from '../../../../components/ui/alert'
 import { Badge } from '../../../../components/ui/badge'
@@ -108,6 +109,7 @@ type MemberTokenAction = 'create' | 'update' | 'revoke'
 
 
 
+export const settings = defineSettingsPage({ id: 'memberTokens', scope: 'integrations', path: '/workspaces/$workspaceId/settings/member-tokens', label: { en: 'Member tokens', es: 'Tokens de miembros' }, order: 905, icon: 'memberTokens', gate: { anyPermissions: ['member_tokens:manage_others'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/member-tokens')({
   validateSearch: memberTokensSearchSchema,
   loaderDeps: ({ search }: { search: MemberTokensSearch }) => search,

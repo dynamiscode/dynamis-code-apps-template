@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Alert, alertVariants } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useState } from 'react'
@@ -55,6 +56,7 @@ const managedFeaturesSearchSchema = z.object({
 })
 
 
+export const settings = defineSettingsPage({ id: 'managedFeatures', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features', label: { en: 'Feature restrictions', es: 'Restricciones de funciones' }, order: 1103, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features')({
   pendingComponent: RoutePending,
   validateSearch: managedFeaturesSearchSchema,

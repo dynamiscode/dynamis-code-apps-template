@@ -3105,7 +3105,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["getWorkspaceListColumns"];
         put?: never;
         post: operations["setWorkspaceListColumns"];
         delete?: never;
@@ -7840,15 +7840,26 @@ export interface components {
         ListFacets: {
             [key: string]: components["schemas"]["FacetCount"][];
         };
-        ListViewColumnsRequest: {
-            order: string[];
+        ListViewColumnsContext: {
+            fixed: string[];
+            listKey: string;
+            order: string[] | null;
             visible: {
+                [key: string]: boolean;
+            };
+            workspaceId: number;
+        };
+        ListViewColumnsRequest: {
+            order?: string[];
+            reset?: boolean;
+            visible?: {
                 [key: string]: boolean;
             };
         };
         ListViewsContext: {
             canShare: boolean;
             defaultViewId: number;
+            fixed?: string[];
             listKey: string;
             order?: string[] | null;
             views: components["schemas"]["SavedView"][];
@@ -17593,7 +17604,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
             };
             cookie?: never;
         };
@@ -17623,7 +17634,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
             };
             cookie?: never;
         };
@@ -17657,7 +17668,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
             };
             cookie?: never;
         };
@@ -17681,13 +17692,42 @@ export interface operations {
             500: components["responses"]["Problem"];
         };
     };
+    getWorkspaceListColumns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current column visibility, order, and fixed keys for one list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListViewColumnsContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
     setWorkspaceListColumns: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
             };
             cookie?: never;
         };
@@ -17719,7 +17759,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -17754,7 +17794,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -17785,7 +17825,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -17816,7 +17856,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
                 viewId: number;
             };
             cookie?: never;
@@ -17851,7 +17891,7 @@ export interface operations {
             header?: never;
             path: {
                 workspaceId: number;
-                list: "clients" | "files" | "members" | "transactions";
+                list: "ai.access" | "ai.eligible_actions" | "ai.grants" | "ai.member_usage" | "ai.models" | "ai.provider_catalog" | "ai.provider_models" | "ai.provider_privacy" | "ai.skills" | "clients" | "conversations" | "engagements" | "files" | "finance.account_movements" | "finance.accounts" | "finance.closing" | "finance.comparison" | "finance.expected_expenses" | "finance.obligations" | "finance.obligations.card_debt" | "finance.obligations.loans" | "finance.obligations.supplier_bills" | "finance.obligations.upcoming" | "finance.payables" | "finance.position.accounts" | "finance.position.card_expenses" | "finance.position.cards" | "finance.position.debts" | "finance.position.expenses" | "finance.position.payables" | "finance.position.receivables" | "finance.receivables" | "finance.reports.cash-closing" | "finance.reports.current-inventory" | "finance.reports.expenses" | "finance.reports.ledger-movements" | "finance.reports.payments" | "finance.reports.supplier-bills" | "finance.reports.upcoming-obligations" | "items" | "members" | "settings.audit" | "settings.invitations" | "settings.managed_workspaces" | "settings.webhook_deliveries" | "transactions";
                 viewId: number;
             };
             cookie?: never;

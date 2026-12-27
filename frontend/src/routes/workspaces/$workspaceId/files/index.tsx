@@ -1,7 +1,7 @@
 import { RecordViews } from '../../../../components/RecordViews'
 import { Alert } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, headingSectionClass, pageStackClass } from '../../../../lib/table-classes'
+import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, headingSectionClass, pageStackClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableSelectionActionsClass, useTableDensity } from '../../../../lib/table-classes'
 import { parseRouteId } from '../../../../lib/route-id'
 import { Select } from '../../../../components/ui/select'
 import { useEffect, useRef, useState } from 'react'
@@ -13,6 +13,7 @@ import { uploadFile, workspaceFilesOptions, type FilesQuery, type FilesView } fr
 import { acknowledgeFileUpload, cancelFileUpload } from '../../../../server/file-versions'
 import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../server/list-views'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../../components/ColumnSelector'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { Checkbox } from '../../../../components/ui/checkbox'
@@ -26,7 +27,7 @@ import {
   type PaginationState,
 } from '@tanstack/react-table'
 import { useServerTable, type ServerTableFeatures } from '../../../../lib/server-table'
-import type { FileItem, ListViewsContext } from '../../../../server/private-ui-types'
+import type { FileItem } from '../../../../server/private-ui-types'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
 import { Collapsible } from '../../../../components/ui/collapsible'
@@ -43,6 +44,7 @@ import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -50,7 +52,6 @@ const LABELS = withCommonLabels({
   title: 'Files',
   description: 'Upload private workspace files.',
   recent: 'Workspace files',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   upload: 'Upload file',
   choose: 'File',
   uploading: 'Uploading file…',
@@ -119,7 +120,6 @@ const LABELS = withCommonLabels({
   title: 'Archivos',
   description: 'Carga archivos privados del espacio de trabajo.',
   recent: 'Archivos del espacio de trabajo',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   upload: 'Cargar archivo',
   choose: 'Archivo',
   uploading: 'Subiendo archivo…',
@@ -352,6 +352,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const queryClient = useQueryClient()
   const locale = useLocale()
   const labels = LABELS[locale]
+  const density = useTableDensity()
 
   const limitFormRef = useRef<HTMLFormElement>(null)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -363,7 +364,9 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const [uploadFiles, setUploadFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [columnPrefs, setColumnPrefs] = useState<Pick<ListViewsContext, 'visible' | 'order'> | null>(
+  const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
+    workspaceIdNum,
+    'files',
     saved?.status === 'ok' ? saved.views : null,
   )
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
@@ -379,17 +382,9 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     { key: 'size', label: labels.size },
     { key: 'created_at', label: labels.createdAt },
   ]
-  // Column visibility/order prefs are applied before the table (Go saved
-  // views own them via ListViewSwitcher onColumns), so every column handed
-  // to the table is visible — same pre-filter as the hand-built table.
-  const visibleColumns = columns
-    .filter((column) => columnPrefs?.visible?.[column.key] ?? true)
-    .sort((a, b) => {
-      const order = columnPrefs?.order ?? []
-      const ai = order.indexOf(a.key)
-      const bi = order.indexOf(b.key)
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi)
-    })
+  // Server-backed column prefs are applied before the table; original_name
+  // is the fixed identifier and stays pinned first.
+  const visibleColumns = visibleColumnPrefs(columns, columnPrefs, ['original_name'])
   // Go `q` searches original_name only (internal/files/service.go:875).
   const tableColumns: ColumnDef<ServerTableFeatures, FileItem>[] = visibleColumns.map((column) => ({
     id: column.key,
@@ -413,7 +408,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         : column.key === 'created_at'
           ? formatDate(String(getValue()))
           : column.key === 'original_name'
-            ? String(getValue())
+            ? <a className={tableRowCellLinkClass} href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(row.original.id)}`}>{String(getValue())}</a>
             : getValue(),
   }))
   const seededSorting = sortingFromSearch(search, SORTABLE_FILE_KEYS, { prefixed: true, defaultSort: '-created_at', fallbackId: 'created_at' })
@@ -606,9 +601,12 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
   return (
     <div className={pageStackClass}>
-      <div className="flex flex-col gap-1">
-        <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
-        {context.canRead && <p className="text-sm text-muted-foreground">{labels.recent} · {context.total}</p>}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
+          {context.canRead && <p className="text-sm text-muted-foreground">{labels.recent} · {context.total}</p>}
+        </div>
+        <FeatureSettingsLink workspaceId={String(workspaceIdNum)} scope="files" />
       </div>
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -708,6 +706,17 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ) : null}
 
           <div className="flex flex-wrap items-end gap-3">
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columns}
+              fixedKeys={['original_name']}
+              locale={locale}
+              panelId="files-columns"
+              onColumnsChange={setColumnPrefs}
+            />
             <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
@@ -753,7 +762,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               listKey="files"
               csrf={data.csrf}
               initialViews={saved?.status === 'ok' ? saved.views : null}
-              columnLabels={Object.fromEntries(columns.map((column) => [column.key, column.label]))}
               currentQuery={(() => {
                 const query = buildParams(search, {})
                 query.delete('q')
@@ -763,7 +771,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               })()}
               currentQ={search.q}
               locale={locale}
-              onColumns={setColumnPrefs}
               onApplied={(query) => {
                 const target = query || 'all=1'
                 const parsed = filesSearchSchema.parse(Object.fromEntries(new URLSearchParams(target)))
@@ -813,7 +820,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 }))}>
                 <p id="files-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div id="files-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
-              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.recent}>
+              <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.recent}>
                  <thead>
                    <tr>
                      <th scope="col">
@@ -852,7 +859,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                         </SortHeaderCell>
                       )
                     })}
-                    <th scope="col">{labels.actions}</th>
+                    <th scope="col"><span className="sr-only">{labels.actions}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -875,8 +882,12 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                              }}
                            />
                          </td>
-                         {row.getAllCells().map((cell) => (
-                           <td key={cell.id} className={cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}>
+                         {row.getAllCells().map((cell) => cell.column.id === 'original_name' ? (
+                           <th key={cell.id} scope="row" className="relative [overflow-wrap:anywhere]">
+                            <table.FlexRender cell={cell} />
+                          </th>
+                         ) : (
+                           <td key={cell.id} className={`${cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}`}>
                              <table.FlexRender cell={cell} />
                            </td>
                          ))}

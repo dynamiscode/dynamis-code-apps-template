@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
@@ -14,6 +15,8 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { goToLogin } from '../../../../lib/auth-redirects'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../server/private-ui-types'
 
 
@@ -93,6 +96,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'intake', scope: 'clients', path: '/workspaces/$workspaceId/settings/intake', label: { en: 'Intake', es: 'Admisión' }, order: 50, icon: 'intake', gate: { feature: 'clients', anyPermissions: ['public_intake:manage'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/intake')({
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -175,6 +179,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
   }
 
   const workspaceId = context.workspaceId
+  const engagementStagesPage = settingsPageById.engagementStages
   const csrfToken = data.status === 'ok' ? (data.csrf ?? '') : ''
   const returnTo = `/workspaces/${workspaceId}/settings/intake`
   const busy = busyAction !== null
@@ -246,7 +251,9 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
           ) : !context.hasOpenStage ? (
             <Alert variant="warning" role="status" className="mt-4">
               <span>{labels.noOpenStage}</span>
-              <Link className="font-semibold underline" to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>{labels.stages}</Link>
+              {engagementStagesPage ? (
+                <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className="font-semibold underline">{labels.stages}</SettingsLink>
+              ) : null}
             </Alert>
           ) : null}
           {context.active && formUsable ? (

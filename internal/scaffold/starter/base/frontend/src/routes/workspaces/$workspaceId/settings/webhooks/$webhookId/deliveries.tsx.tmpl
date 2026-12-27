@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Table } from '../../../../../../components/ui/table'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { loadWebhookDeliveries } from '../../../../../../server/webhook-deliveries'
@@ -73,6 +74,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'webhookDeliveries', scope: 'integrations', path: '/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries', label: { en: 'Delivery history', es: 'Historial de entregas' }, order: 902, hidden: true, gate: { anyPermissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/$webhookId/deliveries')({
   loader: ({ params }: { params: { workspaceId: string; webhookId: string } }) =>
     loadWebhookDeliveries({

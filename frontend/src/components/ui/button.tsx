@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils'
 import { focusRingClass } from './class-names'
 
 const buttonVariants = cva(
-  `inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium transition duration-instant ease-standard active:scale-[.98] focus-visible:outline-none ${focusRingClass} disabled:cursor-not-allowed disabled:saturate-50 aria-busy:cursor-wait`,
+  `inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md text-sm font-medium transition duration-instant ease-standard active:scale-[.98] focus-visible:outline-none ${focusRingClass} disabled:cursor-not-allowed disabled:saturate-50 aria-busy:cursor-wait`,
   {
     variants: {
       variant: {

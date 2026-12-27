@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { cardClass } from '../../../../../components/ui/card'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { Combobox } from '../../../../../components/ui/combobox'
@@ -48,6 +49,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'reminderAuthority', scope: 'communications', path: '/workspaces/$workspaceId/settings/authorities/reminders', label: { en: 'Reminder delivery', es: 'Entrega de recordatorios' }, order: 803, gate: { anyPermissions: ['workspace:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/reminders')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

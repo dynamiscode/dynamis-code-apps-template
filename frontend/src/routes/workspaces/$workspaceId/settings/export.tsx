@@ -1,7 +1,8 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { parseRouteId } from '../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
@@ -10,8 +11,12 @@ import { workspaceExportSettingsOptions, type WorkspaceExportSettingsView } from
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
-import { HubTabs } from '../../../../components/HubTabs'
+import { HubTabs, type HubTab } from '../../../../components/HubTabs'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { factsFromWorkspace, isGateVisible } from '../../../../settings/facts'
 import { z } from 'zod'
+
+const rootApi = getRouteApi('__root__')
 
 
 const LABELS = withCommonLabels({
@@ -46,6 +51,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'export', scope: 'data', path: '/workspaces/$workspaceId/settings/export', label: { en: 'Workspace export', es: 'Exportación del espacio' }, order: 1001, icon: 'export', gate: { anyPermissions: ['exports:create'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/export')({
   validateSearch: z.object({ exportError: z.literal('limit').optional().catch(undefined) }),
   loader: async ({ params, context }: { params: { workspaceId: string }; context: { queryClient: QueryClient } }) => {
@@ -83,6 +89,16 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   const { data } = useSuspenseQuery(workspaceExportSettingsOptions({ workspaceId: routeWorkspaceId }))
   const labels = useLabels(LABELS)
   const { exportError } = Route.useSearch()
+  const current = rootApi.useLoaderData()?.shell?.currentWorkspace
+  const facts = current ? factsFromWorkspace(current) : null
+  const workspaceId = String(routeWorkspaceId)
+  const filesExportPage = settingsPageById.filesExport
+  const tabs: HubTab[] = [
+    { to: '/workspaces/$workspaceId/settings/export', label: labels.tabWorkspaceExport, active: true },
+    ...(filesExportPage && facts && isGateVisible(filesExportPage.gate, facts)
+      ? [{ to: filesExportPage.path, label: labels.tabFilesExport }]
+      : []),
+  ]
   const [downloadError, setDownloadError] = useState<string | null>(exportError === 'limit' ? labels.exportLimit : null)
   const [downloading, setDownloading] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -144,10 +160,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
     <div className={pageStackClass}>
       <PageHeader title={`${workspace.workspaceName} ${labels.title}`} description={labels.subtitle} />
 
-      <HubTabs workspaceId={String(routeWorkspaceId)} navLabel={labels.exportNav} tabs={[
-        { to: '/workspaces/$workspaceId/settings/export', label: labels.tabWorkspaceExport, active: true },
-        { to: '/workspaces/$workspaceId/settings/files/export', label: labels.tabFilesExport },
-      ]} />
+      <HubTabs workspaceId={workspaceId} navLabel={labels.exportNav} tabs={tabs} />
 
       <p>{labels.description}</p>
 

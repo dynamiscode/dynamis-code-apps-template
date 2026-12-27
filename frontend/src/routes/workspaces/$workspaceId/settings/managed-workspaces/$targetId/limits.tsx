@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Alert } from '../../../../../../components/ui/alert'
 import { Button } from '../../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
@@ -78,6 +79,7 @@ const draftFrom = (limits: ManagedLimits): Record<LimitName, string> => ({
 
 
 
+export const settings = defineSettingsPage({ id: 'managedLimits', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits', label: { en: 'Limits', es: 'Límites' }, order: 1105, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute(
   '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits',
 )({

@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Button } from '../../../../components/ui/button'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
@@ -101,6 +102,7 @@ const ACTIONS = createLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'tokens', scope: 'integrations', path: '/workspaces/$workspaceId/settings/tokens', label: { en: 'API tokens', es: 'Tokens de API' }, order: 904, icon: 'tokens', gate: { always: true } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/tokens')({
   head: () => ({ meta: [{ title: 'API tokens' }] }),
   loader: async ({ params, context }) => {

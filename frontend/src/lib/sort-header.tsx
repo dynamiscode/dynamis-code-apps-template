@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { tableCellHitClass } from './table-classes'
 
 // Sortable table header cell. Callers own the toggle href (built via
 // buildHref with their per-route serializer); this renders the `<th>` with
@@ -29,9 +30,9 @@ export function SortHeaderCell({
   const SortGlyphIcon =
     !sortable ? null : active ? (descending ? ArrowDown : ArrowUp) : ChevronsUpDown
   return (
-    <th scope="col" className={className} aria-sort={sortable && active ? (descending ? 'descending' : 'ascending') : undefined}>
+    <th scope="col" className={`relative${className ? ` ${className}` : ''}`} aria-sort={sortable && active ? (descending ? 'descending' : 'ascending') : undefined}>
       {href !== undefined ? (
-        <a href={href} aria-label={ariaLabel} className={`inline-flex min-h-8 items-center rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${active ? 'text-foreground' : ''} ${linkClassName ?? ''}`}>
+        <a href={href} aria-label={ariaLabel} className={`inline-flex min-h-8 items-center rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass} ${active ? 'text-foreground' : ''} ${linkClassName ?? ''}`}>
           <span className="inline-flex items-center gap-1">
             {children}
             {SortGlyphIcon ? (

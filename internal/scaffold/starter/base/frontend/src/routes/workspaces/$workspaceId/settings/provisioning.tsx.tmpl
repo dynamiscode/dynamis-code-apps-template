@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
@@ -80,6 +81,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'provisioning', scope: 'integrations', path: '/workspaces/$workspaceId/settings/provisioning', label: { en: 'Provisioning', es: 'Aprovisionamiento' }, order: 903, icon: 'provisioning', gate: { anyPermissions: ['provisioning:manage'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/provisioning')({
   head: () => ({ meta: [{ title: 'SCIM provisioning' }] }),
   loader: ({ params }) => {

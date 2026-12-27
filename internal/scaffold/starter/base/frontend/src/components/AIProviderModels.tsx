@@ -9,6 +9,7 @@ import { panelVariants } from './ui/panel'
 import { headingSectionClass } from '../lib/table-classes'
 import { useLocale, createLabels } from '../lib/locale'
 import { formatUSDPerMillionFromMicros } from '../lib/ai-settings'
+import { ServerColumnSelector, useListColumns, visibleColumnPrefs } from './ColumnSelector'
 import {
   deleteAIProvider, deleteAIModel, loadAICatalog, loadAIModels, loadAIPrivacyReviews, loadAIProviders,
   saveAIPrivacyReview, saveAIProvider,
@@ -169,6 +170,14 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
   const [privacyModels, setPrivacyModels] = useState<AIModelView[]>([])
   const [reviewTarget, setReviewTarget] = useState<{ provider: string; model: string; connectionId: number; label: string } | null>(null)
   const [reviewForm, setReviewForm] = useState({ account: '', evidenceReference: '', exceptions: '', retainedContentExcluded: false, trainingProhibited: false })
+  const [privacyColumns, setPrivacyColumns, , privacyColumnsError] = useListColumns(workspaceId, 'ai.provider_privacy')
+  const privacyColumnOptions = [
+    { key: 'model', label: t.privacyModel },
+    { key: 'connection', label: t.privacyConnection },
+    { key: 'status', label: t.status },
+    { key: 'expiry', label: t.privacyExpiry },
+  ]
+  const visiblePrivacyColumns = visibleColumnPrefs(privacyColumnOptions, privacyColumns, privacyColumns?.fixed ?? ['model'])
 
   async function refresh() {
     const [result, reviewResult, modelResult] = await Promise.all([
@@ -295,63 +304,90 @@ export function AIProvidersPanel({ workspaceId, csrf, onChanged }: { workspaceId
         <h3 id="ai-privacy-heading" className="font-semibold">{t.privacyTitle}</h3>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.privacyHelp}</p>
         <p className="mt-1 max-w-3xl text-xs text-muted-foreground">{t.privacyRisk}</p>
+        {privacyColumnsError ? <Alert variant="destructive" role="alert" className="mt-3"><span>{privacyColumnsError}</span></Alert> : null}
         {reviews === null ? <Alert variant="warning" role="status" className="mt-3"><span>{t.privacyLoadFailed}</span></Alert> : null}
         {privacyModels.filter((model) => model.enabled).length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">{t.privacyNone}</p>
         ) : (
-          <div className="mt-3 max-w-full overflow-x-auto">
-            <table className="block w-full text-left text-sm md:table" aria-label={t.privacyTitle}>
-              <thead className="hidden md:table-header-group">
-                <tr>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyModel}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyConnection}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.status}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.privacyExpiry}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="block md:table-row-group">
-                {privacyModels.filter((model) => model.enabled).map((model) => {
-                  const connection = activeConnection(model.provider)
-                  const review = reviews?.find((item) => item.provider === model.provider && item.model === model.model)
-                  const status = reviews === null ? 'unavailable' : review?.status ?? 'unreviewed'
-                  return (
-                    <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
-                      <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
-                        <span className="break-all">{model.displayName || model.model}</span>
-                        <span className="mt-1 block break-all text-xs text-muted-foreground">{model.provider} · {model.model}</span>
-                        {review ? (
-                          <details className="mt-2 text-xs font-normal text-muted-foreground">
-                            <summary className="cursor-pointer">{t.privacyScope}</summary>
-                            <div className="mt-1 flex flex-col gap-1">
-                              <span className="break-words">{t.privacyAccount}: {review.account}</span>
-                              <span className="break-words">{t.privacyEvidenceRef}: <span className="break-all">{review.evidenceReference}</span></span>
-                              {review.exceptions ? <span className="break-words">{t.privacyExceptionsRef}: <span className="break-all">{review.exceptions}</span></span> : null}
-                              {review.features ? <span className="break-words">{review.features}</span> : null}
-                              {review.endpoint || review.region ? <span className="break-words">{review.endpoint || ''}{review.endpoint && review.region ? ' · ' : ''}{review.region || ''}</span> : null}
-                              <span className="break-words">{t.privacyReviewer}: {review.reviewerName || review.reviewerEmail || `#${review.reviewerUserId}`}</span>
-                              <span className="break-words">{t.privacyReviewedAt}: {review.reviewedAt}</span>
-                            </div>
-                          </details>
-                        ) : null}
-                      </th>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                        {connection ? connection.name : t.privacyWorkspaceCredential}
-                        {connection ? <span className="mt-1 block"><Badge variant={providerStatusVariant(connection.status)}>{statusLabel(connection.status, t)}</Badge></span> : null}
-                      </td>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                        <Badge variant={privacyStatusVariant(status)}>{privacyStatusLabel(status, t)}</Badge>
-                      </td>
-                      <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{review?.expiresAt ?? '—'}</td>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                        <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={!csrf || reviews === null} onClick={() => openReview(model)}>{t.privacyReview}</Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {privacyColumns ? <div className="mt-3 flex flex-wrap items-center gap-2">
+              <ServerColumnSelector
+                workspaceId={workspaceId}
+                listKey="ai.provider_privacy"
+                csrf={csrf}
+                columns={privacyColumns}
+                options={privacyColumnOptions}
+                fixedKeys={['model']}
+                locale={locale}
+                ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${t.privacyTitle}`}
+                panelId="ai-provider-privacy-columns"
+                onColumnsChange={setPrivacyColumns}
+              />
+            </div> : null}
+            <div className="mt-2 max-w-full overflow-x-auto">
+              <table className="block w-full text-left text-sm md:table" aria-label={t.privacyTitle}>
+                <thead className="hidden md:table-header-group">
+                  <tr>
+                    {visiblePrivacyColumns.map((column) => (
+                      <th key={column.key} scope="col" className="px-3 py-3 font-semibold">{column.label}</th>
+                    ))}
+                    <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody className="block md:table-row-group">
+                  {privacyModels.filter((model) => model.enabled).map((model) => {
+                    const connection = activeConnection(model.provider)
+                    const review = reviews?.find((item) => item.provider === model.provider && item.model === model.model)
+                    const status = reviews === null ? 'unavailable' : review?.status ?? 'unreviewed'
+                    const cells = {
+                      model: (
+                        <th key="model" scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
+                          <span className="break-all">{model.displayName || model.model}</span>
+                          <span className="mt-1 block break-all text-xs text-muted-foreground">{model.provider} · {model.model}</span>
+                          {review ? (
+                            <details className="mt-2 text-xs font-normal text-muted-foreground">
+                              <summary className="cursor-pointer">{t.privacyScope}</summary>
+                              <div className="mt-1 flex flex-col gap-1">
+                                <span className="break-words">{t.privacyAccount}: {review.account}</span>
+                                <span className="break-words">{t.privacyEvidenceRef}: <span className="break-all">{review.evidenceReference}</span></span>
+                                {review.exceptions ? <span className="break-words">{t.privacyExceptionsRef}: <span className="break-all">{review.exceptions}</span></span> : null}
+                                {review.features ? <span className="break-words">{review.features}</span> : null}
+                                {review.endpoint || review.region ? <span className="break-words">{review.endpoint || ''}{review.endpoint && review.region ? ' · ' : ''}{review.region || ''}</span> : null}
+                                <span className="break-words">{t.privacyReviewer}: {review.reviewerName || review.reviewerEmail || `#${review.reviewerUserId}`}</span>
+                                <span className="break-words">{t.privacyReviewedAt}: {review.reviewedAt}</span>
+                              </div>
+                            </details>
+                          ) : null}
+                        </th>
+                      ),
+                      connection: (
+                        <td key="connection" className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                          {connection ? connection.name : t.privacyWorkspaceCredential}
+                          {connection ? <span className="mt-1 block"><Badge variant={providerStatusVariant(connection.status)}>{statusLabel(connection.status, t)}</Badge></span> : null}
+                        </td>
+                      ),
+                      status: (
+                        <td key="status" className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                          <Badge variant={privacyStatusVariant(status)}>{privacyStatusLabel(status, t)}</Badge>
+                        </td>
+                      ),
+                      expiry: (
+                        <td key="expiry" className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{review?.expiresAt ?? '—'}</td>
+                      ),
+                    }
+                    return (
+                      <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
+                        {visiblePrivacyColumns.map((column) => cells[column.key as keyof typeof cells])}
+                        <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                          <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={!csrf || reviews === null} onClick={() => openReview(model)}>{t.privacyReview}</Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -491,6 +527,26 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
   const [saving, setSaving] = useState(false)
   const [removeTarget, setRemoveTarget] = useState<AIModelView | null>(null)
   const [recommendedOpen, setRecommendedOpen] = useState(false)
+  const [workspaceModelColumns, setWorkspaceModelColumns, , workspaceModelColumnsError] = useListColumns(workspaceId, 'ai.provider_models')
+  const [catalogColumns, setCatalogColumns, , catalogColumnsError] = useListColumns(workspaceId, 'ai.provider_catalog')
+  const workspaceModelColumnOptions = [
+    { key: 'modelId', label: t.modelId },
+    { key: 'provider', label: t.provider },
+    { key: 'inputPrice', label: t.inputPrice },
+    { key: 'enable', label: t.enable },
+  ]
+  const visibleWorkspaceModelColumns = visibleColumnPrefs(
+    workspaceModelColumnOptions,
+    workspaceModelColumns,
+    workspaceModelColumns?.fixed ?? ['modelId'],
+  )
+  const catalogColumnOptions = [
+    { key: 'modelId', label: t.modelId },
+    { key: 'provider', label: t.provider },
+    { key: 'context', label: t.context },
+    { key: 'price', label: t.price },
+  ]
+  const visibleCatalogColumns = visibleColumnPrefs(catalogColumnOptions, catalogColumns, catalogColumns?.fixed ?? ['modelId'])
 
   async function refreshModels() {
     const [modelsResult, providersResult] = await Promise.all([
@@ -578,60 +634,87 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
           {connectedDefinitions.length > 0 && csrf && defaultModel === '' && filteredCatalog.length > 0 ? <Button type="button" variant="outline" className="min-h-11" disabled={saving} onClick={() => setRecommendedOpen(true)}>{t.enableRecommended}</Button> : null}
         </div>
         {error ? <Alert variant="destructive" role="alert" className="mt-3"><span>{error}</span></Alert> : null}
+        {workspaceModelColumnsError ? <Alert variant="destructive" role="alert" className="mt-3"><span>{workspaceModelColumnsError}</span></Alert> : null}
         {!providers ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : connectedDefinitions.length === 0 ? (
           <Alert variant="warning" role="status" className="mt-4"><span>{t.noConnectedProviders}</span></Alert>
         ) : !models ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : models.models.length === 0 ? (
           <p className="mt-4 text-sm opacity-80">{t.noModels}</p>
         ) : (
-          <div className="mt-4 max-w-full overflow-x-auto">
-            <table className="block w-full text-left text-sm md:table" aria-label={t.workspaceModels}>
-              <thead className="hidden md:table-header-group">
-                <tr>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.modelId}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.provider}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.inputPrice}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.enable}</th>
-                  <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="block md:table-row-group">
-                {models.models.map((option) => {
-                  const isDefault = option.provider === defaultProvider && option.model === defaultModel
-                  const complete = priceComplete(option)
-                  return (
-                    <tr key={`${option.provider}:${option.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
-                      <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
-                        <span className="break-all">{option.displayName || option.model}</span>
-                        <span className="mt-1 block break-all text-xs opacity-70">{option.model}</span>
-                        <span className="mt-1 flex flex-wrap gap-1">
-                          {isDefault ? <Badge variant="success">{t.defaultBadge}</Badge> : null}
-                          {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
-                          {traitList(option).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
-                        </span>
-                      </th>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">{option.provider}</td>
-                      <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
-                        <span className="block">in {formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}</span>
-                        <span className="block">out {formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}</span>
-                      </td>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                        <label htmlFor={`ai-model-enabled-${option.provider}-${option.model}`} className="flex min-h-11 items-center gap-2">
-                          <Checkbox id={`ai-model-enabled-${option.provider}-${option.model}`} checked={option.enabled} onCheckedChange={(checked) => void toggleEnabled(option, checked === true)} />
-                          <span className="text-xs opacity-80">{option.enabled ? t.enable : t.notConnected}</span>
-                        </label>
-                      </td>
-                      <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
-                        <div className="flex flex-wrap gap-2">
-                          {!isDefault && option.enabled ? <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => void setDefault(option)}>{t.makeDefault}</Button> : null}
-                          <Button type="button" variant="destructive" size="sm" className="min-h-11" onClick={() => setRemoveTarget(option)}>{t.remove}</Button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {workspaceModelColumns ? <div className="mt-4 flex flex-wrap items-center gap-2">
+              <ServerColumnSelector
+                workspaceId={workspaceId}
+                listKey="ai.provider_models"
+                csrf={csrf}
+                columns={workspaceModelColumns}
+                options={workspaceModelColumnOptions}
+                fixedKeys={['modelId']}
+                locale={locale}
+                ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${t.workspaceModels}`}
+                panelId="ai-provider-models-columns"
+                onColumnsChange={setWorkspaceModelColumns}
+              />
+            </div> : null}
+            <div className="mt-2 max-w-full overflow-x-auto">
+              <table className="block w-full text-left text-sm md:table" aria-label={t.workspaceModels}>
+                <thead className="hidden md:table-header-group">
+                  <tr>
+                    {visibleWorkspaceModelColumns.map((column) => (
+                      <th key={column.key} scope="col" className="px-3 py-3 font-semibold">{column.label}</th>
+                    ))}
+                    <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody className="block md:table-row-group">
+                  {models.models.map((option) => {
+                    const isDefault = option.provider === defaultProvider && option.model === defaultModel
+                    const complete = priceComplete(option)
+                    const cells = {
+                      modelId: (
+                        <th key="modelId" scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
+                          <span className="break-all">{option.displayName || option.model}</span>
+                          <span className="mt-1 block break-all text-xs opacity-70">{option.model}</span>
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {isDefault ? <Badge variant="success">{t.defaultBadge}</Badge> : null}
+                            {!complete ? <Badge variant="warning">{t.priceIncomplete}</Badge> : null}
+                            {traitList(option).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
+                          </span>
+                        </th>
+                      ),
+                      provider: (
+                        <td key="provider" className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">{option.provider}</td>
+                      ),
+                      inputPrice: (
+                        <td key="inputPrice" className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
+                          <span className="block">in {formatUSDPerMillionFromMicros(option.inputPriceMicrosPerMillion)}</span>
+                          <span className="block">out {formatUSDPerMillionFromMicros(option.outputPriceMicrosPerMillion)}</span>
+                        </td>
+                      ),
+                      enable: (
+                        <td key="enable" className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                          <label htmlFor={`ai-model-enabled-${option.provider}-${option.model}`} className="flex min-h-11 items-center gap-2">
+                            <Checkbox id={`ai-model-enabled-${option.provider}-${option.model}`} checked={option.enabled} onCheckedChange={(checked) => void toggleEnabled(option, checked === true)} />
+                            <span className="text-xs opacity-80">{option.enabled ? t.enable : t.notConnected}</span>
+                          </label>
+                        </td>
+                      ),
+                    }
+                    return (
+                      <tr key={`${option.provider}:${option.model}`} className="mb-3 block rounded-lg border border-border bg-surface p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
+                        {visibleWorkspaceModelColumns.map((column) => cells[column.key as keyof typeof cells])}
+                        <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
+                          <div className="flex flex-wrap gap-2">
+                            {!isDefault && option.enabled ? <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => void setDefault(option)}>{t.makeDefault}</Button> : null}
+                            <Button type="button" variant="destructive" size="sm" className="min-h-11" onClick={() => setRemoveTarget(option)}>{t.remove}</Button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
@@ -648,6 +731,7 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
             {catalog ? <Badge variant={catalog.status.stale ? 'warning' : 'success'}>{catalog.status.stale ? t.stale : t.statusReady}</Badge> : null}
           </div>
           {catalogStatus === 'failed' ? <Alert variant="warning" role="status" className="mt-3"><span>{t.catalogUnavailable}</span></Alert> : null}
+          {catalogColumnsError ? <Alert variant="destructive" role="alert" className="mt-3"><span>{catalogColumnsError}</span></Alert> : null}
           <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" onSubmit={(event) => { event.preventDefault(); applyCatalogFilters() }}>
             <label className="min-w-0 text-sm">
               <span className="block font-medium">{t.search}</span>
@@ -683,14 +767,27 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
           {!catalog ? <p className="mt-4 text-sm opacity-80">{t.loading}</p> : (
             <>
               <p className="mt-3 text-xs opacity-70">{catalog.total} models · snapshot {catalog.snapshotId}</p>
+              {catalogColumns ? <div className="mt-2 flex flex-wrap items-center gap-2">
+                <ServerColumnSelector
+                  workspaceId={workspaceId}
+                  listKey="ai.provider_catalog"
+                  csrf={csrf}
+                  columns={catalogColumns}
+                  options={catalogColumnOptions}
+                  fixedKeys={['modelId']}
+                  locale={locale}
+                  ariaLabel={`${locale === 'es' ? 'Columnas' : 'Columns'}: ${t.browseCatalog}`}
+                  panelId="ai-provider-catalog-columns"
+                  onColumnsChange={setCatalogColumns}
+                />
+              </div> : null}
               <div className="mt-2 max-w-full overflow-x-auto">
                 <table className="block w-full text-left text-sm md:table" aria-label={t.browseCatalog}>
                   <thead className="hidden md:table-header-group">
                     <tr>
-                      <th scope="col" className="px-3 py-3 font-semibold">{t.modelId}</th>
-                      <th scope="col" className="px-3 py-3 font-semibold">{t.provider}</th>
-                      <th scope="col" className="px-3 py-3 font-semibold">{t.context}</th>
-                      <th scope="col" className="px-3 py-3 font-semibold">{t.price}</th>
+                      {visibleCatalogColumns.map((column) => (
+                        <th key={column.key} scope="col" className="px-3 py-3 font-semibold">{column.label}</th>
+                      ))}
                       <th scope="col" className="px-3 py-3 font-semibold">{t.actions}</th>
                     </tr>
                   </thead>
@@ -699,9 +796,9 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                       const isConnected = connected.has(model.provider)
                       const complete = model.contextLimit > 0 && model.inputPriceMicrosPerMillion > 0 && model.outputPriceMicrosPerMillion > 0
                       const enabled = models?.models.some((item) => item.provider === model.provider && item.model === model.model && item.enabled)
-                      return (
-                        <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
-                          <th scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
+                      const cells = {
+                        modelId: (
+                          <th key="modelId" scope="row" className="block font-medium md:table-cell md:px-3 md:py-3 md:align-top">
                             <span className="break-all">{model.displayName || model.model}</span>
                             <span className="mt-1 block break-all text-xs opacity-70">{model.model}</span>
                             <span className="mt-1 flex flex-wrap gap-1">
@@ -709,12 +806,23 @@ export function AIModelsPanel({ workspaceId, csrf, onChanged }: { workspaceId: n
                               {traitList(model).map((trait) => <Badge key={trait} variant="outline">{trait}</Badge>)}
                             </span>
                           </th>
-                          <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">{model.provider}</td>
-                          <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{model.contextLimit > 0 ? model.contextLimit.toLocaleString() : '—'}</td>
-                          <td className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
+                        ),
+                        provider: (
+                          <td key="provider" className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">{model.provider}</td>
+                        ),
+                        context: (
+                          <td key="context" className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">{model.contextLimit > 0 ? model.contextLimit.toLocaleString() : '—'}</td>
+                        ),
+                        price: (
+                          <td key="price" className="block py-1 text-xs md:table-cell md:px-3 md:py-3 md:align-top">
                             <span className="block">in {formatUSDPerMillionFromMicros(model.inputPriceMicrosPerMillion)}</span>
                             <span className="block">out {formatUSDPerMillionFromMicros(model.outputPriceMicrosPerMillion)}</span>
                           </td>
+                        ),
+                      }
+                      return (
+                        <tr key={`${model.provider}:${model.model}`} className="mb-3 block rounded-lg border border-border p-3 last:mb-0 md:mb-0 md:table-row md:rounded-none md:border-0 md:border-b md:border-border md:p-0">
+                          {visibleCatalogColumns.map((column) => cells[column.key as keyof typeof cells])}
                           <td className="block py-1 md:table-cell md:px-3 md:py-3 md:align-top">
                             {enabled ? (
                               <Button type="button" variant="outline" size="sm" className="min-h-11" disabled={saving} onClick={() => void toggleEnabled(model, false)}>{t.remove}</Button>

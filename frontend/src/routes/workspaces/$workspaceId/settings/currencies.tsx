@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { Input } from '../../../../components/ui/input'
 import { ComboboxField, applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
@@ -61,6 +62,7 @@ saved: 'Configuración del espacio de trabajo guardada.',
 
 
 
+export const settings = defineSettingsPage({ id: 'currencies', scope: 'workspace', path: '/workspaces/$workspaceId/settings/currencies', label: { en: 'Currencies', es: 'Monedas' }, order: 20, icon: 'currencies', gate: { anyPermissions: ['currencies:read', 'currencies:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/currencies')({
   head: () => ({ meta: [{ title: 'Currencies' }] }),
   loader: async ({ params, context }) => {

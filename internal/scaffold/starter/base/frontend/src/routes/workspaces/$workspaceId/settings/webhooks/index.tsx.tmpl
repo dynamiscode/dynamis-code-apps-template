@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { cardClass } from '../../../../../components/ui/card'
 import { Checkbox } from '../../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../../components/ui/alert'
@@ -94,6 +95,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'webhooks', scope: 'integrations', path: '/workspaces/$workspaceId/settings/webhooks', label: { en: 'Webhooks', es: 'Webhooks' }, order: 901, icon: 'webhooks', gate: { anyPermissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
   loader: ({ params }) => {

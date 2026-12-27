@@ -112,7 +112,7 @@ func TestListViewRoutesDecodePathParamsAndMatchLegacyShapes(t *testing.T) {
 	if applied.Code != http.StatusOK || decode(applied)["name"] != "Renamed" {
 		t.Fatalf("POST apply = %d: %s", applied.Code, applied.Body.String())
 	}
-	columns := do(http.MethodPost, base+"/columns", `{"visible":{"email":false},"order":["role","email"]}`)
+	columns := do(http.MethodPost, base+"/columns", `{"visible":{"id":true},"order":["role","email"]}`)
 	if columns.Code != http.StatusOK || decode(columns)["visible"] == nil || decode(columns)["views"] == nil {
 		t.Fatalf("POST columns = %d: %s", columns.Code, columns.Body.String())
 	}

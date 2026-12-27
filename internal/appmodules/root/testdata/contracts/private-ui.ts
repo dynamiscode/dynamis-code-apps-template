@@ -9309,6 +9309,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -9380,7 +9389,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -9434,6 +9444,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -9505,7 +9524,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -9552,6 +9572,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -9623,7 +9652,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -9661,6 +9691,9 @@ export const privateUIContract: PrivateUIContract = {
               "array"
             ]
           },
+          "reset": {
+            "type": "boolean"
+          },
           "visible": {
             "additionalProperties": {
               "type": "boolean"
@@ -9682,6 +9715,15 @@ export const privateUIContract: PrivateUIContract = {
           },
           "defaultViewId": {
             "type": "integer"
+          },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "listKey": {
             "type": "string"
@@ -9754,7 +9796,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -9856,6 +9899,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -9927,7 +9979,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -9975,6 +10028,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -10046,7 +10108,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -10106,6 +10169,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -10177,7 +10249,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }
@@ -10237,6 +10310,15 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId": {
             "type": "integer"
           },
+          "fixed": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "listKey": {
             "type": "string"
           },
@@ -10308,7 +10390,8 @@ export const privateUIContract: PrivateUIContract = {
           "defaultViewId",
           "canShare",
           "visible",
-          "order"
+          "order",
+          "fixed"
         ],
         "type": "object"
       }

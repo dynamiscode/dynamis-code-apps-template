@@ -1,6 +1,6 @@
 # TanStack UI route inventory
 
-Status: the 72 screen families below have TanStack route owners. This inventory maps ownership; it does not establish behavioral parity or cutover verification.
+Status: the 72 screen families below have TanStack route owners, plus the TanStack-only scoped settings hubs listed below. This inventory maps ownership; it does not establish behavioral parity or cutover verification.
 
 The former Go router had **72 distinct rendered screen/state families**. Each row maps one screen to one page ticket and its TanStack route. Count aliases as one screen when they invoke the same handler and page family; count separate editor modes and page states separately when the user-facing workflow differs. Exclude redirects, protocol callbacks, SSE, data endpoints, downloads, and mutations from the page count.
 
@@ -74,6 +74,19 @@ TanStack workspace routes use the numeric workspace IDs returned by the private 
 | 52 / DCS-383 | File copy | `/workspaces/{workspaceId}/files/{fileId}/copy` | `/workspaces/$workspaceId/files/$fileId/copy` | Files reader/writer; copy destination, confirmation/result, invalid or unavailable file. |
 | 53 / DCS-401 | File versions | `/workspaces/{workspaceId}/files/{fileId}/versions` | `/workspaces/$workspaceId/files/$fileId/versions` | Files-enabled workspace; version history, version upload, empty and failure states. |
 | 54 / DCS-426 | Files export settings | `/workspaces/{workspaceId}/settings/management/features/files` | `/workspaces/$workspaceId/settings/files/export` | Applicable workspace/management permission; export feature state and validation. |
+
+## Scoped settings hubs and follow-ups (TanStack-only)
+
+These routes organize capability-owned settings pages and do not change the 72 former Go page families above. Leaf settings URLs stay under `/workspaces/$workspaceId/settings/**`; private UI API paths are unchanged.
+
+| TanStack route | Settings scope | Route ownership | Purpose and visible states |
+|---|---|---|---|
+| `/workspaces/$workspaceId/settings/clients` | `clients` | Clients capability tree (`clients/index.tsx`) | Clients scope hub with tabs to visible client fields, intake, reply sources, engagement stages, and group-session follow-ups; empty state when no client settings page is visible. |
+| `/workspaces/$workspaceId/settings/client-followups` | `clients` | GroupSessions capability tree (`client-followups.tsx`) | Owner/admin workspace follow-up template settings moved out of Email settings; requires `feature: clients`, `workspace:update`, and owner/admin role. |
+| `/workspaces/$workspaceId/settings/finance` | `finance` | Finance capability tree (`finance/index.tsx`) | Finance scope hub with tabs to Stripe and receivable reminders; `feature: finance` and each page's permission/role gate. |
+| `/workspaces/$workspaceId/settings/transactions` | `transactions` | Transactions capability tree (`transactions/index.tsx`) | Existing transaction settings overview is now the `transactions` scope hub with tabs to categories and payment methods. |
+
+Capability-owned settings routes now live in their capability scaffold trees: Clients (client fields, intake, reply sources, engagement stages), GroupSessions (client follow-ups), Transactions (transactions hub, categories, payment methods), Finance (finance hub, Stripe, receivable reminders), Files (file export and download), and AI (AI settings). Base-owned administration settings routes remain in the base tree.
 
 ## Workspace administration — 18 screens
 

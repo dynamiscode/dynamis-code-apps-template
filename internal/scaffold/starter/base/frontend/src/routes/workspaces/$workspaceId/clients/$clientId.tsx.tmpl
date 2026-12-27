@@ -38,6 +38,8 @@ import { loadClientBookings } from '../../../../server/client-bookings'
 {{if .Clients}}import { loadReviewQueue } from '../../../../server/review-cases'
 {{end}}
 import type { ClientDetailValue } from '../../../../server/private-ui-types'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 
 type Locale = 'en' | 'es'
 
@@ -231,6 +233,8 @@ function ClientDetailPage() {
 {{end}}
   if (!context) return null
   const workspaceId = context.workspaceId
+  const clientFieldsPage = settingsPageById.clientFields
+  const engagementStagesPage = settingsPageById.engagementStages
   const clientId = context.client.id || params.clientId
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const version = context.client.version
@@ -270,8 +274,8 @@ function ClientDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h1 className="min-w-0 break-words text-2xl font-bold">{context.client.displayName}</h1>
         <div className="flex flex-wrap gap-2">
-          {context.canManageFields ? (
-            <a href={`${base}/settings/client-fields`} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.manageFields}</a>
+          {context.canManageFields && clientFieldsPage ? (
+            <SettingsLink workspaceId={String(workspaceId)} path={clientFieldsPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.manageFields}</SettingsLink>
           ) : null}
           {!archived && context.canArchive ? (
             <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={() => setConfirmArchive(true)}>
@@ -487,7 +491,7 @@ function ClientDetailPage() {
             <div className="mt-2">
               <p>{labels.noOpenStage}</p>
               {context.canManageFields ? (
-                <a href={`${base}/settings/engagement-stages`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-2' })}>{labels.setupStages}</a>
+                engagementStagesPage ? <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-2' })}>{labels.setupStages}</SettingsLink> : null
               ) : <p className="mt-1">{labels.askAdmin}</p>}
             </div>
           ) : null}

@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../../components/ui/dialog'
 import { newEngagementOptions } from '../../../../server/engagement-new'
-import { goToLogin } from '../../../../lib/auth-redirects'
+import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
 import { NewEngagementContent } from './new'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
@@ -33,8 +33,11 @@ import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
-import {headingPageClass, MUTED_TEXT, stickyTableHeadClass, pageStackClass, toolbarRowClass} from '../../../../lib/table-classes'
+import {headingPageClass, MUTED_TEXT, stickyTableHeadClass, pageStackClass, toolbarRowClass, tableCellHitClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableSelectionActionsClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
+import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
+import { settingsPageById } from '../../../../settings-manifest.gen'
+import { SettingsLink } from '../../../../settings/SettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
@@ -44,6 +47,8 @@ import { StatCard } from '../../../../components/charts'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { EmptyState } from '../../../../lib/empty-state'
+import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../../components/ColumnSelector'
+import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { assigneeLabel } from '../../../../lib/engagement-assignee'
 import type { EngagementItem } from '../../../../server/private-ui-types'
 import {
@@ -55,7 +60,6 @@ import {
 
 const LABELS = withCommonLabels({
   title: 'Engagements',
-  tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
   context: 'Track work across your clients.',
   signedOut: 'You are signed out',
   denied: 'Engagements are not available',
@@ -129,7 +133,6 @@ const LABELS = withCommonLabels({
   removeFilter: 'Remove',
 }, {
   title: 'Gestiones',
-  tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
   context: 'Da seguimiento al trabajo de tus clientes.',
   signedOut: 'Tu sesión terminó',
   denied: 'Las gestiones no están disponibles',
@@ -250,6 +253,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/')({
     if (page.status === 'ok') {
       const href = pageRecoveryHref(`/workspaces/${params.workspaceId}/engagements`, location.searchStr, deps.page, page.total, page.limit)
       if (href) throw redirect({ href })
+      const columnsResult = await loadWorkspaceListColumns({ data: { workspaceId: Number(params.workspaceId), list: 'engagements' } })
+      if (columnsResult.status === 'signed-out') {
+        throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements` })
+      }
+      if (columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
+      return { ...page, columns: columnsResult.columns }
     }
     return page
   },
@@ -374,6 +383,13 @@ function WorkspaceEngagementsContent() {
   const queryClient = useQueryClient()
   const rawLabels = useLabels(LABELS)
   const locale = useLocale()
+  const density = useTableDensity()
+  const loaderData = Route.useLoaderData()
+  const [columns, setColumns] = useSyncedListColumns(
+    Number(routeWorkspaceId),
+    'engagements',
+    loaderData.status === 'ok' ? loaderData.columns : null,
+  )
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null)
@@ -414,7 +430,7 @@ function WorkspaceEngagementsContent() {
       header: labels.name,
       accessorFn: (engagement) => engagement.name,
       enableGlobalFilter: true,
-      cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+      cell: ({ row }) => <a className={tableRowCellLinkClass} href={`/workspaces/${encodeURIComponent(routeWorkspaceId)}/engagements/${row.original.id}`}>{row.original.name}</a>,
     },
     {
       id: 'client',
@@ -451,6 +467,13 @@ function WorkspaceEngagementsContent() {
   const syncSearch = (patch: Partial<EngagementsSearch>) => {
     void navigate({ replace: true, search: (prev: EngagementsSearch) => ({ ...prev, ...patch }) })
   }
+  const columnOptions = [
+    { key: 'name', label: labels.name },
+    { key: 'client', label: labels.client },
+    { key: 'stage', label: labels.stage },
+    { key: 'assignee', label: labels.assignee },
+  ]
+  const visibleColumns = visibleColumnPrefs(columnOptions, columns, ['name'])
   const table = useServerTable({
     features: engagementsTableFeatures,
     columns: tableColumns,
@@ -556,6 +579,7 @@ function WorkspaceEngagementsContent() {
   const context = data.context
   const csrfToken = data.csrf
   const workspaceId = context.workspaceId
+  const engagementStagesPage = settingsPageById.engagementStages
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/engagements`
   const page = context.page
@@ -613,11 +637,12 @@ function WorkspaceEngagementsContent() {
           </div>
         ) : undefined}
         actions={<>
-{context.canReadStages ? (
-          <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/engagement-stages" params={{ workspaceId: String(workspaceId) }}>
-            {labels.manageStages}
-          </Link>
-        ) : undefined}
+          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />
+          {context.canReadStages && engagementStagesPage ? (
+            <SettingsLink workspaceId={String(workspaceId)} path={engagementStagesPage.path} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+              {labels.manageStages}
+            </SettingsLink>
+          ) : null}
           {!isEmptyList && context.canCreate && openStages.length > 0 ? (
             <a className={buttonVariants({ className: 'min-h-11 w-full sm:w-auto sm:ml-auto' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
               {labels.create}
@@ -644,13 +669,15 @@ function WorkspaceEngagementsContent() {
             <section aria-labelledby="add-open-stage-title" className="rounded-md border border-border bg-card p-6 text-card-foreground">
               <h2 id="add-open-stage-title" className="text-lg font-semibold">{labels.addOpenStage}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
-              <Link
-                className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
-                to="/workspaces/$workspaceId/settings/engagement-stages"
-                params={{ workspaceId: String(workspaceId) }}
-              >
-                {labels.manageStages}
-              </Link>
+              {engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
+                  className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })}
+                >
+                  {labels.manageStages}
+                </SettingsLink>
+              ) : null}
             </section>
           ) : (
             <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
@@ -674,21 +701,32 @@ function WorkspaceEngagementsContent() {
           {needsOpenStage ? (
             <StageEditorNotice
               variant="warning"
-              action={(
-                <Link
+              action={engagementStagesPage ? (
+                <SettingsLink
+                  workspaceId={String(workspaceId)}
+                  path={engagementStagesPage.path}
                   className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
-                  to="/workspaces/$workspaceId/settings/engagement-stages"
-                  params={{ workspaceId: String(workspaceId) }}
                 >
                   {labels.manageStages}
-                </Link>
-              )}
+                </SettingsLink>
+              ) : null}
             >
               <p className="font-medium">{labels.addOpenStage}</p>
               <p className="text-sm text-muted-foreground">{labels.addOpenStageBody}</p>
             </StageEditorNotice>
           ) : null}
           <div className={toolbarRowClass}>
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="engagements"
+            csrf={csrfToken}
+            columns={columns}
+            options={columnOptions}
+            fixedKeys={['name']}
+            locale={locale}
+            panelId="engagements-columns"
+            onColumnsChange={setColumns}
+          />
           <form
             method="get"
             action={pagePath}
@@ -876,7 +914,7 @@ function WorkspaceEngagementsContent() {
                 }))}>
                 <p id="engagements-table-scroll" className="sr-only">{labels.tableScroll}</p>
               <div id="engagements-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="engagements-table-scroll" tabIndex={0}>
-                <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr]:border-b [&_tr]:border-border ${stickyTableHeadClass}`} aria-label={labels.title}>
+                <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${context.selectable ? tableSelectionActionsClass : tableStickyActionsClass}`} aria-label={labels.title}>
                   <thead>
                     <tr>
                       {context.selectable ? (
@@ -889,7 +927,9 @@ function WorkspaceEngagementsContent() {
                           />
                         </th>
                       ) : null}
-                      {table.getHeaderGroups()[0]?.headers.map((header) => {
+                      {visibleColumns.map((option) => {
+                        const header = table.getHeaderGroups()[0]?.headers.find((candidate) => candidate.column.id === option.key)
+                        if (!header) return null
                         const active = search.sort === header.column.id
                         const direction = active
                           ? search.direction === 'desc'
@@ -897,11 +937,11 @@ function WorkspaceEngagementsContent() {
                             : 'ascending'
                           : undefined
                         return (
-                          <th key={header.id} scope="col" aria-sort={direction}>
+                          <th key={header.id} scope="col" aria-sort={direction} className="relative">
                             <a
                               href={`${hrefFor(pagePath, search, sortSearch(search, header.column.id))}#engagements-table`}
                               aria-label={labels.sortBy.replace('{name}', String(header.column.columnDef.header ?? header.column.id))}
-                              className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              className={`inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}
                             >
                               <table.FlexRender header={header} />
                               {active ? (
@@ -917,7 +957,7 @@ function WorkspaceEngagementsContent() {
                           </th>
                         )
                       })}
-                      <th scope="col">{labels.actions}</th>
+                      <th scope="col"><span className="sr-only">{labels.actions}</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -944,11 +984,19 @@ function WorkspaceEngagementsContent() {
                             )}
                           </td>
                         ) : null}
-                        {row.getAllCells().map((cell) => (
-                          <td key={cell.id}>
-                            <table.FlexRender cell={cell} />
-                          </td>
-                        ))}
+                        {visibleColumns.map((option) => {
+                          const cell = row.getAllCells().find((candidate) => candidate.column.id === option.key)
+                          if (!cell) return null
+                          return cell.column.id === 'name' ? (
+                            <th key={cell.id} scope="row" className="relative">
+                              <table.FlexRender cell={cell} />
+                            </th>
+                          ) : (
+                            <td key={cell.id}>
+                              <table.FlexRender cell={cell} />
+                            </td>
+                          )
+                        })}
                         <td>
                           <RecordActionsMenu
                             label={engagement.name}

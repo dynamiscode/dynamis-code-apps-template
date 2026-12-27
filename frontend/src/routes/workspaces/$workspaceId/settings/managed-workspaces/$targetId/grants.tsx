@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../settings/types'
 import { Alert } from '../../../../../../components/ui/alert'
 import { useEffect, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
@@ -86,6 +87,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'managedGrants', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants', label: { en: 'Management grants', es: 'Derechos de gestión' }, order: 1104, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants')({
   pendingComponent: RoutePending,
   loader: async ({ params, context }) => {

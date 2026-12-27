@@ -36,9 +36,11 @@ test("pre-push routes docs, narrow paths, and safe defaults", (t) => {
   writeFileSync(join(bin, "make"), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\nexit "${MAKE_EXIT:-0}"\n');
   chmodSync(join(bin, "make"), 0o755);
   const update = (local, remote) => `refs/heads/main ${local} refs/heads/main ${remote}\n`;
+  const baseEnv = { ...process.env };
+  delete baseEnv.NODE_TEST_CONTEXT;
   const run = (input, env = {}) => spawnSync("sh", [hook], {
     cwd: dir, input, encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, ...env },
+    env: { ...baseEnv, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, ...env },
   });
   const expectRun = (input, commands, env = {}) => {
     writeFileSync(calls, "");
@@ -83,11 +85,22 @@ test("pre-push routes docs, narrow paths, and safe defaults", (t) => {
   git("commit", "-qm", "move out of docs");
   expectHint(update(git("rev-parse", "HEAD"), docs));
 
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  writeFileSync(
+    join(dir, "scripts", "ux-review-workflow.test.mjs"),
+    'import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("stub", () => writeFileSync(process.env.UX_MARKER, "1"));\n',
+  );
   mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
   writeFileSync(join(dir, ".github", "workflows", "demo.yml"), "name: demo\n");
   git("add", ".github/workflows/demo.yml");
   git("commit", "-qm", "workflow");
-  expectHint(update(git("rev-parse", "HEAD"), git("rev-parse", "HEAD^")));
+  const workflowPush = update(git("rev-parse", "HEAD"), git("rev-parse", "HEAD^"));
+  writeFileSync(calls, "");
+  const marker = join(dir, "ux-review-ran");
+  const workflow = run(workflowPush, { UX_MARKER: marker });
+  assert.equal(workflow.status, 0, workflow.stderr);
+  assert.equal(readFileSync(calls, "utf8"), "ci-policy-check\n");
+  assert.equal(readFileSync(marker, "utf8"), "1");
 
   mkdirSync(join(dir, "internal", "platform", "database", "migrations"), { recursive: true });
   writeFileSync(join(dir, "internal", "platform", "database", "migrations", "000001_demo.sql"), "select 1;\n");

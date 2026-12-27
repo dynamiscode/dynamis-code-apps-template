@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { Alert } from '../../../../../components/ui/alert'
 import { ComboboxField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../../lib/app-form'
 import { parseRouteId } from '../../../../../lib/route-id'
@@ -57,6 +58,7 @@ intro: 'Elige un token de API para enviar correos de admisión.',
 
 
 
+export const settings = defineSettingsPage({ id: 'intakeEmailAuthority', scope: 'communications', path: '/workspaces/$workspaceId/settings/authorities/intake-email', label: { en: 'Intake email delivery', es: 'Envío de correos de admisión' }, order: 802, gate: { anyPermissions: ['workspace_email:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/intake-email')({
   loader: async ({ params, context }) => {
     const workspaceId = parseRouteId(params.workspaceId)

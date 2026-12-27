@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../../../settings/types'
 import { Alert } from '../../../../../../../components/ui/alert'
 import { Collapsible } from '../../../../../../../components/ui/collapsible'
 import { Button } from '../../../../../../../components/ui/button'
@@ -73,6 +74,7 @@ interface ReviewSnapshot { email: string; controls: PresetControls; reviewToken:
 interface SentResult { link: string; deliveryWarning: string | null; email: string }
 
 
+export const settings = defineSettingsPage({ id: 'presetInvitation', scope: 'managed', path: '/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new', label: { en: 'Send a preset invitation', es: 'Enviar una invitación con preajuste' }, order: 1108, hidden: true, gate: { anyPermissions: ['invitations:read'], roles: ['owner', 'admin'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new')({
   // catch+prefault: missing/invalid -> undefined (key always present)
   validateSearch: z.object({

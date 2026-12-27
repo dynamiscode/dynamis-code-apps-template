@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../../settings/types'
 import { cardClass } from '../../../../../components/ui/card'
 import { alertVariants } from '../../../../../components/ui/alert'
 import { Combobox } from '../../../../../components/ui/combobox'
@@ -59,6 +60,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+export const settings = defineSettingsPage({ id: 'intakeEmailAuthority', scope: 'communications', path: '/workspaces/$workspaceId/settings/authorities/intake-email', label: { en: 'Intake email delivery', es: 'Envío de correos de admisión' }, order: 802, gate: { anyPermissions: ['workspace_email:update'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/authorities/intake-email')({
   loader: ({ params }) => {
     const workspaceId = Number(params.workspaceId)

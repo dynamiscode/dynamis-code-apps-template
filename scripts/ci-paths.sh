@@ -6,7 +6,7 @@ event="${1:?event name required}"
 if [[ "$event" != pull_request ]]; then
   printf '%s\n' \
     web=true ux=false run=true docs=false full=true \
-    go=true checks=true scaffold=true container=true js=true
+    go=true checks=true scaffold=true container=true js=true codeql_js=true
   exit 0
 fi
 
@@ -16,7 +16,7 @@ git rev-parse --verify HEAD^2 >/dev/null
 outputs=$(
   git diff --name-only --no-renames -z HEAD^1 HEAD -- | {
     web=false ux=false run=false docs=true full=false
-    go=false checks=false scaffold=false container=false js=false
+    go=false checks=false scaffold=false container=false js=false codeql_js=false
     seen=false
     while IFS= read -r -d '' path; do
       seen=true
@@ -39,6 +39,8 @@ outputs=$(
           esac ;;
         AGENTS.md|docs/README.md|docs/development.md|.github/pull_request_template.md)
           run=true ;;
+        Dockerfile|Dockerfile.*|.dockerignore)
+          run=true docs=false ;;
         docs/*.md|README.md|CHANGELOG.md|VERSION|CODE_OF_CONDUCT.md|CODING_STANDARDS.md|CONTRIBUTING.md|DESIGN.md|GLOSSARY.md|PRODUCT.md|SECURITY.md|SUPPORT.md)
           ;;
         # Shared or unknown inputs use the conservative browser fallback.
@@ -50,9 +52,11 @@ outputs=$(
       esac
     done
     if [ "$seen" = false ]; then docs=false; fi
+    # JavaScript CodeQL also covers pull requests where Go CodeQL is skipped.
+    if [ "$js" = true ] || [ "$go" != true ]; then codeql_js=true; fi
     printf '%s\n' \
       "web=$web" "ux=$ux" "run=$run" "docs=$docs" "full=$full" \
-      "go=$go" "checks=$checks" "scaffold=$scaffold" "container=$container" "js=$js"
+      "go=$go" "checks=$checks" "scaffold=$scaffold" "container=$container" "js=$js" "codeql_js=$codeql_js"
   }
 )
 printf '%s\n' "$outputs"

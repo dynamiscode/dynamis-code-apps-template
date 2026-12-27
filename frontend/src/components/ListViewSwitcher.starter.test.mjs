@@ -9,7 +9,7 @@ const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const component = fileURLToPath(new URL('../../../internal/scaffold/starter/base/frontend/src/components/ListViewSwitcher.tsx', import.meta.url))
 
 // Mount the actual starter component, replacing only its server transport.
-test('starter applies filters without changing columns, sorting or search and Escape restores focus', async () => {
+test('starter applies filters without changing sorting or search and Escape restores focus', async () => {
   const server = await createServer({
     configFile: false,
     root: frontend,
@@ -44,12 +44,10 @@ import { createRoot } from 'react-dom/client'
 import { ListViewSwitcher } from ${JSON.stringify(`/@fs${component}`)}
 const initialViews = { views: [{ id: 1, name: 'Saved', query: 'mime=image%2Fpng&sort=name&order=asc' }], visible: { name: true, id: false }, order: ['name', 'id'], canShare: false }
 function App() {
-  const [columns, setColumns] = useState(null)
   const [query, setQuery] = useState('')
   return React.createElement(React.Fragment, null,
-    React.createElement(ListViewSwitcher, { workspaceId: 1, listKey: 'files', csrf: 'test', initialViews, columnLabels: { name: 'Name', id: 'ID' }, currentQuery: 'mime=text%2Fplain&sort=date&order=desc', currentQ: 'receipt', onApplied: setQuery, onColumns: setColumns }),
-    React.createElement('output', { id: 'query' }, query),
-    React.createElement('output', { id: 'columns' }, JSON.stringify(columns)))
+    React.createElement(ListViewSwitcher, { workspaceId: 1, listKey: 'files', csrf: 'test', initialViews, currentQuery: 'mime=text%2Fplain&sort=date&order=desc', currentQ: 'receipt', onApplied: setQuery }),
+    React.createElement('output', { id: 'query' }, query))
 }
 createRoot(document.getElementById('root')).render(React.createElement(App))`
       },
@@ -70,15 +68,10 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     await page.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
     await page.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
     await page.waitForFunction(`document.querySelector('#query').textContent === 'mime=image%2Fpng&sort=date&order=desc&q=receipt'`)
-    assert.deepEqual(JSON.parse(await page.evaluate(`document.querySelector('#columns').textContent`)), {
-      visible: { name: true, id: false }, order: ['name', 'id'],
-    })
+    assert.equal(await page.evaluate(`document.querySelectorAll('#list-view-columns, .saved-views-enhanced button[aria-controls="list-view-columns"]').length`), 0)
     await page.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim().startsWith('All')).click()`)
     await page.waitForFunction(`document.querySelector('#query').textContent === 'sort=date&order=desc&q=receipt&all=1'`)
-    await page.evaluate(`document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]').click()`)
-    await page.evaluate(`document.querySelector('#list-view-columns input').focus()`)
-    await page.keyboard.press('Escape')
-    assert.equal(await page.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced button[aria-controls="list-view-columns"]'); return trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger && document.querySelector('#list-view-panel') !== null })()`), true)
+    await page.evaluate(`document.querySelector('#list-view-new-name').focus()`)
     await page.keyboard.press('Escape')
     assert.equal(await page.evaluate(`(() => { const trigger = document.querySelector('.saved-views-enhanced > button'); return document.querySelector('#list-view-panel') === null && trigger.getAttribute('aria-expanded') === 'false' && document.activeElement === trigger })()`), true)
 

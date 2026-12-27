@@ -1,3 +1,4 @@
+import { defineSettingsPage } from '../../../../settings/types'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
@@ -45,6 +46,7 @@ const LABELS = withCommonLabels({
 
 
 
+export const settings = defineSettingsPage({ id: 'roles', scope: 'people', path: '/workspaces/$workspaceId/settings/roles', label: { en: 'Roles', es: 'Roles' }, order: 703, icon: 'roles', gate: { anyPermissions: ['roles:read', 'roles:create', 'roles:update', 'roles:delete', 'roles:assign'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/roles')({
   // Reference data: within the gc window revisits reuse this loader's data
   // (shouldReload:false); role mutations in $roleId invalidate, or full-reload

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useMatch } from '@tanstack/react-router'
 import type { CommandDestination } from './CommandPalette'
 import type { ShellWorkspace } from '../server/private-ui-types'
-import { GROUPS, isSectionVisible } from '../lib/settings-catalog'
+import { factsFromWorkspace, visiblePages } from '../settings/facts'
 
 export function moneyLinks(workspace: ShellWorkspace, locale: string) {
   const permissions = new Set(workspace.permissions)
@@ -65,15 +65,13 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     { ...link('finance/accounts/new', 'Create account', 'Crear cuenta', finance && can('finance_accounts:create')), section: other },
   ].filter(item => item.visible)
   const names: Record<string, string> = {
-    currencies: t('Currencies', 'Monedas'), transactionSettings: t('Transactions', 'Transacciones'),
+    currencies: t('Currencies', 'Monedas'), transactions: t('Transactions', 'Transacciones'),
     paymentMethods: t('Payment methods', 'Métodos de pago'), expenseCategories: t('Expense categories', 'Categorías de gasto'),
     receivableReminders: t('Receivable reminders', 'Recordatorios de cobro'), stripe: 'Stripe',
   }
-  const settings = GROUPS.flatMap(group => group.sections)
-    .filter(section => names[section.key] && isSectionVisible(section, {
-      permissions, role: workspace.role, hasFeature: feature => workspace.features.includes(feature),
-    }))
-    .map(section => ({ label: names[section.key]!, href: section.to.replace('$workspaceId', String(workspace.id)),
+  const settings = visiblePages(factsFromWorkspace(workspace))
+    .filter(page => names[page.id])
+    .map(page => ({ label: names[page.id]!, href: page.path.replace('$workspaceId', String(workspace.id)),
       category: t('Configure Money', 'Configurar Dinero'), keywords: [t('Configure Money', 'Configurar Dinero')] }))
   const tasks = [...tabs.slice(1), ...more, ...actions]
   if (tx && can('transactions:read')) tasks.push(link('finance', 'Export to Excel', 'Exportar a Excel', true))

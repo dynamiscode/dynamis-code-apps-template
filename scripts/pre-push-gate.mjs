@@ -34,7 +34,7 @@ const isGeneratedContract = (path) =>
 const isScaffold = (path) =>
   path.startsWith("internal/scaffold/") || path.startsWith("cmd/scaffold/");
 const isCiPaths = (path) => path === "scripts/ci-paths.sh" || path === "scripts/test-ci-paths.sh";
-
+const isWorkflow = (path) => path.startsWith(".github/workflows/");
 const classes = new Set();
 for (const path of paths) {
   if (isDocs(path)) continue;
@@ -43,6 +43,7 @@ for (const path of paths) {
   if (isMigrationOrDatabase(path)) classes.add("migration");
   if (isScaffold(path)) classes.add("scaffold");
   if (isCiPaths(path)) classes.add("ci-paths");
+  if (isWorkflow(path)) classes.add("workflow");
 }
 
 if (!forceDefault && !paths.some((path) => !isDocs(path))) {
@@ -89,6 +90,14 @@ if (classes.has("ci-paths")) {
     label: "bash scripts/test-ci-paths.sh",
     command: "bash",
     args: ["scripts/test-ci-paths.sh"],
+  });
+}
+if (classes.has("workflow")) {
+  commands.push({ label: "make ci-policy-check", command: "make", args: ["ci-policy-check"] });
+  commands.push({
+    label: "node --test scripts/ux-review-workflow.test.mjs",
+    command: "node",
+    args: ["--test", "scripts/ux-review-workflow.test.mjs"],
   });
 }
 if (!commands.length) {

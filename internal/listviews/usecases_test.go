@@ -10,6 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/listprefs"
 	"example.com/dynamis-code/apps-template/internal/usecases"
+	"example.com/dynamis-code/apps-template/internal/workspacetools"
 )
 
 func listViewUseCaseKernel(t *testing.T, service *Service) (*usecases.Registry, *usecases.Kernel) {
@@ -121,20 +122,59 @@ func TestListViewUseCasesCRUDColumnsDefaultAndApply(t *testing.T) {
 	}
 
 	columns, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set", map[string]any{
-		"listKey": ListMembers, "visible": map[string]bool{"email": false}, "order": []string{"role", "email", "id", "created_at"},
+		"listKey": ListMembers, "visible": map[string]bool{"id": true}, "order": []string{"role", "email", "id", "created_at"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var columnView listViewColumnsView
 	raw, _ = json.Marshal(columns.Data)
-	if err := json.Unmarshal(raw, &columnView); err != nil || columnView.Visible["email"] || !columnView.Visible["role"] || len(columnView.Order) != 4 || columnView.Order[0] != "role" {
+	if err := json.Unmarshal(raw, &columnView); err != nil || !columnView.Visible["id"] || !columnView.Visible["role"] || len(columnView.Order) != 4 || columnView.Order[0] != "role" {
 		t.Fatalf("column view = %+v err=%v", columnView, err)
 	}
 	if _, err := listViewExecute(t, kernel, owner, workspace, "list_view_columns_set", map[string]any{
 		"listKey": ListMembers, "visible": map[string]bool{"unknown": true},
 	}); !errors.Is(err, usecases.ErrInvalidInput) {
 		t.Fatalf("unknown column error = %v", err)
+	}
+
+	resetInput, err := json.Marshal(map[string]any{
+		"listKey": ListMembers, "visible": map[string]bool{}, "order": []string{}, "reset": true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resetRequest := usecases.Request{
+		UseCase: "list_view_columns_set", Surface: usecases.SurfacePrivateUI,
+		PrincipalKind: usecases.PrincipalUser, Actor: owner, WorkspaceID: workspace,
+		Input: resetInput, RequestID: "req-listviews",
+	}
+	proposed, err := kernel.Propose(ctx, resetRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resetProposal, ok := proposed.(workspacetools.Proposal)
+	if !ok {
+		t.Fatalf("proposal = %T, want workspacetools.Proposal", proposed)
+	}
+	var proposalArgs struct {
+		Reset bool `json:"reset"`
+	}
+	if err := json.Unmarshal(resetProposal.Arguments, &proposalArgs); err != nil || !proposalArgs.Reset {
+		t.Fatalf("proposal arguments = %s (%v), want reset true", resetProposal.Arguments, err)
+	}
+	if !strings.Contains(resetProposal.TargetSummary, "Reset") || !strings.Contains(resetProposal.Consequences, "default") {
+		t.Fatalf("reset proposal summary/consequences = %q / %q", resetProposal.TargetSummary, resetProposal.Consequences)
+	}
+	resetRequest.Input = resetProposal.Arguments
+	executed, err := kernel.Execute(ctx, resetRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = json.Marshal(executed.Data)
+	columnView = listViewColumnsView{}
+	if err := json.Unmarshal(raw, &columnView); err != nil || len(columnView.Order) != 0 || columnView.Visible["id"] {
+		t.Fatalf("proposal reset columns = %+v, %v", columnView, err)
 	}
 
 	defaulted, err := listViewExecute(t, kernel, owner, workspace, "list_view_default_set", map[string]any{"listKey": ListMembers, "viewId": viewID})

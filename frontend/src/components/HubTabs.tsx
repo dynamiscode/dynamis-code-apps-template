@@ -1,11 +1,12 @@
-import { Link } from '@tanstack/react-router'
 import { Bell, CreditCard, Download, Folder, Inbox, Mail, ReceiptText, Tag, type LucideIcon } from 'lucide-react'
-import type { SettingsTo } from '../lib/settings-catalog'
+import { SettingsLink } from '../settings/SettingsLink'
+import type { WorkspaceRoutePath } from '../settings/types'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
 
 export interface HubTab {
-  to: SettingsTo
+  to?: WorkspaceRoutePath
+  href?: string
   label: string
   active?: boolean
   icon?: LucideIcon
@@ -20,7 +21,7 @@ const TAB_ICONS: Record<string, LucideIcon> = {
 
 function tabIcon(tab: HubTab): LucideIcon | undefined {
   if (tab.icon) return tab.icon
-  const segment = tab.to.split('/settings/')[1]
+  const segment = (tab.href ?? tab.to ?? '').split('/settings/')[1]
   if (!segment) return undefined
   return TAB_ICONS[segment] ?? TAB_ICONS[segment.split('/').pop() ?? '']
 }
@@ -60,11 +61,21 @@ export function HubTabs({ workspaceId, navLabel, tabs, variant = 'underline' }: 
       <ul className={cn('flex flex-wrap gap-1', variant === 'underline' && 'border-b')}>
         {tabs.map((tab) => {
           const Icon = tabIcon(tab)
+          if (tab.href) {
+            return (
+              <li key={tab.href}>
+                <a href={tab.href} aria-current={tab.active ? 'page' : undefined} className={tabClass(Boolean(tab.active))}>
+                  {Icon ? <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}{tab.label}
+                </a>
+              </li>
+            )
+          }
+          if (!tab.to) return null
           return (
             <li key={tab.to}>
-              <Link to={tab.to} params={{ workspaceId }} activeOptions={{ exact: true }} aria-current={tab.active ? 'page' : undefined} className={tabClass(Boolean(tab.active))}>
+              <SettingsLink workspaceId={workspaceId} path={tab.to} activeOptions={{ exact: true }} aria-current={tab.active ? 'page' : undefined} className={tabClass(Boolean(tab.active))}>
                 {Icon ? <Icon size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" /> : null}{tab.label}
-              </Link>
+              </SettingsLink>
             </li>
           )
         })}
