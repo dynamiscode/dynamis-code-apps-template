@@ -127,3 +127,14 @@ surfaces for a meaningful boundary such as a confirmation or an overlay.
 5. Record the user's selection, date, affected components, exceptions and
    evidence here. Keep proposals separate until selected. Roll out in stages
    and compare capability coverage before and after each stage.
+
+## 2026-12-27 · Recording money
+
+Keep Overview, Pending and Transactions as the three destinations. Record
+opens a task chooser. Separate existing balances from new transactions so a
+customer receipt starts with the outstanding document. Keep occasional setup
+and planning actions in expandable groups. Use the same permitted destinations
+for search and the dialog. Selecting a shortcut never posts a payment.
+
+On narrow screens use the shared dialog sheet. Keep each action reachable
+by keyboard and give adjacent links independent tap targets.
