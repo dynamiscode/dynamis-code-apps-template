@@ -621,3 +621,27 @@ switches and a failed list refresh still need browser evidence for task 38.
     the form retains context. Check removal and transfer gates including
     self, restricted member and owner. Ensure another row cannot receive
     the previous person's action after search, sorting or page changes.
+
+## Independent review and regression checks
+
+- Tasks 55 and 81, `366db13a`. The earlier correction check did not
+  wait for the deferred form or open the generated disclosure. Both apps
+  now open it after hydration and check actual controls. All 12 Finance
+  journeys passed together, covering bills, planned expenses, receivables,
+  receipts, Closing and Comparison. Design lint flagged two report grids.
+- Tasks 80 and 83, `fb7a38cb` and `874cf147`. Both apps retained the
+  submitted values during a lost creation response and a denied retry.
+  The first review found that clearing a selected client closed the search.
+  The regression failed in both apps, then passed with keyboard reselection
+  and Back. Mouse reselection timed out once. Test paging, unavailable names
+  and Spanish selection separately. Recovery is limited to a mounted form.
+- Task 86, `8b88ef9c`. The server rejects owner removal. The admin UI now
+  excludes it. After closing Manage access, the browser previously kept
+  three tools registered. Tests in both apps verified that closing removes
+  the tools and switching rows rejects the previous member's identifier.
+  Chromium used a simulated registry. Verify an actual role change,
+  rejection and transfer separately.
+87. After 83, exercise pointer selection during a slow lookup in each
+    profile. Recover from an unavailable client list and missing names
+    without losing an entered amount or other filters. Ensure prior search
+    results cannot replace the new selection. Check paging and both locales.
