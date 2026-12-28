@@ -8,6 +8,30 @@ import test from "node:test";
 
 const checker = fileURLToPath(new URL("./check-review-images.mjs", import.meta.url));
 
+test("rejects tracked evidence even when referenced, allowing local captures and app assets", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "tracked-images-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => {
+    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git("init", "-q");
+  const captures = ["ux-evidence/old/a.PNG", "docs/ux-evidence/b.avif", "docs/evidence/c.webp", "docs/reviews/d.svg"];
+  const assets = ["frontend/public/icon.png", "frontend/.storybook/visual-baselines/page.png"];
+  for (const name of [...captures, ...assets]) {
+    mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    writeFileSync(path.join(root, name), name);
+  }
+  writeFileSync(path.join(root, "README.md"), captures.map(name => "[view](" + name + ")").join("\n"));
+  const run = () => spawnSync(process.execPath, [checker, root], { encoding: "utf8" });
+  git("add", ...assets);
+  assert.equal(run().status, 0);
+  git("add", "-f", ...captures);
+  const result = run();
+  assert.equal(result.status, 1);
+  for (const name of captures) assert.ok(result.stderr.includes(name), result.stderr);
+});
+
 test("rejects unreferenced review images and reports duplicates", () => {
   const root = mkdtempSync(path.join(tmpdir(), "review-images-"));
   try {
