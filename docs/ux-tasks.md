@@ -885,3 +885,35 @@ blocking findings require another pass.
      correction date for new lots. Offer supported currencies, show the
      applicable precision, distinguish corrections, and show allocated
      versus remaining units before review. Preserve evidence and references.
+115. After 73 and 107, grant receipt permission through Refresh options
+     then revoke it. Remove protected account and payment data from the
+     rendered page. Keep independently permitted unpaid entry and
+     corrections reachable without losing uncertain requests.
+116. After 114, switch between two lots and new entry with an attested
+     draft. Require a new attestation after switching. Keep references,
+     reasons, evidence and allocations bound to the right lot.
+117. After 106, interrupt column preferences and account reads together.
+     Keep the confirmed receipt and retry only the reads. Preserve
+     sign-in and denied access handling and never show a stale balance.
+
+## Inventory and account evidence
+
+- 73 and 110, `1a182344` and `320de790`. Mocked Chromium checks covered
+  absent data, denied permissions, actor changes and tracked stock
+  returning before replay. Task 115 covers changes within a sale.
+- 107, 108 and 111, `1cd2c1d2` and `79f2318b`. The main and generated
+  journeys exercised price changes at 390px. A long option stretched
+  the grid to 805px before correction. Manual pricing and currency now
+  precede the variable name. Unpaid sales hide three receipt controls.
+- 113, `0904914e`. The 390px correction panel shrank from 938px to
+  670px and explains how many units return. Both apps reached review.
+  Independent review raised the inventory assessment to 8.5/10.
+- 112, `427e2b35`. A 1.2s stylesheet delay reproduced the overflow
+  assertion in both apps. Both passed with the delay and without it.
+- 114, `f9907f2d`. The live 390px cost check retained invoice reference
+  when reviewing three units at USD 1.25. The two component browser tests
+  and all five integrated inventory journeys passed on this revision.
+- 106, `f8679335`. At 320px, failed account reads after both transfer and
+  correction kept the ID visible, with one POST each. The generated app
+  used native navigation. Independent review rated tasks 106 and 114
+  at 7/10 pending the wider outage and lot identity checks above.
