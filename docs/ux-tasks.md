@@ -60,6 +60,17 @@ the permissions independently of the controls.
    for invalid or inaccessible workspaces. Verify both languages and widths.
    Include this check in task 13.
 
+## Interrupted transactions
+
+These cases refine tasks 7 and 10–12. Include them in release qualification.
+
+| ID | Outcome | Depends on | Observable acceptance |
+|---|---|---|---|
+| 28 | Recognize an already committed create | None | Commit an operation receipt with the entry. Retrying an identical request produces one entry and one audit event. Reject different data under the same ID. Require current permissions. Unrelated callers cannot inspect the outcome. |
+| 29 | Check a create after interruption | 28 | Store only the scoped pending identifier across tabs. Verify after a lost response, reload and second-tab entry. Keep financial draft data private to the originating tab. Never treat a missing receipt as proof of failure. |
+| 30 | Separate confirmation from refresh | None | Failed list refresh after confirmed success offers reload without repeating the mutation. Retain edit and void attempts through pending dismissal. Detect a changed revision before permitting another change. |
+| 31 | Prove interrupted write behavior | 28, 29, 30 | Simulate response loss after commit, unavailable network, explicit replay, restricted access and actor or workspace changes. Check the database for duplicate effects. Exercise a correction and a normal entry. |
+
 ## Qualification
 
 Use the [interaction contract](interaction-design.md) for each journey. Record
