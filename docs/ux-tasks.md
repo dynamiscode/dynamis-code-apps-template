@@ -917,3 +917,24 @@ blocking findings require another pass.
   correction kept the ID visible, with one POST each. The generated app
   used native navigation. Independent review rated tasks 106 and 114
   at 7/10 pending the wider outage and lot identity checks above.
+
+## Recovery recheck
+
+- 115, `802ce9b1` and `20a4c173`. Revoking receipt permission previously
+  hid unpaid entry and independent corrections. The browser test now covers
+  loss after a grant, removal of sensitive details and restoration through
+  Refresh stock during review, retry and receipt display. The original
+  request was replayed unchanged. Standards review rated this 8.5/10.
+- 116, `ce8867fc`. Switching between two lots and new entry now restores
+  each draft independently and requires fresh attestation. Both component
+  browser tests and all five inventory journeys passed on `20a4c173`.
+- 117, `96c3fc80`. The 320px main test interrupted both account and
+  column reads, retained the receipt and reached the correction after
+  retry with one write. The generated journey passed without injecting
+  the outage. Review rated transfer recovery and lot isolation 9/10.
+
+118. After 115, repeat grant and revocation with live permissions and
+     real account options. Check Spanish, long names and keyboard focus
+     when payment fields disappear. Verify the other actor sees no draft.
+119. After 117, check the generated app's native return during an outage,
+     then sign out or switch accounts and check receipt isolation.
