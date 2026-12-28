@@ -191,6 +191,21 @@ for (const app of ['root', 'generated-full']) {
               await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
               await assertStageFits(dialog, destination)
               await assertStageFits(dialog, name)
+              if (es && key === 'Escape') {
+                await page.setViewportSize({ width: 240, height: 180 })
+                await page.waitForFunction(() => document.querySelector('[role=alertdialog]').clientHeight <= innerHeight)
+                await page.keyboard.press('Tab')
+                const confirm = dialog.getByRole('button', { name: 'Confirmar movimiento' })
+                await confirm.and(page.locator(':focus')).waitFor()
+                await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= innerHeight)
+                await screenshot('short')
+                await assertStageFits(dialog, destination)
+                assert.ok(await dialog.evaluate(el => el.clientHeight <= innerHeight && el.scrollHeight > el.clientHeight))
+                for (const action of await dialog.getByRole('button').all()) {
+                  assert.ok(await action.evaluate(el => el.offsetHeight >= 44 && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth))
+                }
+                await page.setViewportSize({ width, height: 800 })
+              }
               await page.keyboard.press(key)
               await move.and(page.locator(':focus')).waitFor()
               const box = await move.boundingBox()

@@ -379,7 +379,6 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
           {labels.destination}
           <strong className="block text-foreground">{moveTargetName(pending.stageId)}</strong>
         </>}
-        className="max-h-dvh overflow-y-auto [overflow-wrap:anywhere] [&>div]:flex-wrap [&_button]:min-h-11"
         confirmLabel={busyId ? labels.moving : labels.confirmMove}
         cancelLabel={labels.cancel}
         confirmDisabled={Boolean(busyId)}
