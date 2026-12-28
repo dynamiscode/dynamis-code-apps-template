@@ -604,7 +604,15 @@ func decodeCreateBody(r io.Reader) (createTransactionRequestJSON, error) {
 		if err != nil || !ok || fields[key] {
 			return body, transactions.ErrInvalidInput
 		}
-		fields[key] = true
+		// encoding/json matches struct fields case-insensitively, even with DisallowUnknownFields.
+		switch key {
+		case "cancelIfUncommitted", "checkOnly", "requestId", "description", "direction",
+			"amount", "amountMode", "amountLocale", "currency", "paymentMethod", "occurredOn",
+			"clientId", "categoryId", "note", "replacesEntryId", "refundOfEntryId":
+			fields[key] = true
+		default:
+			return body, transactions.ErrInvalidInput
+		}
 		var value json.RawMessage
 		if err := keys.Decode(&value); err != nil {
 			return body, err

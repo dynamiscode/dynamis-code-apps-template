@@ -795,13 +795,15 @@ func TestTransactionsCreateVoidUpdateField(t *testing.T) {
 func TestTransactionReceiptValidation(t *testing.T) {
 	const key = `"requestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"`
 	for _, invalid := range []string{
+		`{` + key + `,"RequestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9b"}`,
+		`{` + key + `,"CheckOnly":false}`, `{"Amount":"1"}`,
 		`{"checkOnly":true}`, `{` + key + `,"checkOnly":false}`, `{` + key + `,"checkOnly":true,"note":""}`, `{"requestId":""}`, `{"requestId":"bad"}`,
 		`{"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":false}`, `{` + key + `,"cancelIfUncommitted":null}`,
 		`{` + key + `,"cancelIfUncommitted":true,"checkOnly":true}`, `{` + key + `,"cancelIfUncommitted":true,"amount":"1"}`,
 		`{` + key + `,"cancelIfUncommitted":false,"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":true} {}`,
 	} {
 		if _, err := decodeCreateBody(strings.NewReader(invalid)); err == nil {
-			t.Fatalf("accepted %s", invalid)
+			t.Errorf("accepted %s", invalid)
 		}
 	}
 }
