@@ -107,6 +107,18 @@ For a new list or a change to an existing list, trace one real record at
   different actions, columns or data. Keep dependencies within the enabled
   capability set and cover the smallest supported profile.
 
+## Forms with sensitive fields
+
+Set `method="post"` in the rendered HTML of both the app and starter.
+Never send credentials, verification codes or other sensitive fields by GET.
+A submit handler cannot prevent native submission before hydration. Preserve
+existing native POST actions. If sign-in requires JavaScript, keep its submit
+button disabled until the handler is ready.
+
+Check the rendered form with scripts delayed or blocked, including Enter.
+After hydration, verify retry and return to the intended page. Use synthetic
+data and keep sensitive values out of URLs, logs and test evidence.
+
 ## Forms that change with a choice
 
 Apply these checks to new forms and fixes in both the app and its starter.

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect, useHydrated, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { FocusAlert } from '../lib/focus-alert'
 import { Button, buttonVariants } from '../components/ui/button'
@@ -113,6 +113,7 @@ export const Route = createFileRoute('/login')({
 })
 
 function SignIn() {
+  const hydrated = useHydrated()
   const { oidcProviders, returnTo, mfaEnded, oidcFailed, signInError, locale } = Route.useLoaderData()
   const labels = LABELS[locale]
   const [error, setError] = useState<string | null>(
@@ -171,6 +172,7 @@ function SignIn() {
           ) : null}
 
           <form
+            method="post"
             className="mt-4"
             onSubmit={(event) => {
               event.preventDefault()
@@ -220,7 +222,7 @@ function SignIn() {
                 </label>
               )}
             </form.Field>
-            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={!hydrated || submitting} className="mt-6 min-h-11 w-full">
               {submitting ? labels.submitting : labels.title}
             </Button>
           </form>

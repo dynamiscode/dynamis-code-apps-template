@@ -11,6 +11,7 @@ mock.module('@tanstack/react-router', () => ({
   createFileRoute: () => (options) => options,
   getRouteApi: () => ({}),
   useNavigate: () => () => {},
+  useHydrated: () => true,
   Link: () => null,
   redirect: (options) => options,
 }))
@@ -99,6 +100,7 @@ import React from 'react'
 export function createFileRoute() {
   return (options) => ({ ...options, useLoaderData: () => window.__loginData })
 }
+export const useHydrated = () => true
 export function useNavigate() {
   return (options) => {
     window.__navigateCalls = window.__navigateCalls || []

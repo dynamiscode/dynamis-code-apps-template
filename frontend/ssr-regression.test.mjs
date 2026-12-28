@@ -1109,7 +1109,13 @@ for (const app of ['root', 'generated']) {
         page.on('request', request => {
           requests.push(request.url())
         })
+        const blockScripts = route => route.request().resourceType() === 'script' ? route.abort() : route.continue()
+        await page.route('**/*', blockScripts)
         await page.goto(`${origin}/login`)
+        assert.equal(await page.locator('form:has(#password)').evaluate(form => form.method), 'post')
+        assert.ok(await page.locator('form button[type="submit"]').isDisabled())
+        await page.unroute('**/*', blockScripts)
+        await page.goto(`${origin}/login?return_to=%2Faccount`)
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 30000)
         await waitForPasswordToggle(page)
@@ -1123,7 +1129,6 @@ for (const app of ['root', 'generated']) {
         await page.locator('form button[type="submit"]').click()
         await wait(page, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, 'valid sign-in did not leave the sign-in page')
         assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
-        await page.goto(`${origin}/account`)
         await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
         for (const address of requests) {
           let decoded = address
