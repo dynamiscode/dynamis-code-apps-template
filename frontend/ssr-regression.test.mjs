@@ -411,6 +411,65 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
 })
 
 for (const app of ['root', 'generated']) {
+  test(`SSR invitation revocation ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = run(seedBinary, [db, 'workspace']).trim()
+      const url = `${origin}/workspaces/${workspace}/settings/invitations`
+      const target = 'river.lee@example.com'
+      const other = 'river.lea@example.com'
+      for (const email of [target, other]) run(seedBinary, [db, 'proof', 'workspace', email])
+      const database = new DatabaseSync(db)
+      try {
+        database.exec("UPDATE users SET locale = 'es'")
+      } finally {
+        database.close()
+      }
+      const tool = '[data-webmcp-tool="invitation-revoke-v1"]'
+      const [context, page] = await contextPage(360, 800)
+      try {
+        await signIn(page, origin)
+        await page.goto(url)
+        await wait(page, `Object.keys(document.querySelector('${tool}') ?? {}).some(key => key.startsWith('__reactProps'))`, 'revoke did not hydrate', 60000)
+        const row = page.getByRole('row').filter({ hasText: target })
+        const trigger = row.getByRole('button', { name: 'Revocar: ' + target })
+        const consent = row.getByRole('checkbox')
+        assert.equal(await page.locator('table input[name="confirm"]').count(), 0)
+        await trigger.press('Enter')
+        await consent.waitFor()
+        assert.ok((await row.locator('label').innerText()).includes('Browser fixture'))
+        await assertNoOverflow(page, 'invitation confirmation overflow')
+        await consent.press('Space')
+        await page.keyboard.press('Escape')
+        await consent.waitFor({ state: 'hidden' })
+        assert.ok(await trigger.evaluate(el => el === document.activeElement))
+        await trigger.click()
+        assert.equal(await consent.isChecked(), false)
+        await row.getByRole('button', { name: 'Cancelar' }).click()
+        assert.ok(await trigger.evaluate(el => el === document.activeElement))
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await trigger.click()
+        await consent.check()
+        await row.getByRole('button', { name: 'Confirmar revocación' }).click()
+        await row.getByText('revocada').waitFor({ timeout: 15000 })
+        assert.equal(await row.locator(tool).count(), 0)
+        const remaining = page.getByRole('row').filter({ hasText: other })
+        assert.equal(await remaining.locator(tool).count(), 1)
+        assert.ok(await remaining.getByRole('button', { name: 'Reenviar: ' + other }).isEnabled())
+      } finally {
+        await context.close()
+      }
+      const [restricted, reader] = await contextPage()
+      try {
+        await signIn(reader, origin, member)
+        await reader.goto(url)
+        await reader.getByRole('heading', { name: /Invitaciones no disponibles|Espacio de trabajo no disponible/ }).waitFor()
+        assert.equal(await reader.locator(tool).count(), 0)
+      } finally {
+        await restricted.close()
+      }
+    }, true)
+  })
+
   test(`SSR invitation draft recovery ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = run(seedBinary, [db, 'workspace']).trim()

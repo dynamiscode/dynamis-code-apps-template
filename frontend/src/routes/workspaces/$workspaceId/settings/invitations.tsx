@@ -47,7 +47,7 @@ const LABELS = withCommonLabels({
     invalidLifetime: 'Enter a whole number from 1 to 43,200 minutes or leave it blank.',
     empty: 'No invitations yet.', status: 'Status', expires: 'Expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
-    resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
+    resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'This invitation link will stop working for',
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
@@ -71,7 +71,7 @@ const LABELS = withCommonLabels({
     invalidLifetime: 'Introduce un número entero de 1 a 43 200 minutos o deja el campo vacío.',
     empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'Vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
-    resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
+    resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: 'El enlace de invitación dejará de funcionar para',
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
@@ -154,7 +154,13 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const [link, setLink] = useState('')
   const [deliveryWarning, setDeliveryWarning] = useState('')
   const [processed, setProcessed] = useState(false)
-  const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+  const [review, setReview] = useState<{ id: string; confirmed: boolean } | null>(null)
+
+  function dismissReview() {
+    if (!review || busy !== null) return
+    document.getElementById(`revoke-${review.id}`)?.focus()
+    setReview(null)
+  }
   const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
   useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
   const [draftReady, setDraftReady] = useState<string | null>(null)
@@ -319,52 +325,69 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
     id: 'actions',
     header: () => <span className="sr-only">{labels.actions}</span>,
     accessorFn: (invitation) => invitation.id,
-    cell: ({ row }) => {
-      const invitation = row.original
-      return (
-        <div className="flex flex-wrap items-center gap-2"
-          data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
-          data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
-          {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-            <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+  }
+
+  function invitationActions(invitation: WorkspaceInvitationItem) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+          <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+          <Button
+            type="submit" variant="outline" className="min-h-11"
+            disabled={busy !== null}
+            aria-label={`${labels.resend}: ${invitation.email}`}
+          >
+            {labels.resend}
+          </Button>
+          </form>
+        ) : null}
+        {context?.canDelete && invitation.status === 'pending' ? (
+          <>
             <Button
-              type="submit" variant="outline" className="min-h-11"
+              type="button" variant="outline" className="min-h-11"
               disabled={busy !== null}
-              aria-label={`${labels.resend}: ${invitation.email}`}
+              data-webmcp-tool={busy === null ? 'invitation-revoke-v1' : undefined}
+              data-webmcp-id={invitation.id}
+              id={`revoke-${invitation.id}`}
+              aria-label={`${labels.revoke}: ${invitation.email}`}
+              aria-expanded={review?.id === invitation.id}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && review?.id === invitation.id) dismissReview()
+              }}
+              onClick={() => setReview(review?.id === invitation.id ? null : { id: invitation.id, confirmed: false })}
             >
-              {labels.resend}
+              {labels.revoke}
             </Button>
-            </form>
-          ) : null}
-          {context?.canDelete && invitation.status === 'pending' ? (
-            <form onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-              <label className="flex min-h-11 items-center gap-2">
-                {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
-                <input
-                  type="checkbox"
-                  data-webmcp-control=""
-                  name="confirm" value="yes" required
-                  checked={revokeConfirmed[invitation.id] === true}
-                  onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
-                  className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
-                />
-                <span>{labels.revokeConfirm} <strong>{invitation.email}</strong> · {context.workspaceName}</span>
-              </label>
-              <Button
-                data-webmcp-control=""
-                data-webmcp-focus-disabled=""
-                type="submit" variant="outline" className="min-h-11"
-                disabled={busy !== null}
-                aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
-                aria-label={`${labels.revoke}: ${invitation.email}`}
+            {review?.id === invitation.id ? (
+              <form
+                className="flex min-w-0 basis-full flex-wrap items-center gap-2"
+                onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') dismissReview()
+                }}
               >
-                {labels.revoke}
-              </Button>
-            </form>
-          ) : null}
-        </div>
-      )
-    },
+                <label className="flex min-h-11 min-w-0 basis-full items-center gap-2">
+                  <input
+                    type="checkbox" name="confirm" value="yes" required
+                    disabled={busy !== null}
+                    checked={review.confirmed}
+                    onChange={(event) => setReview({ id: invitation.id, confirmed: event.target.checked })}
+                    className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
+                  />
+                  <span>{labels.revokeConfirm} <strong>{invitation.email}</strong> · {context.workspaceName}</span>
+                </label>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={dismissReview}>
+                  {locale === 'es' ? 'Cancelar' : 'Cancel'}
+                </Button>
+                <Button type="submit" variant="destructive" className="min-h-11" disabled={busy !== null || !review.confirmed}>
+                  {locale === 'es' ? 'Confirmar revocación' : 'Confirm revocation'}
+                </Button>
+              </form>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    )
   }
   const invitationColumnOptions = [
     { key: 'email', label: labels.email },
@@ -448,6 +471,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   async function onResend(invitation: WorkspaceInvitationItem) {
     if (busy !== null) return
     setBusy(`resend:${invitation.id}`)
+    setReview(null)
     await applyOutcome(resendWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, csrf } }), async (result) => {
       showResult(result)
       await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
@@ -455,12 +479,15 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   }
 
   async function onRevoke(invitation: WorkspaceInvitationItem) {
-    await confirmedAction(busy === null && revokeConfirmed[invitation.id] === true, async () => {
+    await confirmedAction(busy === null && review?.id === invitation.id && review.confirmed, async () => {
       setBusy(`revoke:${invitation.id}`)
+      setReview(null)
       await applyOutcome(
         revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: true, csrf } }),
         async () => {
-          setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
+          setLink('')
+          setProcessed(false)
+          document.getElementById('invitation-list-title')?.focus()
           await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
         },
       )
@@ -659,7 +686,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                             ) : (
                               <td key={cell.id}>
                                 {cell.column.id !== 'actions' && <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{cell.column.columnDef.header as string}: </span>}
-                                <table.FlexRender cell={cell} />
+                                {cell.column.id === 'actions' ? invitationActions(invitation) : <table.FlexRender cell={cell} />}
                               </td>
                             ))}
                           </tr>
