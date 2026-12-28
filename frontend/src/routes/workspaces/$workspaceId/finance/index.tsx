@@ -101,8 +101,8 @@ function MoneyOverview() {
   const permissions = new Set(workspace?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
   const finance = features.has('finance')
-  const money = workspace && moneyLinks(workspace, locale)
-  const reports = money?.destination('finance/reports')
+  const destinations = workspace ? moneyLinks(workspace, locale).more : []
+  const reports = destinations.find(item => item.href.endsWith('/reports'))
   const base = `/workspaces/${encodeURIComponent(workspaceId)}`
   const { from = '', to = '', breakdown, currency } = Route.useSearch()
   const range = { from, to }
@@ -193,10 +193,9 @@ function MoneyOverview() {
         {reports && <Link className="py-2 text-sm underline" href={reports.href}>{reports.label}</Link>}
       </header>
       {finance && !can('finance_accounts:read') && <div className="flex flex-wrap gap-4 text-sm underline">
-        {(['finance/accounts/new', 'finance/suppliers', 'finance/expected-expenses'] as const).map(path => {
-          const item = money?.destination(path)
-          return item && <Link key={path} href={item.href}>{item.label}</Link>
-        })}
+        {can('finance_accounts:create') && <Link href={base + '/finance/accounts/new'}>{t('Create account','Crear cuenta')}</Link>}
+        {(can('suppliers:read') || can('suppliers:create')) && <Link href={base + '/finance/suppliers'}>{t('Suppliers','Proveedores')}</Link>}
+        {can('payables:read') && <Link href={base + '/finance/expected-expenses'}>{t('Expected expenses','Gastos previstos')}</Link>}
       </div>}
       {finance && can('finance_accounts:read') && (
         <section className="space-y-2">
@@ -204,7 +203,7 @@ function MoneyOverview() {
             <h2>{t('Account balances', 'Saldos de cuentas')}</h2>
             <div className="flex gap-4">
               <MoneyList workspaceId={workspaceId} kind="accounts" />
-              {['owner', 'admin'].includes(workspace?.role ?? '') && <MoneyList workspaceId={workspaceId} kind="cards" />}
+              {destinations.some(item => item.path === 'finance/cards') && <MoneyList workspaceId={workspaceId} kind="cards" />}
             </div>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -257,8 +256,8 @@ function MoneyOverview() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2>{t('To review', 'Por atender')}</h2>
             <div className="flex gap-4">
-              {can('finance_accounts:read') && <MoneyList workspaceId={workspaceId} kind="receivables" />}
-              {can('payables:read') && <MoneyList workspaceId={workspaceId} kind="payables" />}
+              {destinations.some(item => item.path === 'finance/receivables') && <MoneyList workspaceId={workspaceId} kind="receivables" />}
+              {destinations.some(item => item.path === 'finance/payables') && <MoneyList workspaceId={workspaceId} kind="payables" />}
             </div>
           </div>
           {!can('finance_accounts:read') ? null : pending === null ? (

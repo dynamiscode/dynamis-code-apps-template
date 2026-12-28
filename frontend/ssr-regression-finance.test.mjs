@@ -2486,6 +2486,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Receivable saved.')`, 'receivable not created')
 
+        if (app === 'root') await selectBalance(page, `${origin}/workspaces/${workspace}/finance`, 'Collect a payment', /Receipt client/)
         const record = (amount, reference) => action(page, 'record receivable receipt', async () => {
           await page.getByRole('link', { name: 'Record receipt', exact: true }).focus()
           await page.keyboard.press('Enter')
@@ -2503,7 +2504,6 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('form:has(input[name="expectedRevision"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Receipt recorded.')`, 'receipt not recorded')
         })
-        if (app === 'root') await selectBalance(page, `${origin}/workspaces/${workspace}/finance`, 'Collect a payment', /Receipt client/)
         await record('40.00', 'partial-1')
         await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')
