@@ -12,8 +12,9 @@ const shared = [
 const starter = '../../internal/scaffold/starter/'
 
 function literal(element, key) {
-  const attr = element.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.text === key)
-  const value = attr?.initializer
+  const attr = element.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.text?.toLowerCase() === key)
+  if (!attr) return undefined
+  const value = attr.initializer
   if (!value) return ''
   const expr = ts.isJsxExpression(value) ? value.expression : value
   return expr && ts.isStringLiteralLike(expr) ? expr.text.toLowerCase() : ''
@@ -22,6 +23,7 @@ function literal(element, key) {
 const credentials = new Set([
   'password', 'currentpassword', 'newpassword', 'passwordconfirmation', 'smtppassword',
   'apikey', 'apisecret', 'apitoken', 'webhooksecret', 'secretaccesskey', 'clientsecret',
+  'code', 'token', 'accounttoken', 'servertoken', 'resendwebhooksecret',
   'csrf', 'csrftoken', 'reviewtoken', 'consequencetoken', 'setuptoken',
 ])
 
@@ -30,15 +32,25 @@ function unsafeForms(source) {
   const lines = new Set()
   function visit(node, form) {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      if (!form || literal(form, 'method') === 'post') return
-      const name = literal(node, 'name').replace(/[-_]/g, '')
-      if (literal(node, 'type') === 'password' || credentials.has(name)) {
-        lines.add(file.getLineAndCharacterOfPosition(form.getStart(file)).line + 1)
+      if (!form) return
+      const name = literal(node, 'name')?.replace(/[-_]/g, '')
+      const type = literal(node, 'type')
+      form.sensitive ||= type === 'password' || credentials.has(name)
+      const override = literal(node, 'formmethod')
+      if (override !== undefined && override !== 'post') {
+        const tag = node.tagName.getText(file).toLowerCase()
+        form.unsafe ||= (tag === 'button' && type !== 'button' && type !== 'reset') ||
+          (tag === 'input' && (type === 'submit' || type === 'image'))
       }
+      if (form.sensitive && form.unsafe) lines.add(form.line)
       return
     }
     if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'form') {
-      form = node.openingElement
+      form = {
+        line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
+        unsafe: literal(node.openingElement, 'method') !== 'post',
+        sensitive: false,
+      }
     }
     ts.forEachChild(node, child => visit(child, form))
   }
@@ -56,6 +68,23 @@ test('only a literal POST on the enclosing form protects sensitive fields', () =
     <form method="get"><input name="csrf" method="post"/></form>
     <form>{ready && <input name="reviewToken"/>}</form>
   </>`)).toEqual([5, 6, 7, 8])
+})
+
+test('submit overrides apply to sensitive fields in either order', () => {
+  expect(unsafeForms(`<>
+    <form method="post"><button formMethod="get"/><input type="password"/></form>
+    <form method="post"><input type="password"/><input type="submit" formMethod="get"/></form>
+    <form method="post"><Button formMethod={method}/><input type="password"/></form>
+    <form method="post"><button formMethod="POST"/><input type="password"/></form>
+    <form method="post"><button type="button" formMethod="get"/><input type="password"/></form>
+    <form><input name="newCode"/><input name="setupTokenFormat"/><button formMethod="get"/></form>
+  </>`)).toEqual([2, 3, 4])
+})
+
+test('credential fields require POST even when rendered as text', () => {
+  for (const name of ['code', 'token', 'account_token', 'serverToken', 'resend_webhook_secret']) {
+    expect(unsafeForms(`<form><input name="${name}"/></form>`), name).toEqual([1])
+  }
 })
 
 test('new sensitive forms in the app and scaffold require native POST', () => {
