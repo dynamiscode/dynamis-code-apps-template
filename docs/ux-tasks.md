@@ -23,6 +23,19 @@ observed outcome and remaining gaps. A layout sweep alone cannot close a task.
 | 12 | Resolve interrupted submissions | 10, 11 | Bind the pending operation to actor and workspace before submitting. Verify it after reload or in a second tab. Separate a committed write with a failed refresh from an unconfirmed write. Never retry with a new identifier. |
 | 13 | Qualify the release | 1–12 and resulting fixes | Independent reviewers reproduce each changed journey on the final tree. Run focused regressions and the fast gate. Publish evidence and correct the PR record only after all applicable states pass. |
 
+## Findings from the home and access audit
+
+Each item below blocks release qualification (13). All six can start independently.
+
+| ID | Outcome | Depends on | Observable acceptance |
+|---|---|---|---|
+| 14 | Follow the next booking from Home | None | Pick a booking outside today's range. Show its date and resource and identify it on the schedule. Keep the generic calendar link. Return to Home. Recover safely if access or availability changes. |
+| 15 | Read one continuous notification list | None | After loading a second page, name the visible range and provide one continuation. Preserve filter, direct page URLs, previous navigation and retry. Never duplicate rows. |
+| 16 | Start a first conversation in place | None | Show an authorized composer action on an empty list. Dismiss back to the trigger. Keep missing search results separate and retain filtered return links. |
+| 17 | Resume the original task after MFA expiry | None | Exercise expiry on entry and verification. Preserve safe invitation review paths through login. Reject unsafe destinations and loops. Cancellation stays distinct. |
+| 18 | Resume invitation review after verification | None | In the original browser resume the offer. On a new device explain how to reopen it. Never place tokens in a return URL or accept on login. |
+| 19 | Separate setup from declining an invitation | None | Keep grants visible. Show only usable setup controls. Confirm decline by workspace name and allow cancellation without losing input. Announce pending actions, prevent conflicts and focus failures in both locales. |
+
 ## Qualification
 
 Use the [interaction contract](interaction-design.md) for each journey. Record
