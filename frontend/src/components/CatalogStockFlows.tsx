@@ -47,13 +47,21 @@ function PanelShell({ discard, title, children, onClose, closeLabel }: { discard
   </section>
 }
 
-function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, financePath, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId'>) {
+function PurchaseFlow({ entryName, active, onDiscard, workspaceId, entryId, csrf, locale, financePath, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId'> & { entryName: string }) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
   const [context, setContext] = useState<PurchaseContext | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [draft, setDraft] = useState<PurchaseDraft>({ supplierId: '', quantity: '', unitCost: '', currency: '', effectiveOn: '', reference: '', dueOn: '', accountId: '', categoryId: '', paymentMethod: '', reason: '' })
+  const [values, setDraft] = useState<PurchaseDraft>({ supplierId: '', quantity: '', unitCost: '', currency: '', effectiveOn: '', reference: '', dueOn: '', accountId: '', categoryId: '', paymentMethod: '', reason: '' })
+  const [payNow, setPayNow] = useState(false)
+  const { dueOn, accountId, paymentMethod, ...common } = values
+  const draft: PurchaseDraft = payNow ? { ...common, accountId, paymentMethod } : { ...common, dueOn }
+  function changePayment(now: boolean) {
+    setPayNow(now)
+    setError(null)
+    setErrorField(undefined)
+  }
   const [error, setError] = useState<string | null>(null)
   const [errorField, setErrorField] = useState<string | undefined>()
   const [review, setReview] = useState<PurchaseReview | null>(null)
@@ -126,6 +134,7 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
     <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
   if (stage === 'review' && review) return <PanelShell discard={discard} title={t('Review purchase', 'Revisar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    <p className="font-semibold [overflow-wrap:anywhere]">{entryName}</p>
     <ReviewDetails rows={review.details} />
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
@@ -134,32 +143,54 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
       onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setErrorField(undefined); setStage('edit') }} />
   </PanelShell>
   const workspacePath = basePath.split('?')[0].replace(/\/catalog$/, '')
-  const prerequisite = (kind: 'supplier' | 'category', canCreate: boolean) => {
+  const setup = (kind: 'supplier' | 'category', options: PurchaseContext['suppliers']) => {
     const supplier = kind === 'supplier'
     const createHref = supplier ? `${workspacePath}/finance/suppliers/new` : settingsPageHref(String(workspaceId), 'expenseCategories')
-    return <p>{supplier ? t('No active suppliers are available.', 'No hay proveedores activos disponibles.') : t('No active expense categories are available.', 'No hay categorías de gasto activas disponibles.')} {canCreate && createHref
-      ? <><a className="text-primary underline underline-offset-4" href={createHref} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>. {t('Opens in a new tab. Return here and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve aquí y actualiza las opciones para conservar tu borrador.')}</>
-      : t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree uno y después actualiza las opciones.')}</p>
+    if (!options.canCreate || !createHref) return null
+    return <a className="text-primary underline underline-offset-4" href={createHref} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>
   }
+  const supplierLink = setup('supplier', context.suppliers)
+  const categoryLink = setup('category', context.categories)
+  const decimals = context.currencies.find(item => item.code === draft.currency)?.decimals
+  const missing = !context.suppliers.active.length || !context.categories.active.length
   return <PanelShell discard={discard} title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
-    <p>{t('Enter a due date for credit, or select an account and payment method for immediate payment.', 'Introduce un vencimiento para crédito, o selecciona una cuenta y un método de pago inmediato.')}</p>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
     <fieldset disabled={busy} className="min-w-0">
-    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
-      {!context.suppliers.active.length ? prerequisite('supplier', context.suppliers.canCreate) : null}
-      <label className="grid min-w-0 gap-1 font-medium">{t('Supplier', 'Proveedor')}<select id="supplierId" name="supplierId" className={FIELD_CLASS} value={draft.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.supplierId && !context.suppliers.active.some(item => item.id === draft.supplierId) ? <option value={draft.supplierId}>{t('Unavailable', 'No disponible')}: {draft.supplierId}</option> : null}{context.suppliers.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input id="quantity" name="quantity" type="number" min="1" step="1" required className={FIELD_CLASS} value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input id="unitCost" name="unitCost" type="text" inputMode="decimal" required className={FIELD_CLASS} value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Currency', 'Moneda')}<select id="currency" name="currency" required className={FIELD_CLASS} value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{context.currencies.map(item => <option key={item.code} value={item.code}>{item.code} ({item.decimals})</option>)}</select></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Purchase date', 'Fecha de compra')}<input id="effectiveOn" name="effectiveOn" type="date" required className={FIELD_CLASS} value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('External support reference (optional)', 'Referencia externa de respaldo (opcional)')}<input id="reference" name="reference" type="text" className={FIELD_CLASS} value={draft.reference} onChange={(event) => update('reference', event.target.value)} /></label>
-      {!context.categories.active.length ? prerequisite('category', context.categories.canCreate) : null}
-      <label className="grid min-w-0 gap-1 font-medium">{t('Expense category', 'Categoría de gasto')}<select id="categoryId" name="categoryId" required className={FIELD_CLASS} value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.active.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable', 'No disponible')}: {draft.categoryId}</option> : null}{context.categories.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Credit due date', 'Vencimiento del crédito')}<input id="dueOn" name="dueOn" type="date" className={FIELD_CLASS} value={draft.dueOn} onChange={(event) => update('dueOn', event.target.value)} /></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Immediate payment account', 'Cuenta para pago inmediato')}<select id="accountId" name="accountId" className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !context.accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{context.accounts.map(item => <option key={item.id} value={item.id}>{item.name} ({item.currency})</option>)}</select></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Immediate payment method', 'Método de pago inmediato')}<select id="paymentMethod" name="paymentMethod" className={FIELD_CLASS} value={draft.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.paymentMethod && !context.methods.some(item => item.id === draft.paymentMethod) ? <option value={draft.paymentMethod}>{t('Unavailable', 'No disponible')}: {draft.paymentMethod}</option> : null}{context.methods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Reason (required for a backdated purchase)', 'Motivo (obligatorio para una compra con fecha anterior)')}<input id="reason" name="reason" type="text" className={FIELD_CLASS} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
-      {!context.suppliers.active.length || !context.categories.active.length ? <button type="button" value="purchase-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Refresh options', 'Actualizar opciones')}</button> : null}
+    <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+      <fieldset className="grid min-w-0 gap-3">
+        <legend className="mb-2 font-semibold [overflow-wrap:anywhere]">{entryName} · {context.stock.quantity} {context.stock.unit}</legend>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input id="quantity" name="quantity" type="number" min="1" step="1" required className={FIELD_CLASS} value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="grid min-w-0 gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input id="unitCost" aria-describedby={decimals === undefined ? undefined : "purchase-precision"} name="unitCost" type="text" inputMode="decimal" required className={FIELD_CLASS} value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
+          <label className="grid min-w-0 gap-1 font-medium">{t('Currency', 'Moneda')}<select id="currency" name="currency" required className={FIELD_CLASS} value={draft.currency} onChange={(event) => update('currency', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{context.currencies.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}</select></label>
+        </div>
+        {decimals !== undefined && <p id="purchase-precision" className="text-sm text-muted-foreground">{t('Maximum decimal places', 'Máximo de decimales')}: {decimals}</p>}
+        <label className="grid min-w-0 gap-1 font-medium">{t('Purchase date', 'Fecha de compra')}<input id="effectiveOn" name="effectiveOn" type="date" required className={FIELD_CLASS} value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Supplier', 'Proveedor')}<select id="supplierId" name="supplierId" required className={FIELD_CLASS} value={draft.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.supplierId && !context.suppliers.active.some(item => item.id === draft.supplierId) ? <option value={draft.supplierId}>{t('Unavailable', 'No disponible')}: {draft.supplierId}</option> : null}{context.suppliers.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Expense category', 'Categoría de gasto')}<select id="categoryId" name="categoryId" required className={FIELD_CLASS} value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.active.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable', 'No disponible')}: {draft.categoryId}</option> : null}{context.categories.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        {missing && <p role="status">{t('An active supplier and expense category are required. Ask for help if you cannot create them.', 'Necesitas un proveedor y una categoría de gasto activos. Pide ayuda si no puedes crearlos.')}</p>}
+        {(supplierLink || categoryLink || missing) && <details open={missing}>
+          <summary className="cursor-pointer text-primary underline">{t('Supplier and category setup', 'Configurar proveedor y categoría')}</summary>
+          <div className="grid gap-2 py-2">
+            {supplierLink}{categoryLink}
+            {(supplierLink || categoryLink) && <p>{t('Links open in a new tab. Return here and refresh to keep your draft.', 'Los enlaces se abren en otra pestaña. Vuelve aquí y actualiza las opciones para conservar el borrador.')}</p>}
+            <button type="button" value="purchase-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Refresh options', 'Actualizar opciones')}</button>
+          </div>
+        </details>}
+        <label className="grid min-w-0 gap-1 font-medium">{t('External support reference (optional)', 'Referencia externa de respaldo (opcional)')}<input id="reference" name="reference" type="text" className={FIELD_CLASS} value={draft.reference} onChange={(event) => update('reference', event.target.value)} /></label>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Reason (required for a backdated purchase)', 'Motivo (obligatorio para una compra con fecha anterior)')}<input id="reason" name="reason" type="text" className={FIELD_CLASS} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
+      </fieldset>
+      <fieldset className="grid min-w-0 gap-3">
+        <legend className="font-semibold">{t('Payment', 'Pago')}</legend>
+        <div className="flex flex-wrap gap-x-4">
+          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="payment" value="later" checked={!payNow} onChange={() => changePayment(false)} />{t('Pay later', 'Pagar después')}</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="radio" name="payment" value="now" checked={payNow} onChange={() => changePayment(true)} />{t('Pay now', 'Pagar ahora')}</label>
+        </div>
+        {payNow ? <>
+          <label className="grid min-w-0 gap-1 font-medium">{t('Account', 'Cuenta')}<select id="accountId" name="accountId" required className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !context.accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{context.accounts.map(item => <option key={item.id} value={item.id}>{item.name} ({item.currency})</option>)}</select></label>
+          <label className="grid min-w-0 gap-1 font-medium">{t('Payment method', 'Método de pago')}<select id="paymentMethod" name="paymentMethod" required className={FIELD_CLASS} value={draft.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.paymentMethod && !context.methods.some(item => item.id === draft.paymentMethod) ? <option value={draft.paymentMethod}>{t('Unavailable', 'No disponible')}: {draft.paymentMethod}</option> : null}{context.methods.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+        </> : <label className="grid min-w-0 gap-1 font-medium">{t('Due date', 'Vencimiento')}<input id="dueOn" name="dueOn" required type="date" className={FIELD_CLASS} value={draft.dueOn} onChange={(event) => update('dueOn', event.target.value)} /></label>}
+      </fieldset>
       <button type="submit" value="purchase-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review purchase', 'Revisar compra')}</button>
     </form>
     </fieldset>
@@ -514,8 +545,8 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
   </PanelShell>
 }
 
-export function CatalogStockFlow(props: FlowProps) {
-  if (props.flow === 'purchase') return <PurchaseFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
+export function CatalogStockFlow(props: FlowProps & { entryName: string }) {
+  if (props.flow === 'purchase') return <PurchaseFlow entryName={props.entryName} active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
   if (props.flow === 'consumption') return <ConsumptionFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
   if (props.flow === 'cost-lot') return <CostLotFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
   return <SaleFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />

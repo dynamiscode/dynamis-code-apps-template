@@ -16,14 +16,14 @@ function money(minor: string, decimals: number): string {
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
 type StockProps = {
-  view: StockView | null; entryId: string; archived: boolean; csrf: string; locale: string; basePath: string
+  view: StockView | null; entryId: string; entryName: string; archived: boolean; csrf: string; locale: string; basePath: string
 }
 
 export function CatalogStock(props: StockProps) {
   return <ItemStock key={`${props.basePath.split('?')[0]}:${props.entryId}`} {...props} />
 }
 
-function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockProps) {
+function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath }: StockProps) {
   const es = locale === 'es'
   const labels = es ? {
     title: 'Existencias', untracked: 'Sin seguimiento', quantity: 'Cantidad disponible', zero: 'Sin existencias', low: 'Existencias bajas',
@@ -198,7 +198,7 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
     {launcher('sale', es ? 'Registrar venta' : 'Record sale', es ? 'Retomar venta' : 'Resume sale')}
     {workspaceId > 0 && stock && !archived && flows.map(({ id, flow, saleId }) => allowed[flow] &&
       <CatalogStockFlow key={id} active={id === activeId} flow={flow} saleId={saleId} workspaceId={workspaceId}
-        entryId={entryId} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath}
+        entryId={entryId} entryName={entryName} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath}
         onClose={() => closeFlow()} onDiscard={() => closeFlow(true)} onChanged={() => {
           setFlows(current => current.map(item => item.id === id ? { ...item, completed: true } : item))
           void refresh()

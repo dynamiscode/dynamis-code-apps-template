@@ -15,10 +15,10 @@ export type PurchaseDraft = {
   currency: string
   effectiveOn: string
   reference: string
-  dueOn: string
-  accountId: string
+  dueOn?: string
+  accountId?: string
   categoryId: string
-  paymentMethod: string
+  paymentMethod?: string
   reason: string
 }
 
@@ -120,9 +120,10 @@ export const reviewPurchase = createServerFn({ method: 'POST' }).middleware([ses
     const currency = currencies.find(item => item.code === draft.currency)
     const cost = draft.unitCost.trim()
     const match = /^(\d+)(?:\.(\d+))?$/.exec(cost)
-    const credit = !!draft.dueOn && !draft.accountId && !draft.paymentMethod
+    const { dueOn } = draft
+    const credit = !!dueOn && !draft.accountId && !draft.paymentMethod
     const account = accounts.find(item => item.id === draft.accountId)
-    const immediate = !draft.dueOn && !!account && account.currency === draft.currency && methods.some(item => item.id === draft.paymentMethod)
+    const immediate = !dueOn && !!account && account.currency === draft.currency && methods.some(item => item.id === draft.paymentMethod)
     const fail = (status: number, message: string, field?: string): PurchaseReviewResult => ({ status, message, field })
     if (!suppliers.active.some(item => item.id === draft.supplierId)) return fail(422, t('Select an active supplier.', 'Selecciona un proveedor activo.'), 'supplierId')
     if (!categories.active.some(item => item.id === draft.categoryId)) return fail(422, t('Select an active expense category.', 'Selecciona una categoría de gasto activa.'), 'categoryId')
@@ -130,9 +131,11 @@ export const reviewPurchase = createServerFn({ method: 'POST' }).middleware([ses
     if (!currency) return fail(422, t('Select an available currency.', 'Selecciona una moneda disponible.'), 'currency')
     if (!match || (match[2]?.length ?? 0) > currency.decimals) return fail(422, t('Enter a valid unit cost using the selected currency precision.', 'Introduce un costo unitario válido con la precisión de la moneda seleccionada.'), 'unitCost')
     if (!validDate(draft.effectiveOn)) return fail(422, t('Enter a valid purchase date.', 'Introduce una fecha de compra válida.'), 'effectiveOn')
-    if (draft.dueOn && !validDate(draft.dueOn)) return fail(422, t('Enter a valid credit due date.', 'Introduce un vencimiento de crédito válido.'), 'dueOn')
-    if (credit && draft.dueOn < draft.effectiveOn) return fail(422, t('Credit due date must be on or after the purchase date.', 'El vencimiento del crédito debe ser igual o posterior a la fecha de compra.'), 'dueOn')
-    if (!credit && !immediate) return fail(422, t('Enter a credit due date only, or select an account in the purchase currency and a payment method for immediate payment.', 'Introduce solo un vencimiento de crédito, o selecciona una cuenta en la moneda de compra y un método de pago inmediato.'), 'dueOn')
+    if (dueOn && !validDate(dueOn)) return fail(422, t('Enter a valid credit due date.', 'Introduce un vencimiento de crédito válido.'), 'dueOn')
+    if (credit && dueOn < draft.effectiveOn) return fail(422, t('Credit due date must be on or after the purchase date.', 'El vencimiento del crédito debe ser igual o posterior a la fecha de compra.'), 'dueOn')
+    if (!credit && !immediate) return dueOn === undefined
+      ? fail(422, t('Select an account in the purchase currency and an active payment method.', 'Selecciona una cuenta en la moneda de compra y un método de pago activo.'), 'accountId')
+      : fail(422, t('Enter a due date without immediate payment details.', 'Introduce un vencimiento sin datos de pago inmediato.'), 'dueOn')
     const minor = BigInt(match[1]) * 10n ** BigInt(currency.decimals) + BigInt((match[2] ?? '').padEnd(currency.decimals, '0') || '0')
     if (minor <= 0n) return fail(422, t('Enter a positive unit cost.', 'Introduce un costo unitario positivo.'), 'unitCost')
     if (!Number.isSafeInteger(stock.quantity + quantity)) return fail(422, t('Enter a quantity that does not exceed the stock limit.', 'Introduce una cantidad que no supere el límite de existencias.'), 'quantity')
@@ -147,14 +150,19 @@ export const reviewPurchase = createServerFn({ method: 'POST' }).middleware([ses
       [t('Purchase date', 'Fecha de compra'), draft.effectiveOn],
       [t('External support reference', 'Referencia externa de respaldo'), draft.reference],
       [t('Expense category', 'Categoría de gasto'), categories.active.find(item => item.id === draft.categoryId)?.name ?? ''],
-      [t('Due date', 'Vencimiento'), draft.dueOn],
-      [t('Account', 'Cuenta'), account?.name ?? ''],
-      [t('Payment method', 'Método de pago'), methods.find(item => item.id === draft.paymentMethod)?.name ?? ''],
       [t('Reason', 'Motivo'), draft.reason],
       [t('Current stock', 'Existencias actuales'), `${stock.quantity} ${stock.unit}`],
       [t('Stock after purchase', 'Existencias después de la compra'), `${stock.quantity + quantity} ${stock.unit}`],
-      [t('Current account balance', 'Saldo actual de la cuenta'), account?.balance ?? ''],
     ]
+    if (credit) {
+      details.push([t('Due date', 'Vencimiento'), dueOn])
+    } else {
+      details.push(
+        [t('Account', 'Cuenta'), account?.name ?? ''],
+        [t('Payment method', 'Método de pago'), methods.find(item => item.id === draft.paymentMethod)?.name ?? ''],
+        [t('Current account balance', 'Saldo actual de la cuenta'), account?.balance ?? ''],
+      )
+    }
     return {
       status: 200,
       review: {
