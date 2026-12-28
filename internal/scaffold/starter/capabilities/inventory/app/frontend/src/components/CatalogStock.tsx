@@ -49,6 +49,7 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
   const [currentView, setCurrentView] = useState(view)
   useEffect(() => { setCurrentView(view) }, [view])
   const [savedNow, setSavedNow] = useState(false)
+  const [refreshState, setRefreshState] = useState<'idle' | 'loading' | 'failed'>('idle')
   const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean }>>([])
   const [activeId, setActiveId] = useState('')
   const origin = useRef<HTMLElement | null>(null)
@@ -96,10 +97,12 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
   }
 
   async function refresh() {
+    setRefreshState('loading')
     try {
       const fresh = await loadStock({ data: { workspaceId, entryId } })
       setCurrentView(fresh)
-    } catch { /* keep current view */ }
+      setRefreshState('idle')
+    } catch { setRefreshState('failed') }
   }
 
   function statusMessage(status: number): string {
@@ -109,6 +112,7 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
   async function submitEnable(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (enableBusy) return
+    setSavedNow(false)
     setEnableError(null); setEnableBusy(true)
     const key = enableOperationKey || newKey()
     if (!enableOperationKey) setEnableOperationKey(key)
@@ -134,6 +138,7 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
 
   async function submitAdjustReview() {
     if (adjustBusy) return
+    setSavedNow(false)
     setAdjustError(null); setAdjustBusy(true)
     try {
       const outcome = await reviewStockAdjustment({ data: { workspaceId, entryId, quantity: Number(adjustDraft.quantity), effectiveOn: adjustDraft.effectiveOn, reason: adjustDraft.reason } })
@@ -166,20 +171,24 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
   return <section className="mt-6" aria-labelledby="catalog-stock-title">
     <h3 id="catalog-stock-title" className={headingSectionClass}>{labels.title}</h3>
     {savedNow ? <p role="status">{labels.saved}</p> : null}
-    {!stock ? <p>{labels.untracked}</p> : <>
+    {refreshState === 'failed' ? <div role="alert">
+      <p>{es ? 'No se pudieron actualizar las existencias. La cantidad puede estar desactualizada.' : 'Could not refresh stock. The count may be out of date.'}</p>
+      <button type="button" className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} onClick={() => void refresh()}>{es ? 'Actualizar existencias' : 'Refresh stock'}</button>
+    </div> : null}
+    {!stock ? refreshState === 'idle' && <p>{labels.untracked}</p> : <>
       <p>{labels.quantity}: <strong>{stock.quantity} {stock.unit}</strong></p>
       {currentView.uncostedQuantity !== undefined ? <p>{es ? 'Unidades sin costo' : 'Uncosted units'}: <strong>{currentView.uncostedQuantity} {stock.unit}</strong></p> : null}
       {stock.quantity === 0 ? <p>{labels.zero}</p> : null}
       {stock.threshold !== null && stock.quantity <= stock.threshold ? <p>{labels.low}</p> : null}
     </>}
-    {!stock && currentView.canEnable && !archived ? <details className="mt-3">
+    {!stock && refreshState === 'idle' && currentView.canEnable && !archived ? <details className="mt-3">
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.enable}</summary>
       <form className="mt-3 flex max-w-md flex-col gap-3" noValidate onSubmit={(event) => void submitEnable(event)}>
         {enableError ? <div ref={enableErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{enableError}</p></div> : null}
-        <label className={formLabelClass}>{labels.unit}<input className={FIELD_CLASS} name="unit" required maxLength={50} value={enableDraft.unit} onChange={(event) => setEnableDraft(current => ({ ...current, unit: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.opening}<input className={FIELD_CLASS} name="quantity" type="number" min="0" step="1" required value={enableDraft.quantity} onChange={(event) => setEnableDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.threshold}<input className={FIELD_CLASS} name="threshold" type="number" min="0" step="1" value={enableDraft.threshold} onChange={(event) => setEnableDraft(current => ({ ...current, threshold: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required value={enableDraft.effectiveOn} onChange={(event) => setEnableDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.unit}<input disabled={enableBusy} className={FIELD_CLASS} name="unit" required maxLength={50} value={enableDraft.unit} onChange={(event) => setEnableDraft(current => ({ ...current, unit: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.opening}<input disabled={enableBusy} className={FIELD_CLASS} name="quantity" type="number" min="0" step="1" required value={enableDraft.quantity} onChange={(event) => setEnableDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.threshold}<input disabled={enableBusy} className={FIELD_CLASS} name="threshold" type="number" min="0" step="1" value={enableDraft.threshold} onChange={(event) => setEnableDraft(current => ({ ...current, threshold: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.date}<input disabled={enableBusy} className={FIELD_CLASS} name="effectiveOn" type="date" required value={enableDraft.effectiveOn} onChange={(event) => setEnableDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
         <button type="submit" disabled={enableBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
       </form>
     </details> : null}
@@ -212,9 +221,9 @@ function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockPro
         </div>
       </div> : <form className="mt-3 flex max-w-md flex-col gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void submitAdjustReview() }}>
         {adjustError ? <div ref={adjustErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{adjustError}</p></div> : null}
-        <label className={formLabelClass}>{labels.change}<input className={FIELD_CLASS} name="quantity" type="number" step="1" required value={adjustDraft.quantity} onChange={(event) => setAdjustDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required value={adjustDraft.effectiveOn} onChange={(event) => setAdjustDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.reason}<textarea className={FIELD_CLASS} name="reason" required maxLength={1000} value={adjustDraft.reason} onChange={(event) => setAdjustDraft(current => ({ ...current, reason: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.change}<input disabled={adjustBusy} className={FIELD_CLASS} name="quantity" type="number" step="1" required value={adjustDraft.quantity} onChange={(event) => setAdjustDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.date}<input disabled={adjustBusy} className={FIELD_CLASS} name="effectiveOn" type="date" required value={adjustDraft.effectiveOn} onChange={(event) => setAdjustDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.reason}<textarea disabled={adjustBusy} className={FIELD_CLASS} name="reason" required maxLength={1000} value={adjustDraft.reason} onChange={(event) => setAdjustDraft(current => ({ ...current, reason: event.target.value }))} /></label>
         <button type="submit" disabled={adjustBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{adjustError ? labels.retry : labels.review}</button>
       </form>}
     </details> : null}

@@ -374,6 +374,29 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
     try {
       await go(ownerPage, detailURL)
       await wait(ownerPage, `document.body.innerText.includes('Not tracked')`, 'untracked inventory state missing')
+      let writes = 0
+      let failRead = false
+      const lockedFields = []
+      await ownerPage.route(`${origin}/**`, async route => {
+        const request = route.request()
+        if (request.headers()['x-tsr-serverfn']) {
+          if (request.method() === 'POST' && request.postData()?.includes('effectiveOn')) {
+            lockedFields.push(await ownerPage.locator('section[aria-labelledby="catalog-stock-title"] form :disabled:not(button)').count())
+          }
+          if (request.method() === 'POST' && request.postData()?.includes('operationKey')) {
+            writes++
+            failRead = true
+          } else if (request.method() === 'GET' && failRead) {
+            failRead = false
+            return route.abort()
+          }
+        }
+        return route.fallback()
+      })
+      async function retryRead() {
+        await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('may be out of date')`, 'missing saved status or stale count warning')
+        await ownerPage.getByRole('button', { name: 'Refresh stock' }).click()
+      }
       await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
       await ownerPage.keyboard.press('Enter')
       await ownerPage.locator(`input[name="unit"]`).fill('pieces')
@@ -382,6 +405,7 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.locator(`input[name="effectiveOn"]`).fill('2026-01-02')
       await ownerPage.locator(`button:has-text("Enable tracking")`).focus()
       await ownerPage.keyboard.press('Enter')
+      await retryRead()
       await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('Available quantity: 5 pieces')`, 'opening stock was not saved')
       await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
       await ownerPage.keyboard.press('Enter')
@@ -392,12 +416,17 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.keyboard.press('Enter')
       await wait(ownerPage, `document.body.innerText.includes('Stock cannot be negative') && document.querySelector('input[name="quantity"]')?.value === '-10'`, 'invalid adjustment did not preserve draft')
       await ownerPage.locator(`input[name="quantity"]`).fill('-3')
+      assert.equal(await ownerPage.locator('input[name="effectiveOn"]').inputValue(), '2026-01-03')
+      assert.equal(await ownerPage.locator('textarea[name="reason"]').inputValue(), 'Damaged stock')
       await ownerPage.locator(`textarea[name="reason"]`).fill('Damaged stock')
       await ownerPage.locator(`button:has-text("Review again")`).click()
       await wait(ownerPage, `document.body.innerText.includes('Resulting stock') && document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'adjustment review did not show result')
       await ownerPage.locator(`button:has-text("Confirm adjustment")`).click()
+      await retryRead()
       await wait(ownerPage, `document.body.innerText.includes('Available quantity: 2 pieces') && document.body.innerText.includes('Low stock') && document.body.innerText.includes('Damaged stock')`, 'confirmed inventory adjustment missing')
       await assertNoOverflow(ownerPage, 'inventory detail overflowed at 390px')
+      assert.equal(writes, 2)
+      assert.deepEqual(lockedFields, [4, 3, 3, 0])
       await go(readerPage, detailURL)
       await wait(readerPage, `document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'read-only user cannot see stock history')
       const readerText = await bodyText(readerPage)
