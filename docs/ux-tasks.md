@@ -131,3 +131,10 @@ dimensions to pass. Never average away a failure.
   ID and email, no matches, clearing, retained drafts and an identified review.
   Spanish and narrow administrator layouts remain open. The combined
   `make fast-check` passed at clean revision `c147f919`.
+- Task 24, `74ad4585`. Target state tests distinguish loading, failure,
+  permission denial and sign-out. Failed requests now have a retry action.
+  Exercise this against an interrupted managed workspace request in the browser.
+- Task 27, `77561569`. The Spanish restricted-member browser regression
+  failed before the change and passed at 375 × 812 afterward. The user
+  returned to the workspace from the invitation-specific denial. An unknown
+  workspace showed no return link. Check the English desktop flow next.
