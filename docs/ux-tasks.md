@@ -1067,3 +1067,8 @@ blocking findings require another pass.
 - Independent review moved from 8/10 to 9/10 after the corrections.
   Verify physical touch, customer check-in scanning and interrupted access
   acceptance before closing the customer journeys.
+- 134, `ab5b3194`. Dropping the browser response after a committed
+  reservation previously left the customer without an alert. The main
+  and generated journeys verified one reservation, no repeat confirmation
+  after the write and original-key replay after a pre-write interruption.
+  The independent reviewer cleared the simulated-retry concern.
