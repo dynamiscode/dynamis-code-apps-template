@@ -27,6 +27,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
+# Gate checks create temporary repositories and must discover them by cwd.
+local_vars=$(git rev-parse --local-env-vars)
+for name in $local_vars; do
+  unset "$name"
+done
+
 hook_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 gate="$hook_dir/../scripts/pre-push-gate.mjs"
 if [ "$seen" = false ] || [ "$force_default" = true ]; then

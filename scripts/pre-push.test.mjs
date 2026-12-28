@@ -88,7 +88,15 @@ test("pre-push routes docs, narrow paths, and safe defaults", (t) => {
   mkdirSync(join(dir, "scripts"), { recursive: true });
   writeFileSync(
     join(dir, "scripts", "ux-review-workflow.test.mjs"),
-    'import { writeFileSync } from "node:fs";\nimport test from "node:test";\ntest("stub", () => writeFileSync(process.env.UX_MARKER, "1"));\n',
+    `import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+process.chdir("scratch");
+const git = (...args) => execFileSync("git", args);
+git("init", "-q");
+git("config", "user.name", "Scratch");
+writeFileSync("sample", "1");
+git("add", "sample");
+`,
   );
   mkdirSync(join(dir, ".github", "workflows"), { recursive: true });
   writeFileSync(join(dir, ".github", "workflows", "demo.yml"), "name: demo\n");
@@ -96,11 +104,18 @@ test("pre-push routes docs, narrow paths, and safe defaults", (t) => {
   git("commit", "-qm", "workflow");
   const workflowPush = update(git("rev-parse", "HEAD"), git("rev-parse", "HEAD^"));
   writeFileSync(calls, "");
-  const marker = join(dir, "ux-review-ran");
-  const workflow = run(workflowPush, { UX_MARKER: marker });
+  mkdirSync(join(dir, "scratch"));
+  const gitDir = join(dir, ".git");
+  const index = join(gitDir, "index");
+  const config = join(gitDir, "config");
+  const originalIndex = readFileSync(index);
+  const originalConfig = readFileSync(config);
+  const workflow = run(workflowPush, { GIT_DIR: gitDir, GIT_INDEX_FILE: index });
+  assert.ok(readFileSync(config).equals(originalConfig), "workflow changed parent config");
+  assert.ok(readFileSync(index).equals(originalIndex), "workflow changed parent index");
   assert.equal(workflow.status, 0, workflow.stderr);
   assert.equal(readFileSync(calls, "utf8"), "ci-policy-check\n");
-  assert.equal(readFileSync(marker, "utf8"), "1");
+  assert.equal(git("-C", "scratch", "ls-files"), "sample");
 
   mkdirSync(join(dir, "internal", "platform", "database", "migrations"), { recursive: true });
   writeFileSync(join(dir, "internal", "platform", "database", "migrations", "000001_demo.sql"), "select 1;\n");
