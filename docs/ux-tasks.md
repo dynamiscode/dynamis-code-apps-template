@@ -1313,3 +1313,14 @@ Both reviewers rated tasks 163–164 at 10/10 for that path.
      login Tab sequence. Verify readiness before the interactive
      keyboard journey. Keep every focus assertion and delayed-script
      protection. Verify the full accessibility smoke command.
+
+## Receivable reading order
+
+170. After 167, make the 320px summary, receipt entry and correction
+     review scannable. Prioritize the balance and receipt task over
+     reminder setup and audit history. Group related fields. Keep
+     unavailable data distinct from zero and preserve gated actions.
+171. After 170, render revision history as readable entries with exact
+     currency values and labeled dates. Keep the original audit data
+     available. Never infer a historical currency scale. Verify both
+     profiles, long values, keyboard visibility and narrow reflow.
