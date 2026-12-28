@@ -106,7 +106,7 @@ export function CheckInScanner({ workspaceId, csrf, bookingId, locale, reservati
         <button type="button" disabled={busy} onClick={() => void onConfirm()} className="min-h-11 rounded-md border border-input px-4">{es ? 'Confirmar asistencia' : 'Confirm attendance'}</button>
         <button type="button" disabled={busy} onClick={() => { setPending(null); setError('') }} className="min-h-11 rounded-md border border-input px-4">{es ? 'Cancelar' : 'Cancel'}</button>
       </div>
-    </section> : <form ref={form} noValidate onSubmit={(event) => void onResolve(event)} className="flex flex-col items-start gap-2">
+    </section> : <form method="post" ref={form} noValidate onSubmit={(event) => void onResolve(event)} className="flex flex-col items-start gap-2">
       <label htmlFor="check-in-code">{es ? 'Código de asistencia' : 'Check-in code'}</label>
       <input ref={input} id="check-in-code" name="code" required autoComplete="off" className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2" />
       <button type="submit" disabled={busy} className="min-h-11 rounded-md border border-input px-4">{es ? 'Buscar reserva' : 'Find reservation'}</button>
