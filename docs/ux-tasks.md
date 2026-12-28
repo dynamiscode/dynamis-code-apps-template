@@ -1286,3 +1286,17 @@ At `4859a54f`, both reviewers cleared those findings after 161–162.
 The spec reviewer estimated 9/10 and identified the retry loop in 163.
 Generated browser checks covered nested creation and filtered return.
 These estimates cover the reviewed flow only.
+
+At `4ea51080`, both profiles passed the full manual recovery test.
+Both reviewers rated tasks 163–164 at 10/10 for that path.
+
+## Moving work on a long board
+
+165. After 164, select a destination from a card below the fold.
+     Show the record and destination together. Focus Cancel. Escape
+     and Cancel must return to the same card without changing data
+     or losing filters. Only explicit confirmation moves the record.
+     Preserve stale and restricted states in both profiles.
+166. After 165, drive the move with keyboard on desktop and narrow
+     screens. Check long names, visible focus, dismissal, successful
+     placement and recovery from failure. Inspect rendered evidence.
