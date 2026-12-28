@@ -595,6 +595,21 @@ function WorkspaceEngagementsContent() {
   const isEmptyList = context.totalAll === 0
   const hasFilters = Boolean(search.q || search.stage || search.assignee)
   const movable = eligibleRows
+  const engagementSelection = (row: ReturnType<typeof table.getRowModel>['rows'][number]) => (
+    <Checkbox
+      checked={row.getIsSelected()}
+      disabled={moving || !row.getCanSelect()}
+      onChange={(event) => { bulkForm.setFieldValue('confirm', false); row.toggleSelected(event.target.checked) }}
+      aria-label={labels.bulkSelectRow.replace('{name}', row.original.name)}
+    />
+  )
+  const engagementActions = (engagement: EngagementItem) => (
+    <RecordActionsMenu
+      label={engagement.name}
+      items={[entityAction('engagement', 'open', { label: labels.open, href: pagePath + '/' + engagement.id })]}
+      askAI={{ reference: { kind: 'record', type: 'engagement', id: engagement.id }, label: engagement.name, summary: engagement.clientName }}
+    />
+  )
   const activeStages = context.stages.filter((s) => !s.archived)
   const openStages = activeStages.filter((s) => s.kind === 'open')
   const needsOpenStage = openStages.length === 0
@@ -914,11 +929,13 @@ function WorkspaceEngagementsContent() {
                 </form>
               ) : null}
 
-              <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
-                  href: pagePath + '/' + item.id, name: item.name,
-                  context: [item.clientName, assigneeName(item.assigneeId)].filter(Boolean).join(' · '),
-                  value: stageName(item.stageId),
-                }))}>
+              <RecordViews locale={locale} records={table.getRowModel().rows.map(row => ({
+                href: pagePath + '/' + row.original.id, name: row.original.name,
+                context: [row.original.clientName, assigneeName(row.original.assigneeId)].filter(Boolean).join(' · '),
+                value: stageName(row.original.stageId),
+                selection: context.selectable && engagementSelection(row),
+                actions: engagementActions(row.original),
+              }))}>
                 <p id="engagements-table-scroll" className="sr-only">{labels.tableScroll}</p>
               <div id="engagements-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="engagements-table-scroll" tabIndex={0}>
                 <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${context.selectable ? tableSelectionActionsClass : tableStickyActionsClass}`} aria-label={labels.title}>
@@ -970,27 +987,9 @@ function WorkspaceEngagementsContent() {
                   <tbody>
                     {table.getRowModel().rows.map((row) => {
                       const engagement = row.original
-                      const engagementHref: string = `${pagePath}/${engagement.id}`
                       return (
                       <tr key={engagement.id}>
-                        {context.selectable ? (
-                          <td>
-                            {engagement.canUpdate ? (
-                              <Checkbox
-                                checked={row.getIsSelected()}
-                                disabled={moving}
-                                onChange={(event) => { bulkForm.setFieldValue('confirm', false); row.toggleSelected(event.target.checked) }}
-                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
-                              />
-                            ) : (
-                              <Checkbox
-                                checked={false}
-                                disabled
-                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
-                              />
-                            )}
-                          </td>
-                        ) : null}
+                        {context.selectable && <td>{engagementSelection(row)}</td>}
                         {visibleColumns.map((option) => {
                           const cell = row.getAllCells().find((candidate) => candidate.column.id === option.key)
                           if (!cell) return null
@@ -1004,13 +1003,7 @@ function WorkspaceEngagementsContent() {
                             </td>
                           )
                         })}
-                        <td>
-                          <RecordActionsMenu
-                            label={engagement.name}
-                            items={[entityAction('engagement', 'open', { label: labels.open, href: engagementHref })]}
-                            askAI={{ reference: { kind: 'record', type: 'engagement', id: engagement.id }, label: engagement.name, summary: engagement.clientName }}
-                          />
-                        </td>
+                        <td>{engagementActions(engagement)}</td>
                       </tr>
                       )
                     })}

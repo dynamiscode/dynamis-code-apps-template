@@ -1,3 +1,4 @@
+import { RecordViews } from '../../../../components/RecordViews'
 import { Table } from '../../../../components/ui/table'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../../components/FilterCondition'
@@ -74,7 +75,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectStage: 'Select an open stage',
     bulkConfirm: 'I confirm this stage move.',
     bulkMoveSelected: 'Move selected',
-    bulkSelected: '{count} selected',
+    bulkSelected: '{count} selected on this page',
     bulkRequiresJs: 'JavaScript is required to select and move engagements.',
     bulkSelectRow: 'Select {name}',
     invalidMove: 'This stage move is not valid. Review the selection and try again.',
@@ -131,7 +132,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectStage: 'Selecciona una etapa abierta',
     bulkConfirm: 'Confirmo este cambio de etapa.',
     bulkMoveSelected: 'Mover seleccionadas',
-    bulkSelected: '{count} seleccionados',
+    bulkSelected: '{count} seleccionados en esta página',
     bulkRequiresJs: 'Se necesita JavaScript para seleccionar y mover gestiones.',
     bulkSelectRow: 'Seleccionar {name}',
     invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
@@ -289,6 +290,18 @@ function WorkspaceEngagementsPage() {
   const itemAssignee = (id: string) =>
     context.members.find((m) => m.id === id)?.email ?? labels.unassigned
   const movable = context.engagements.filter((e) => e.canUpdate)
+  const engagementSelection = (engagement: typeof movable[number]) => engagement.canUpdate ? (
+    <Checkbox
+      checked={selected.includes(engagement.id)}
+      disabled={moveBusy}
+      onChange={(event) =>
+        setSelected((prev) => event.target.checked
+          ? [...prev, engagement.id]
+          : prev.filter((id) => id !== engagement.id))
+      }
+      aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
+    />
+  ) : null
   const activeStages = context.stages.filter((s) => !s.archived)
   const openStages = activeStages.filter((s) => s.kind === 'open')
   const needsOpenStage = openStages.length === 0
@@ -585,6 +598,12 @@ function WorkspaceEngagementsPage() {
               ) : null}
               {context.selectable ? <noscript><p>{labels.bulkRequiresJs}</p></noscript> : null}
 
+              <RecordViews locale={locale} records={context.engagements.map(item => ({
+                href: pagePath + '/' + item.id, name: item.name,
+                context: [item.clientName, itemAssignee(item.assigneeId)].filter(Boolean).join(' · '),
+                value: itemStage(item.stageId),
+                selection: context.selectable && engagementSelection(item),
+              }))}>
               <div className="overflow-x-auto rounded-sm">
                 <Table aria-label={labels.title}>
                   <thead>
@@ -626,23 +645,7 @@ function WorkspaceEngagementsPage() {
                   <tbody>
                     {context.engagements.map((engagement) => (
                       <tr key={engagement.id}>
-                        {context.selectable ? (
-                          <td>
-                            {engagement.canUpdate ? (
-                              <Checkbox
-                                checked={selected.includes(engagement.id)}
-                                onChange={(event) =>
-                                  setSelected((prev) =>
-                                    event.target.checked
-                                      ? [...prev, engagement.id]
-                                      : prev.filter((id) => id !== engagement.id),
-                                  )
-                                }
-                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
-                              />
-                            ) : null}
-                          </td>
-                        ) : null}
+                        {context.selectable && <td>{engagementSelection(engagement)}</td>}
                         <td>
                           <a className="underline underline-offset-4" href={`${pagePath}/${engagement.id}`}>
                             {engagement.name}
@@ -665,6 +668,7 @@ function WorkspaceEngagementsPage() {
                   </tbody>
                 </Table>
               </div>
+              </RecordViews>
             </>
           )}
 

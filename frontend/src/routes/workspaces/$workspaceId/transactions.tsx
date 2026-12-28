@@ -1155,6 +1155,21 @@ function TransactionList() {
   const basePath = `/workspaces/${workspaceId}/transactions`
   const selectedEntries = entries.filter(entry => selectedIds[entry.id])
   const pageSelected = selectedEntries.length
+  const entrySelection = (entry: TransactionEntry) => (
+    <Checkbox
+      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details + ' #' + entry.id)}
+      checked={Boolean(selectedIds[entry.id])}
+      onChange={(event) => {
+        const checked = event.target.checked
+        setSelectedIds((current) => {
+          const next = { ...current }
+          if (checked) next[entry.id] = true
+          else delete next[entry.id]
+          return next
+        })
+      }}
+    />
+  )
   const page = txns.page
   const limit = txns.limit
   const pageCount = pageCountFor(txns.total, limit)
@@ -1646,15 +1661,16 @@ function TransactionList() {
                   ))}
                 </ul>
               )}
-            <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
-              href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
+              <button type="button" aria-pressed={selecting} className="min-h-11 underline" onClick={() => { setSelecting(!selecting); setSelectedIds({}) }}>
+                {selecting ? (es ? 'Terminar selección' : 'Finish selecting') : (es ? 'Seleccionar' : 'Select')}
+              </button>
+              {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Al cambiar de página se limpia la selección.' : 'Current page only. Changing pages clears selection.'}</p>}
+              <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
+                href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
+                  selection: selecting && entrySelection(item),
                   context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
                   value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
                 }))}>
-                <button type="button" aria-pressed={selecting} className="min-h-11 underline" onClick={() => { setSelecting(!selecting); setSelectedIds({}) }}>
-                  {selecting ? (es ? 'Terminar selección' : 'Finish selecting') : (es ? 'Seleccionar' : 'Select')}
-                </button>
-                {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Al cambiar de página se limpia la selección.' : 'Current page only. Changing pages clears selection.'}</p>}
                 <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div className="mt-3 max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
               <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableStickyEdgesClass}`}>
@@ -1759,21 +1775,7 @@ function TransactionList() {
                     )
                     return (
                        <tr key={entry.id} className="odd:bg-muted/50">
-                         {selecting && <td>
-                           <Checkbox
-                             aria-label={labels.selectRow.replace('{name}', entry.description)}
-                             checked={Boolean(selectedIds[entry.id])}
-                             onChange={(event) => {
-                               const checked = event.target.checked
-                               setSelectedIds((current) => {
-                                 const next = { ...current }
-                                 if (checked) next[entry.id] = true
-                                 else delete next[entry.id]
-                                 return next
-                               })
-                             }}
-                           />
-                         </td>}
+                         {selecting && <td>{entrySelection(entry)}</td>}
                          {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => cell.column.id === 'description' ? (
                            <th
                              key={cell.id}

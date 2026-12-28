@@ -24,7 +24,7 @@ export function RecordViews({ locale, records, children }: {
         <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}
           className="min-h-11 text-sm font-medium underline underline-offset-4">
           {expanded ? (es ? 'Volver a lista compacta' : 'Back to compact list')
-            : (es ? 'Tabla completa, selección y acciones' : 'Full table, selection and actions')}
+            : (es ? 'Tabla completa' : 'Full table')}
         </button>
         {!expanded && <ul className="divide-y divide-border border-y border-border">
           {records.map(record => (
