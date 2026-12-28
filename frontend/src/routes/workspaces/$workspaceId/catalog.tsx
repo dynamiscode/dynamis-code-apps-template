@@ -1056,6 +1056,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       <tr key={entry.id}>
         <td>
           <Checkbox
+            data-record-select
             aria-label={labels.selectRow.replace('{name}', entry.name)}
             checked={Boolean(selectedIds[entry.id])}
             onChange={(event) => {
@@ -1097,7 +1098,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   return (
-    <div className={`catalog-page ${pageStackClass}`}>
+    <div data-record-list className={`catalog-page ${pageStackClass}`}>
       {search.entry ? (
         <p><a href={listQuery.size ? basePath + "?" + listQuery : basePath} className="text-primary underline underline-offset-4 hover:text-primary/80">{labels.back}</a></p>
       ) : null}
@@ -1300,6 +1301,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
               <li key={entry.id} className="p-3 odd:bg-muted wrap-anywhere">
                 <div className="mb-3 flex items-start gap-2">
                   <Checkbox
+                    data-record-select
                     aria-label={labels.selectRow.replace('{name}', entry.name)}
                     checked={Boolean(selectedIds[entry.id])}
                     onChange={(event) => {

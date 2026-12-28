@@ -556,6 +556,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
          const title = conversation.title || labels.newConversation
          return (
            <Checkbox
+             data-record-select
              aria-label={labels.selectRow.replace('{name}', title)}
              checked={Boolean(selectedIds[conversation.id])}
              onChange={(event) => {
@@ -673,7 +674,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   })
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <PageHeader
         eyebrow={labels.eyebrow}
         title={labels.title}

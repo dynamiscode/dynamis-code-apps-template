@@ -510,6 +510,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const pageSelected = selectedFiles.length
   const fileSelection = (file: FileItem) => (
     <Checkbox
+      data-record-select
       aria-label={labels.selectRow.replace('{name}', file.name)}
       checked={Boolean(selectedIds[file.id])}
       onChange={(event) => {
@@ -673,7 +674,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>

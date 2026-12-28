@@ -600,6 +600,7 @@ function WorkspaceEngagementsContent() {
       checked={row.getIsSelected()}
       disabled={moving || !row.getCanSelect()}
       onChange={(event) => { bulkForm.setFieldValue('confirm', false); row.toggleSelected(event.target.checked) }}
+      data-record-select
       aria-label={labels.bulkSelectRow.replace('{name}', row.original.name)}
     />
   )
@@ -646,7 +647,7 @@ function WorkspaceEngagementsContent() {
   ].filter(Boolean).join(' · ')
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <PageHeader
         title={labels.title}
         description={labels.context}

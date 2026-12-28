@@ -827,7 +827,7 @@ function WorkspaceClientsPage() {
   }
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <PageHeader
         actions={<>
           <FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />
@@ -1193,6 +1193,7 @@ function WorkspaceClientsPage() {
                        <tr key={client.id}>
                          <td>
                            <Checkbox
+                             data-record-select
                              aria-label={labels.selectRow.replace('{name}', client.displayName)}
                              checked={Boolean(selectedIds[client.id])}
                              onChange={(event) => {
@@ -1238,6 +1239,7 @@ function WorkspaceClientsPage() {
                   <li key={client.id} className="space-y-2 p-3 odd:bg-muted [overflow-wrap:anywhere] focus-within:bg-accent/50">
                     <div className="flex items-start gap-2">
                       <Checkbox
+                        data-record-select
                         aria-label={labels.selectRow.replace('{name}', client.displayName)}
                         checked={Boolean(selectedIds[client.id])}
                         onChange={(event) => {
