@@ -30,11 +30,12 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/accounts/${encodeURIComponent(params.accountId)}`
     const [result, columnsResult] = await Promise.all([
       loadFinanceDetail({ data: { workspaceId, accountId: params.accountId } }).catch(() => ({ status: 'failed' as const })),
-      loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.account_movements' } }),
+      loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.account_movements' } }).catch(() => ({ status: 'failed' as const })),
     ])
     if (result.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
-    if (result.status === 'ok' && columnsResult.status !== 'ok') throw new Error('Unable to load column preferences')
-    return { ...result, columns: columnsResult.status === 'ok' ? columnsResult.columns : null }
+    if (result.status === 'denied' || columnsResult.status === 'denied') return { status: 'denied' as const, columns: null }
+    if (columnsResult.status !== 'ok') return { status: 'failed' as const, columns: null }
+    return { ...result, columns: columnsResult.columns }
   },
   component: AccountPage,
 })

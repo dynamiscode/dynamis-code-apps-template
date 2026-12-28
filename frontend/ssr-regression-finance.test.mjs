@@ -1360,23 +1360,26 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
         let writes = 0
         let dropped = false
+        let droppedColumns = false
         const accountId = new URL(sourceURL).pathname.split('/').at(-1)
         let refresh
         const interruptRead = async route => {
           const request = route.request()
           if (request.method() === 'POST') writes++
-          if (!dropped && writes && request.method() === 'GET' && request.resourceType() === 'fetch' && decodeURIComponent(request.url()).includes(accountId)) {
-            dropped = true
-            if (refresh) await refresh.promise
-            return route.abort()
-          }
-          return route.continue()
+          if (!writes || request.method() !== 'GET' || request.resourceType() !== 'fetch') return route.continue()
+          const url = decodeURIComponent(request.url())
+          if (!dropped && url.includes(accountId)) dropped = true
+          else if (refresh && !droppedColumns && url.includes('finance.account_movements')) droppedColumns = true
+          else return route.continue()
+          if (refresh) await refresh.promise
+          return route.abort()
         }
         const retryRead = async () => {
           if (app !== 'root') return
           const retry = page.getByRole('button', { name: 'Retry loading movements' })
           await retry.waitFor({ timeout: 10000 })
           assert.ok(dropped)
+          if (refresh) assert.ok(droppedColumns)
           const receipt = page.getByText(/^Transfer: .+/)
           const savedId = await receipt.innerText()
           assert.equal(await page.getByText('Current balance', { exact: false }).count(), 0)
