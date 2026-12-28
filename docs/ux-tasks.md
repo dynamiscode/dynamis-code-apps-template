@@ -406,3 +406,27 @@ switches and a failed list refresh still need browser evidence for task 38.
     Match the exact source and its occurrence in the report. If the row is
     no longer visible, restore focus to the report summary. Do not apply
     another workspace's saved position.
+
+## Evidence for Reports, workspace navigation and Scheduling
+
+- Tasks 52 and 57, `e72e28bb`, `5b630fd2` and `ca0f0462`. The English
+  360px supplier report previously showed dates and supplier while the
+  source link sat outside the viewport. The labelled row now shows all
+  selected fields. Full comparison remains horizontally scrollable.
+  The main, generated Finance and generated Inventory CSV journeys passed.
+  The generated finance typecheck reported 21 errors outside Reports.
+  Tasks 63 and 64 remain open.
+- Task 58, `a8725c78` and `5b630fd2`. Owner and restricted member reached
+  every mobile menu link and Close with Tab and Shift+Tab, then returned
+  to the trigger on Escape or backdrop click. The generated starter
+  member passed a menu subset. Checked 360, 1024 and 1280px.
+- Task 59, `b8891ccb`. At 375px the main fixture reproduced a lost time
+  after Escape. The owner could resume Room A after saving Room B. Invalid
+  submission retained the draft. Discard cleared it. Drafts are page-local.
+- Task 60, `bf57ccd7`. A 390px owner opened a group session on page two
+  of past client bookings. Reload and roster search retained the client
+  list query and booking page. Direct entry still returned to Scheduling.
+- Tasks 65 and 66, `2e3bb52f`. The keyboard test reproduced missing focus
+  after returning from a bill. All three report profiles passed after the
+  fix. A moved or missing source falls back to the heading. Full Spanish
+  summary and account coverage still need verification across profiles.
