@@ -21,6 +21,7 @@ import { Checkbox } from '../../../../components/ui/checkbox'
 import { Timeline, TimelineConnector, TimelineDescription, TimelineItem, TimelineMarker, TimelineTime, TimelineTitle } from '../../../../components/ui/timeline'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { z } from 'zod'
 import {
   addClientTimelineEntry,
   archiveClient,
@@ -133,13 +134,13 @@ const MESSAGE_REASON_LABELS: Record<Locale, Record<string, string>> = {
 const rootApi = getRouteApi('__root__')
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    timeline_page: typeof search.timeline_page === 'string' && Number(search.timeline_page) > 0 ? Number(search.timeline_page) : 1,
-    list: typeof search.list === 'string' ? search.list : undefined,
-    bookings: search.bookings === 'all' ? 'all' : undefined,
-    period: search.period === 'past' ? 'past' as const : 'upcoming' as const,
-    booking_page: Number.isInteger(Number(search.booking_page)) && Number(search.booking_page) > 0 && Number(search.booking_page) <= 100000 ? Number(search.booking_page) : 1,
-    messages_page: Number.isInteger(Number(search.messages_page)) && Number(search.messages_page) > 0 && Number(search.messages_page) <= 1000000 ? Number(search.messages_page) : 1,
+  validateSearch: z.object({
+    timeline_page: z.string().transform((value) => Number(value)).pipe(z.union([z.number().positive(), z.literal(Infinity)])).catch(1).prefault('1'),
+    list: z.string().optional().catch(undefined),
+    bookings: z.literal('all').optional().catch(undefined),
+    period: z.enum(['upcoming', 'past']).catch('upcoming').prefault('upcoming'),
+    booking_page: z.coerce.number().int().min(1).max(100000).catch(1).prefault(1),
+    messages_page: z.coerce.number().int().min(1).max(1000000).catch(1).prefault(1),
   }),
   loaderDeps: ({ search }) => ({ timelinePage: search.timeline_page, messagesPage: search.messages_page, bookings: search.bookings, period: search.period, bookingPage: search.booking_page }),
   loader: ({ params, deps }) => {

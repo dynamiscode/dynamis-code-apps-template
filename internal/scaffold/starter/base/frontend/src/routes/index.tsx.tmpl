@@ -4,6 +4,7 @@ import { Input as ShadcnInput } from '../components/ui/input'
 import { buttonVariants } from '../components/ui/button'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
 import { createWorkspace } from '../server/workspace-selection'
@@ -49,8 +50,8 @@ function findMember(workspaces: ShellWorkspace[], raw: string | undefined): Shel
 }
 
 export const Route = createFileRoute('/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    workspaceId: typeof search.workspaceId === 'string' ? search.workspaceId : undefined,
+  validateSearch: z.object({
+    workspaceId: z.string().optional().catch(undefined).prefault(undefined),
   }),
   loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId }),
   loader: async ({ deps }) => {

@@ -46,7 +46,7 @@ import {
   readAssistantPanelWidth,
   storeAssistantPanelWidth,
 } from '../lib/assistant-panel-width'
-import { settingsPageById } from '../settings-manifest.gen'
+import { settingsPageHref } from '../settings/hrefs'
 
 const LABELS = createLabels({
   toggle: 'Ask AI', title: 'Ask AI', close: 'Close', closeAssistant: 'Close assistant', resizePanel: 'Resize assistant panel',
@@ -290,7 +290,7 @@ export function AssistantPanel({
   onConversationChange, onDraftChange, onReferencesChange, onClose,
 }: AssistantPanelProps) {
   const labels = useLabels(LABELS)
-  const aiSettingsPage = settingsPageById.ai
+  const aiSettingsHref = canReviewProviders ? settingsPageHref(String(workspaceId), 'ai') : null
   const panelRef = useRef<HTMLDivElement>(null)
   const transcriptRef = useRef<HTMLDivElement>(null)
   const [panelWidth, setPanelWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
@@ -1621,15 +1621,13 @@ export function AssistantPanel({
       {privacyBlocked || (context?.canUse && allModels.length > 0 && allowedModels.length === 0) ? (
         <Alert variant="warning" role="status" className="m-3">
           <span>{labels.privacyBlocked}</span>
-          {canReviewProviders && aiSettingsPage ? (
-            <Link
-              to="/workspaces/$workspaceId/settings/ai"
-              params={{ workspaceId: String(workspaceId) }}
-              search={{ tab: 'providers' }}
+          {aiSettingsHref ? (
+            <a
+              href={`${aiSettingsHref}?tab=providers`}
               className="ml-1 underline"
             >
               {labels.privacySettings}
-            </Link>
+            </a>
           ) : null}
         </Alert>
       ) : null}
