@@ -22,6 +22,10 @@ test('permission changes hide stock and preserve only the original actor’s req
       builder.onResolve({ filter: /server\// }, args => ({ path: args.path, namespace: 'fake' }))
       builder.onLoad({ filter: /.*/, namespace: 'fake' }, () => ({ contents: `
         exports.reviewStockAdjustment = async ({data}) => ({review:{...data, revision:3}})
+        exports.enableStock = async ({data}) => {
+          window.enables.push(data)
+          return {status:window.enables.length === 1 ? 503 : 200}
+        }
         exports.adjustStock = async ({data}) => {
           window.writes.push(data)
           return {status:window.writes.length === 1 ? 503 : 200}
@@ -97,4 +101,28 @@ test('permission changes hide stock and preserve only the original actor’s req
   await page.evaluate(() => renderStock(fresh, 3))
   await page.getByText('private purchase').waitFor({ state: 'detached' })
   assert.equal(await page.getByText('Retry same request').count(), 0)
+
+  await page.evaluate(() => {
+    window.enables = []
+    window.fresh = { ...view, canEnable:true }
+    renderStock({ ...fresh, stock:null }, 3)
+  })
+  await page.locator('summary', { hasText:'Enable tracking' }).click()
+  await page.locator('[name=unit]').fill('pieces')
+  await page.locator('[name=quantity]').fill('5')
+  await page.locator('[name=effectiveOn]').fill('2026-12-01')
+  await click('Enable tracking')
+  await page.getByText('Retry same request').waitFor()
+  await page.evaluate(() => renderStock({ ...fresh, canEnable:false }, 3))
+  await page.getByText('Refresh stock').waitFor()
+  assert.equal(await page.locator('[name=unit]').count(), 0)
+  await click('Refresh stock')
+  await page.locator('[name=unit]:disabled').waitFor()
+  await click('Retry same request')
+  await page.getByText('Stock saved.').waitFor()
+  const enables = await page.evaluate(() => window.enables)
+  assert.equal(enables.length, 2)
+  assert.ok(enables[0].operationKey)
+  assert.deepEqual(enables[0], enables[1])
+  assert.equal(await page.locator('[name=unit]').count(), 0)
 })

@@ -214,7 +214,7 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
       {stock.quantity === 0 ? <p>{labels.zero}</p> : null}
       {stock.threshold !== null && stock.quantity <= stock.threshold ? <p>{labels.low}</p> : null}
     </>}
-    {!stock && refreshState === 'idle' && currentView?.canEnable && !archived ? <details className="mt-3">
+    {(!stock || pendingEnable) && refreshState === 'idle' && currentView?.canEnable && !archived ? <details className="mt-3" open={!!pendingEnable}>
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.enable}</summary>
       <form className="mt-3 flex max-w-md flex-col gap-3" noValidate onSubmit={(event) => void submitEnable(event)}>
         {enableError ? <div ref={enableErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{enableError}</p></div> : null}
