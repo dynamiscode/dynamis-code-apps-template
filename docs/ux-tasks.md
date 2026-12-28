@@ -682,3 +682,25 @@ switches and a failed list refresh still need browser evidence for task 38.
   pointer selection during delayed results, lookup retries, draft amount
   retention and English status retention. Verify keyboard focus after
   Retry disappears during loading.
+
+## Settings review and follow-up
+
+- Task 77, `33f26632`. At 360px and 1440px the main and starter frontends
+  showed long recipient addresses, pending, expired and revoked states,
+  scoped confirmation and empty lists. The starter used the main disposable
+  backend for these captures. Four browser checks passed for expiry, denial
+  and draft recovery. Verify populated managed links and Spanish separately.
+- Task 78, `e3ccf909`. The 360px main capture previously clipped actor names.
+  Main owner and limited access checks passed at 360px and 1440px, including
+  return focus and changed delivery status. Starter login timed out.
+92. After 78, qualify Audit and delivery history through a generated fixture.
+    Include readable names for the actual membership and invitation event
+    codes emitted by Identity. Test English and Spanish, hidden Action,
+    unknown codes, denied roles, and keyboard return. Keep codes selectable
+    and preserve redaction. Do not contact a real webhook.
+93. After 77, open pending invitations with similar emails and revoke one in
+    a disposable fixture. Keep the correct recipient and workspace visible
+    without repeating destructive prompts on every row. Preserve resend
+    access, disable duplicate submissions, restore focus after dismissal
+    and show only permitted WebMCP actions. Verify Spanish and restricted
+    roles in the main and generated apps using local test mail only.
