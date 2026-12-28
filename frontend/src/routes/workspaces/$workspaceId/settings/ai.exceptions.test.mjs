@@ -38,7 +38,11 @@ export const saveWorkspaceAISettings = async () => ({ status: 422, settings: nul
 } })
 export const enableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
 export const disableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
-export const updateWorkspaceAISkills = async () => ({ status: 500, skills: null, problem: null })
+export const updateWorkspaceAISkills = async ({ data }) => {
+  window.__skillCalls = [...(window.__skillCalls ?? []), data]
+  await new Promise(resolve => { window.__finishSave = resolve })
+  return { status: 200, skills: { revision: 2, skills: [{ ...read().skills.skills[0], enabled: true }] } }
+}
 `
 
 const managementMocks = `
@@ -62,29 +66,18 @@ export const useQueryClient = () => ({
     return { status: 'ok', exceptions: window.__fixture.initialExceptions, settings: null, skills: null }
   },
   invalidateQueries: async () => {},
+  cancelQueries: async () => {},
 })
-export const useSuspenseQuery = () => ({ data: { status: 'ok', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: null, exceptions: window.__fixture.initialExceptions } })
+export const useSuspenseQuery = () => ({ data: { status: 'ok', csrf: 'csrf', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: window.__fixture.skills, exceptions: window.__fixture.initialExceptions } })
 `
 
 const routerMocks = `
-import { useSyncExternalStore } from 'react'
-const subscribe = (listener) => {
-  window.addEventListener('popstate', listener)
-  return () => window.removeEventListener('popstate', listener)
-}
-export function createFileRoute() { return (options) => ({
-  ...options,
-  useParams: () => ({ workspaceId: '1' }),
-  useLoaderData: () => ({ columns: {} }),
-  useSearch: () => options.validateSearch.parse(Object.fromEntries(new URLSearchParams(useSyncExternalStore(subscribe, () => location.search)))),
-}) }
-export function Link() { return null }
-export function useNavigate() { return ({ search }) => {
-  const { tab } = search({})
-  history.pushState({}, '', tab ? '?tab=' + tab : location.pathname)
-  window.dispatchEvent(new PopStateEvent('popstate'))
-} }
-export function useBlocker() { return { status: 'idle', reset() {}, proceed() {} } }
+import { createRootRoute, createRoute } from '@tanstack/react-router'
+export { Link, useNavigate, useBlocker } from '@tanstack/react-router'
+export const root = createRootRoute()
+export const createFileRoute = path => options => createRoute({
+  ...options, path, getParentRoute: () => root, loader: () => ({ columns: {} }),
+})
 `
 
 const localeMocks = `
@@ -108,7 +101,7 @@ export function Checkbox({ id, checked, disabled, onCheckedChange, ...rest }) {
     id,
     checked: Boolean(checked),
     disabled,
-    onChange: (event) => onCheckedChange?.(event.target.checked),
+    onChange: (event) => { onCheckedChange?.(event.target.checked); rest.onChange?.(event) },
   })
 }
 `
@@ -169,6 +162,7 @@ test('AI settings navigation and exception saves preserve drafts and focus', asy
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (id === 'fixture-router') return '\0mock-router'
         if (importer?.endsWith('/AIProviderModels.tsx') && id === '../lib/locale') return '\0mock-locale'
         if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
         if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
@@ -212,10 +206,16 @@ test('AI settings navigation and exception saves preserve drafts and focus', asy
         if (id !== '\0ai-exceptions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { root } from 'fixture-router'
 import '/src/styles.css'
 import { Route, WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
+const home = createRoute({ getParentRoute: () => root, path: '/', component: () => 'Home' })
+const router = createRouter({ routeTree: root.addChildren([Route, home]), basepath: '/ai-exceptions-test' })
+window.__leave = () => { void router.navigate({ to: '/' }) }
+window.__refresh = () => router.invalidate()
 createRoot(document.getElementById('root')).render(
-  window.__locale ? React.createElement(Route.component) : React.createElement(WorkspaceAIExceptionsEditor, {
+  window.__locale ? React.createElement(RouterProvider, { router }) : React.createElement(WorkspaceAIExceptionsEditor, {
     routeWorkspaceId: 1,
     initialExceptions: window.__fixture.initialExceptions,
     csrf: 'csrf',
@@ -228,7 +228,7 @@ createRoot(document.getElementById('root')).render(
   try {
     await server.listen()
     browser = await launchBrowser()
-    const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test`
+    const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test/workspaces/1/settings/ai`
 
     for (const locale of ['en', 'es']) {
       const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
@@ -268,6 +268,46 @@ createRoot(document.getElementById('root')).render(
       assert.equal(await page.locator('#ai-model-errors').innerText(), 'Check pricing Invalid model')
       await page.close()
     }
+    const mixed = await browser.newPage({ viewport: VIEWPORT })
+    mixed.setDefaultTimeout(5000)
+    await mixed.addInitScript(fixture => { window.__fixture = fixture; window.__locale = 'en' }, {
+      initialExceptions: exceptionsFixture(),
+      skills: { revision: 1, skills: [{ id: 'summary', name: 'Summary', purpose: 'Summarize', enabled: false }] },
+    })
+    await mixed.goto(base + '?tab=exceptions')
+    const exception = mixed.locator(`#ai-exception-action-${action}`)
+    await exception.check()
+    await mixed.getByRole('tab', { name: 'Skills' }).click()
+    await mixed.locator('#ai-skill-summary').check()
+    await mixed.getByRole('button', { name: 'Save skills' }).click()
+    await mixed.waitForFunction(() => Boolean(window.__finishSave))
+    await mixed.evaluate(() => window.__leave())
+    const discard = mixed.getByRole('button', { name: 'Discard and leave' })
+    await discard.waitFor()
+    assert.ok(await discard.isDisabled())
+    await mixed.evaluate(() => window.__finishSave())
+    await mixed.getByText(/Skill settings saved/).waitFor()
+    await mixed.getByRole('button', { name: /Stay on/ }).click()
+    assert.deepEqual(await mixed.evaluate(() => window.__skillCalls), [
+      { workspaceId: 1, csrf: 'csrf', revision: 1, skills: [{ id: 'summary', enabled: true }] },
+    ])
+    assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
+    await mixed.evaluate(() => {
+      window.__fixture.initialExceptions = { ...window.__fixture.initialExceptions, revision: 2 }
+      return window.__refresh()
+    })
+    await mixed.goBack()
+    await exception.waitFor()
+    assert.ok(await exception.isChecked())
+    await mixed.evaluate(() => window.__leave())
+    await discard.click()
+    await mixed.getByText('Home', { exact: true }).waitFor()
+    await mixed.goBack()
+    await exception.waitFor()
+    assert.equal(await exception.isChecked(), false)
+    assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
+    await mixed.close()
+
     const stale = await browser.newPage({ viewport: VIEWPORT })
     await stale.addInitScript((fixture) => { window.__fixture = fixture }, {
       initialExceptions: exceptionsFixture(),

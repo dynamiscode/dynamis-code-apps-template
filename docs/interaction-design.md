@@ -130,6 +130,20 @@ Apply these checks to new forms and fixes in both the app and its starter.
   restore access and verify the actual record and every related effect once.
   State whether drafts survive route changes, reload and workspace switches.
 
+## Settings with multiple editors
+
+- Name the fields each save owns. In AI settings, configuration saves
+  connection, access, modes and budgets together. Provider and model
+  management actions have their own writes. Save skills owns skill choices.
+  Confirm and save exceptions owns eligible actions and member grants.
+- Keep drafts local to the workspace across section changes and Back.
+  Saving or refreshing one editor must preserve every other draft. Guard
+  exits and reloads while any editor has changes. Disable discard during
+  a pending write. Test Stay and Discard with two edited sections.
+- Show error counts on affected sections. Select the first invalid section
+  before focusing its visible error or control. Verify keyboard access and
+  narrow layouts in both languages.
+
 ## Choose by task
 
 | Need | First choice | Escalate when |
