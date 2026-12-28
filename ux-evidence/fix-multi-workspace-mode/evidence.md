@@ -8,9 +8,9 @@
 
 ## Actions and outcomes
 
-- Signed in as the synthetic owner and opened `/` with a single workspace. In multi-workspace mode `/` rendered the workspace picker, listed `Evidence`, and exposed the workspace-name form with `Create workspace`; it did not redirect to `/workspaces/1`. Desktop screenshot: [desktop-populated.png](desktop-populated.png). Narrow screenshot: [narrow-populated.png](narrow-populated.png).
-- Opened `/workspaces/1` with a single workspace in multi-workspace mode. The workspace menu was available and showed `Evidence` and `All workspaces`. Screenshot: [desktop-menu.png](desktop-menu.png).
-- Returned to `/`, entered `Second Studio`, and submitted `Create workspace`. The browser navigated to the created workspace `/workspaces/2`. Screenshot: [desktop-success.png](desktop-success.png).
+- Signed in as the synthetic owner and opened `/` with a single workspace. In multi-workspace mode `/` rendered the workspace picker, listed `Evidence`, and exposed the workspace-name form with `Create workspace`; it did not redirect to `/workspaces/1`. Desktop screenshot: [desktop-populated.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/fix-multi-workspace-mode/desktop-populated.png). Narrow screenshot: [narrow-populated.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/fix-multi-workspace-mode/narrow-populated.png).
+- Opened `/workspaces/1` with a single workspace in multi-workspace mode. The workspace menu was available and showed `Evidence` and `All workspaces`. Screenshot: [desktop-menu.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/fix-multi-workspace-mode/desktop-menu.png).
+- Returned to `/`, entered `Second Studio`, and submitted `Create workspace`. The browser navigated to the created workspace `/workspaces/2`. Screenshot: [desktop-success.png](https://github.com/dynamiscode/dynamis-code-apps-template/blob/c92d82e8dcfc660fe06e5e1fc5585bfb6a3c6902/ux-evidence/fix-multi-workspace-mode/desktop-success.png).
 - After creating the second workspace, the narrow picker showed both `Evidence` and `Second Studio` with the creation form, with no horizontal overflow.
 
 ## Limits
