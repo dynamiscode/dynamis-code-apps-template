@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
   appFixture,
   assertNoOverflow,
   contextPage,
+  member,
   owner,
   password,
   run,
@@ -329,6 +331,33 @@ test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async 
       await context.close()
     }
   })
+})
+
+test('SSR invitation denial preserves workspace access', async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const home = `${origin}/workspaces/${workspace}`
+    const database = new DatabaseSync(db)
+    try {
+      database.prepare("UPDATE users SET locale = 'es' WHERE email = ?").run(member)
+    } finally {
+      database.close()
+    }
+    const [context, page] = await contextPage(375, 812)
+    try {
+      await signIn(page, origin, member)
+      await page.goto(`${home}/settings/invitations`)
+      await page.getByRole('heading', { name: 'Invitaciones no disponibles' }).waitFor()
+      assert.equal(await page.locator('#invite-email').count(), 0)
+      const back = page.getByRole('link', { name: 'Volver al espacio de trabajo' })
+      await back.click()
+      await page.waitForURL(home)
+      await page.goto(`${origin}/workspaces/999999/settings/invitations`)
+      assert.equal(await back.count(), 0)
+    } finally {
+      await context.close()
+    }
+  }, true)
 })
 
 test('SSR settings identity', { timeout: 900_000 }, async () => {

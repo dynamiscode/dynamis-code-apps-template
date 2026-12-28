@@ -1,14 +1,15 @@
 import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
-import { Button } from '../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
 import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
@@ -33,6 +34,8 @@ type InvitationTableFeatures = typeof invitationTableFeatures
 
 const LABELS = withCommonLabels({
     title: 'Invitations',    signedOut: 'Sign in to manage invitations.',
+    noAccess: 'Invitations unavailable', noAccessBody: 'You don’t have permission to view invitations in this workspace.',
+    returnToWorkspace: 'Back to workspace',
     create: 'Create invitation', creating: 'Creating…', email: 'Email',
     membershipStatus: 'Access level', member: 'Member', admin: 'Admin', role: 'Role',
     roles: 'Workspace roles', rolesHelp: 'Select at least one role to set a member’s permissions. Admins can manage this workspace without a role. Any roles you select apply if the admin becomes a member.',
@@ -55,6 +58,8 @@ const LABELS = withCommonLabels({
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
 }, {
     title: 'Invitaciones',    signedOut: 'Inicia sesión para gestionar las invitaciones.',
+    noAccess: 'Invitaciones no disponibles', noAccessBody: 'No tienes permiso para ver las invitaciones de este espacio de trabajo.',
+    returnToWorkspace: 'Volver al espacio de trabajo',
     create: 'Crear invitación', creating: 'Creando…', email: 'Correo electrónico',
     membershipStatus: 'Nivel de acceso', member: 'Miembro', admin: 'Administrador', role: 'Rol',
     roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para definir los permisos de un miembro. Los administradores pueden gestionar este espacio sin un rol. Los roles que selecciones se aplicarán si el administrador pasa a ser miembro.',
@@ -378,7 +383,13 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
 
   if (data.status === 'denied') {
-    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return (
+      <DeniedScreen title={labels.noAccess} body={labels.noAccessBody}>
+        <Link className={buttonVariants({ className: 'mt-4' })} to="/workspaces/$workspaceId" params={params}>
+          {labels.returnToWorkspace}
+        </Link>
+      </DeniedScreen>
+    )
   }
 
   async function applyOutcome(
