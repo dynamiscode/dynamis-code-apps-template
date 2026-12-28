@@ -41,8 +41,9 @@ function resolveHref(to, params) {
 mock.module('@tanstack/react-router', () => ({
   ...routerActual,
   getRouteApi: () => ({ useLoaderData: () => rootData }),
-  Link: forwardRef(function Link({ to, params, children, ...rest }, ref) {
-    return createElement('a', { ...rest, href: resolveHref(to, params), ref }, children)
+  Link: forwardRef(function Link({ to, params, search, hash, children, ...rest }, ref) {
+    const href = resolveHref(to, params) + (search ? routerActual.defaultStringifySearch(search) : '') + (hash ? '#' + hash : '')
+    return createElement('a', { ...rest, href, ref }, children)
   }),
 }))
 
@@ -240,6 +241,7 @@ test('core home streams immediately while extras show skeletons then fill', asyn
     fileCount: 44,
     moneyMonth: { netMinor: 98765, currency: 'USD', decimals: 2 },
     nextBooking: {
+      id: 'booking_812',
       title: 'Booking Alpha',
       startInput: '2026-12-24T09:00',
       endLabel: '10:00',
@@ -273,6 +275,8 @@ test('core home streams immediately while extras show skeletons then fill', asyn
   expect(result.html).toContain('44')
   expect(result.html).toContain('USD')
   expect(result.html).toContain('Booking Alpha')
+  expect(result.html).toContain('/scheduling?booking=booking_812#booking-booking_812')
+  expect(result.html).toContain('/scheduling"')
 })
 
 test('extras rejection leaves core home rendered', async () => {

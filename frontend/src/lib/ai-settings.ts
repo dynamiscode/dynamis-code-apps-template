@@ -1,6 +1,14 @@
 export const AI_REASONING_LEVELS = ['low', 'medium', 'high'] as const
 export type AIReasoningLevel = (typeof AI_REASONING_LEVELS)[number]
 
+export type AIDraftStatus = 'clean' | 'dirty' | 'saving'
+
+export function aiDraftStatus(configuration: AIDraftStatus, skills: AIDraftStatus, exceptions: AIDraftStatus): AIDraftStatus {
+  const editors = [configuration, skills, exceptions]
+  if (editors.includes('saving')) return 'saving'
+  return editors.includes('dirty') ? 'dirty' : 'clean'
+}
+
 export interface AIModelChoice {
   model: string
   reasoningLevels: AIReasoningLevel[]

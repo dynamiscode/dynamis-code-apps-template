@@ -1,9 +1,10 @@
 import { ActivityNavigation, moneyLinks, useMoneyRecords } from './MoneyNavigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useIsMutating } from '@tanstack/react-query'
+import { Link, useLocation, useMatch, useMatchRoute, useMatches, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
+import { Dialog } from './ui/dialog'
 import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
@@ -14,9 +15,11 @@ import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
-import { BrandMark } from './BrandMark'
+import { BrandMark, BrandMarkIcon } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
-import { settingsPageForPath, settingsScopeForPath } from '../settings/facts'
+import { factsFromWorkspace, settingsPageForPath, settingsScopeForPath, visiblePages } from '../settings/facts'
+import { settingsHref } from '../settings/hrefs'
+import { settingsScopeById } from '../settings-manifest.gen'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { AssistantPanel } from './AssistantPanel'
 import { assistantDraftFor, assistantDraftKey, safeConversationsReturnHref, withAssistantDraft } from '../lib/assistant-drafts'
@@ -38,8 +41,14 @@ import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 import { signOutCurrentSession } from '../server/sessions'
 
 const LABELS = createLabels({
+    client: 'Client', engagement: 'Engagement', file: 'File', versions: 'Version history', copy: 'Copy', details: 'Details',
+    reviewCase: 'Review case', resolve: 'Resolve case', preferences: 'Communication preferences', followUps: 'Follow-ups',
+    allowances: 'Workspace allowances', grants: 'Customer grants', deliveries: 'Deliveries',
+    board: 'Board', result: 'Result', webhook: 'Webhook', verify: 'Verification', bookings: 'My bookings', recoverable: 'Recoverable workspaces',
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
+    card: 'Card', debt: 'Debt', receivable: 'Receivable', payable: 'Supplier bill', supplier: 'Supplier',
+    expectedExpenses: 'Expected expenses', expectedExpense: 'Expected expense', settlement: 'Bank settlement', movement: 'Movement',
     overview: 'Overview', work: 'Work', business: 'Business', configure: 'Configure',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
@@ -50,8 +59,14 @@ const LABELS = createLabels({
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
   }, {
+    client: 'Cliente', engagement: 'Gestión', file: 'Archivo', versions: 'Historial de versiones', copy: 'Copiar', details: 'Detalles',
+    reviewCase: 'Caso de revisión', resolve: 'Resolver caso', preferences: 'Preferencias de comunicación', followUps: 'Seguimientos',
+    allowances: 'Cupos de espacios', grants: 'Permisos de clientes', deliveries: 'Entregas',
+    board: 'Tablero', result: 'Resultado', webhook: 'Webhook', verify: 'Verificación', bookings: 'Mis reservas', recoverable: 'Espacios recuperables',
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
+    card: 'Tarjeta', debt: 'Deuda', receivable: 'Cuenta por cobrar', payable: 'Factura del proveedor', supplier: 'Proveedor',
+    expectedExpenses: 'Gastos previstos', expectedExpense: 'Gasto previsto', settlement: 'Liquidación bancaria', movement: 'Movimiento',
     overview: 'Resumen', work: 'Trabajo', business: 'Negocios', configure: 'Configuración',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
@@ -63,11 +78,16 @@ const LABELS = createLabels({
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
   })
 
-// Segment -> label key, derived from the en label keys (URL segments are
-// single lowercase words); `managed-workspaces` is the only alias.
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
   finance: 'money',
+  accounts: 'financeAccounts', position: 'financialPosition', closing: 'cashClosing', 'expected-expenses': 'expectedExpenses',
+  $accountId: 'account', $cardId: 'card', $debtId: 'debt', $expenseId: 'expectedExpense',
+  $payableId: 'payable', $receivableId: 'receivable', $settlementId: 'settlement', $supplierId: 'supplier',
+  $clientId: 'client', $engagementId: 'engagement', $fileId: 'file', $caseId: 'reviewCase', $roleId: 'role',
+  $targetId: 'workspace', $webhookId: 'webhook', $token: 'verify', actions: 'actionQueue', 'my-bookings': 'bookings',
+  'workspace-allowances': 'allowances', 'customer-grants': 'grants',
+  'communication-preferences': 'preferences', 'follow-ups': 'followUps',
   'managed-workspaces': 'managed',
   'review-cases': 'reviewCases',
 }
@@ -100,54 +120,6 @@ function isLinkActive(
   return link.matches()
 }
 
-/**
- * Dismissal for disclosure widgets. `outside` (pointerdown outside rootRef)
- * closes without focus restore; Escape and the returned `dismiss`/`onKeyDown`
- * handlers close and restore focus to `restoreRef`. Per-widget key handling
- * (menu arrows, sidebar-local Escape scope) stays at the call site.
- */
-function useDismiss({
-  open,
-  onClose,
-  rootRef,
-  restoreRef,
-  outside = false,
-  documentEscape = false,
-}: {
-  open: boolean
-  onClose: () => void
-  rootRef?: { readonly current: HTMLElement | null }
-  restoreRef?: { readonly current: HTMLElement | null }
-  outside?: boolean
-  documentEscape?: boolean
-}) {
-  const dismiss = useCallback(() => {
-    onClose()
-    restoreRef?.current?.focus()
-  }, [onClose, restoreRef])
-
-  useEffect(() => {
-    if (!open || (!outside && !documentEscape)) return
-    const onPointer = (event: PointerEvent) => {
-      if (rootRef?.current && !rootRef.current.contains(event.target as Node)) onClose()
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss()
-    }
-    if (outside) document.addEventListener('pointerdown', onPointer)
-    if (documentEscape) document.addEventListener('keydown', onKey)
-    return () => {
-      if (outside) document.removeEventListener('pointerdown', onPointer)
-      if (documentEscape) document.removeEventListener('keydown', onKey)
-    }
-  }, [open, outside, documentEscape, onClose, rootRef, dismiss])
-
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape' && open) dismiss()
-  }
-  return { dismiss, onKeyDown }
-}
-
 const MoneyIcon = createLucideIcon('MoneyIcon', [
   ['path', { d: 'M3 7V6a2 2 0 0 1 2-2h12v4M3 7a2 2 0 0 0 2 1h15v12H5a2 2 0 0 1-2-2ZM20 12h-5a2 2 0 0 0 0 4h5', key: 'wallet' }],
 ])
@@ -175,33 +147,77 @@ function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children 
   )
 }
 
-function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
-  const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
+function Breadcrumbs({ shell, labels, pathname, sections }: {
+  shell: ShellContext
+  labels: Record<string, string>
+  pathname: string
+  sections: { to: string; visible: boolean }[]
+}) {
+  const { routesByPath } = useRouter()
+  const leaf = useMatches().at(-1)
   const locale = shell.user.locale === 'es' ? 'es' : 'en'
   const current = shell.currentWorkspace
   const crumbs: { label: string; href?: string }[] = []
-  if (current) crumbs.push({ label: current.name, href: workspacePath(current.id) })
+  const workspace = current && pathname.startsWith(workspacePath(current.id) + '/')
+  if (current && (workspace || pathname === workspacePath(current.id))) crumbs.push({ label: current.name, href: workspacePath(current.id) })
   else crumbs.push({ label: labels.home!, href: '/' })
+
+  // Only use the active route's successful loader. Never humanize a URL parameter.
+  const recordName = () => {
+    if (!leaf || leaf.status !== 'success') return
+    switch (leaf.routeId) {
+      case '/workspaces/$workspaceId/finance/accounts/$accountId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.account.name
+      case '/workspaces/$workspaceId/finance/cards/$cardId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.card.name
+      case '/workspaces/$workspaceId/finance/debts/$debtId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.debt.counterparty
+      case '/workspaces/$workspaceId/finance/expected-expenses/$expenseId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.expectedExpense.concept
+      case '/workspaces/$workspaceId/finance/suppliers/$supplierId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.supplier.name
+      case '/workspaces/$workspaceId/clients/$clientId':
+      case '/workspaces/$workspaceId/clients/$clientId_/follow-ups':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.client.displayName
+      case '/workspaces/$workspaceId/clients/$clientId_/communication-preferences':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.preferences.client.displayName
+      case '/workspaces/$workspaceId/clients/$clientId_/messages/new':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.compose.client.displayName
+      case '/workspaces/$workspaceId/engagements/$engagementId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.engagement.name
+      case '/workspaces/$workspaceId/files/$fileId/':
+      case '/workspaces/$workspaceId/files/$fileId/versions':
+      case '/workspaces/$workspaceId/files/$fileId/copy':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.name
+      case '/workspaces/$workspaceId/settings/roles/$roleId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.role?.name
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.targetName
+    }
+  }
+
   const segments = pathname.split('/').filter(Boolean)
-  // Drop leading "workspaces/{id}" — the workspace crumb already names it.
-  const rest = segments[0] === 'workspaces' ? segments.slice(2) : segments
-  let href = segments[0] === 'workspaces' ? workspacePath(Number(segments[1])) : ''
-  rest.forEach((segment, i) => {
-    href = `${href}/${segment}`
-    // These route folders have no index page.
-    if (i < rest.length - 1 && [
-      'settings/authorities', 'settings/files', 'settings/managed-workspaces/presets/invitations',
-    ].includes(rest.slice(0, i + 1).join('/'))) return
-    const key = segment === 'actions' && rest[0] === 'engagements' && i === 1 ? 'actionQueue' : SEGMENT_LABEL[segment]
-    const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
-    const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
-    const settingsLabel = rest[0] === 'settings' && i >= 1
+  const pattern = leaf?.routeId.replaceAll('_/', '/').split('/').filter(Boolean) ?? []
+  const start = pattern[0] === 'workspaces' && pattern[1] === '$workspaceId' ? 2 : 0
+  pattern.forEach((segment, i) => {
+    if (i < start) return
+    const last = i === pattern.length - 1
+    const route = '/' + pattern.slice(0, i + 1).join('/')
+    const parent = !last && !route.includes('$token') && Object.hasOwn(routesByPath, route)
+    const dynamic = segment.startsWith('$')
+    if (!last && !parent && !['$targetId', '$fileId', '$webhookId'].includes(segment)) return
+    const href = '/' + segments.slice(0, i + 1).join('/')
+    const key = SEGMENT_LABEL[segment]
+    const settingsLabel = pattern[start] === 'settings' && i > start
       ? (settingsPageForPath(href)?.label[locale] ?? settingsScopeForPath(href)?.label[locale])
       : undefined
-    const label = isRoleDetail
-      ? (segment === 'new' ? labels.newRole : roleName || labels.role)
-      : settingsLabel ?? (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-    crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
+    const label = segment === '$roleId' && segments[i] === 'new' ? labels.newRole
+      : (dynamic && recordName()) || settingsLabel || (key && labels[key]) || labels.details
+    const section = sections.find((link) => link.to === route)
+    crumbs.push({ label: label!, href: parent && section?.visible !== false ? href : undefined })
   })
   return (
     <nav aria-label={labels.breadcrumb} className="mb-1 max-w-full text-sm">
@@ -245,22 +261,21 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
   const searchStr = useRouterState({ select: (state) => state.location.searchStr })
+  const queryClient = useQueryClient()
   const wideContent = /^\/workspaces\/[^/]+\/(?:clients|engagements|files|catalog|transactions|scheduling)\/?$/.test(pathname)
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const toggleRef = useRef<HTMLButtonElement>(null)
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
   const money = current ? moneyLinks(current, locale) : null
-  const palette = useRef<HTMLButtonElement>(null)
   const records = useMoneyRecords(current, locale, searchStr)
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
-  const visibleWorkspaceLinks = current
+  const workspaceSections = current
     ? [
         { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: HomeIcon, group: 0, visible: can('workspace:read') },
         { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
@@ -273,9 +288,35 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, icon: Calendar, group: 2, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
         { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, icon: Settings, group: 3, visible: can('workspace:read') || can('workspace:export') || can('members:read') || can('audit:read') || can('exports:create') },
         // href is derived from the typed `to` template below (single source).
-      ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
+      ].map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
+  const visibleWorkspaceLinks = workspaceSections.filter((link) => link.visible)
   const workspaceId = current ? String(current.id) : ''
+  const list = useMatch({ from: '/workspaces/$workspaceId/engagements/', shouldThrow: false })
+  const [lastList, setLastList] = useState({ workspaceId: '', query: '' })
+  useEffect(() => {
+    if (!list) return
+    const query = new URLSearchParams()
+    const { q, stage, assignee, sort, direction, page } = list.search
+    for (const [key, value] of Object.entries({ q, stage, assignee, sort, direction, page })) {
+      if (value != null) query.set(key, String(value))
+    }
+    setLastList({ workspaceId: list.params.workspaceId, query: query.toString() })
+  }, [list])
+  const listQuery = !list && lastList.workspaceId === workspaceId && lastList.query ? '?' + lastList.query : ''
+  const engagementViews = visibleWorkspaceLinks.some(link => link.to.endsWith('/engagements')) ? [
+    { href: `/workspaces/${workspaceId}/engagements` + listQuery, label: locale === 'es' ? 'Lista' : 'List' },
+    { href: `/workspaces/${workspaceId}/engagements/board`, label: locale === 'es' ? 'Tablero' : 'Board' },
+    { href: `/workspaces/${workspaceId}/engagements/actions`, label: labels.actionQueue! },
+  ] : []
+  const configuration = current ? visiblePages(factsFromWorkspace(current)).map(page => {
+    const href = settingsHref(workspaceId, page.path)
+    const scope = settingsScopeById[page.scope]?.label[locale] ?? labels.settings!
+    const alias = money?.settings.find(item => item.href === href)
+    return alias ? { ...alias, keywords: [...alias.keywords, labels.settings!, scope] } : {
+      href, label: page.label[locale], category: labels.settings + ' / ' + scope, keywords: [labels.settings!, scope],
+    }
+  }) : []
   const workspaceLinks = visibleWorkspaceLinks.map((link, index) => ({
     ...link,
     exact: link.to === '/workspaces/$workspaceId',
@@ -382,6 +423,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   useEffect(() => { assistantStateCache = assistantByWorkspace }, [assistantByWorkspace])
   const [assistantWidth, setAssistantWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  const assistantTrigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const sync = () => setAssistantWidth(readAssistantPanelWidth(window.innerWidth))
     const onWidth = (event: Event) => {
@@ -461,7 +503,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   }, [assistantWorkspaceKey, assistantState.conversationId])
   const closeAssistant = useCallback(() => {
     updateAssistant({ open: false })
-    assistantToggleRef.current?.focus()
+    const trigger = assistantTrigger.current
+    assistantTrigger.current = null
+    if (trigger?.isConnected) trigger.focus()
+    else assistantToggleRef.current?.focus()
   }, [updateAssistant])
   useEffect(() => {
     if (!assistantWorkspaceKey) return
@@ -519,22 +564,52 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const inAccount = (pathname === '/account' || pathname.startsWith('/account/')) && !pathname.startsWith('/account/verify-email')
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
-  const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef, documentEscape: true })
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    if (desktop.matches) return closeSidebar()
+    desktop.addEventListener('change', closeSidebar)
+    return () => desktop.removeEventListener('change', closeSidebar)
+  }, [sidebarOpen, closeSidebar])
+
+  const sidebar = inSettings ? (
+    <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
+  ) : inAccount ? (
+    <AccountNav onSelect={closeSidebar} />
+  ) : (
+    <nav aria-label={labels.workspaceNav} className="p-3">
+      {sidebarGroups.map((group) => (
+        <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
+          <h2 className={navHeadingClass}>{group.heading}</h2>
+          <ul className={cn('w-full list-none p-0', navListClass)}>
+            {group.links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={closeSidebar} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
 
   return (
     <AssistantLauncherContext.Provider
-      value={{ available: Boolean(current && features.has('ai')), openWithReference }}
+      value={{
+        available: Boolean(current && features.has('ai')),
+        openWithReference,
+        openNew: (trigger) => {
+          assistantTrigger.current = trigger
+          updateAssistant({ open: true, conversationId: null })
+        },
+      }}
     >
-    <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
+    <div className="min-h-screen bg-muted text-foreground">
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
       <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background px-3 sm:sticky sm:top-0">
         <div className="flex min-w-36 flex-1 items-center gap-1">
           <button
-            ref={toggleRef}
             type="button"
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 lg:hidden' })}
+            aria-haspopup="dialog"
             aria-expanded={sidebarOpen}
             aria-controls="app-sidebar"
             aria-label={sidebarOpen ? labels.closeMenu : labels.menu}
@@ -542,7 +617,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
+          <BrandMarkIcon className="hidden text-primary sm:block lg:hidden" />
+          <span className="hidden shrink-0 lg:inline-flex"><BrandMark className="text-primary" /></span>
           {current && (shell.workspaces.length > 1 || shell.multiWorkspaceEnabled) ? (
             <Menu
               trigger={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}
@@ -592,12 +668,16 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               }}
             >
               <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="hidden sm:inline">{labels.askAI}</span>
+              <span className="hidden md:inline">{labels.askAI}</span>
             </button>
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
           <TopbarLanguageMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
-          <CommandPalette triggerRef={palette} destinations={[...workspaceLinks, ...accountLinks, ...money?.tasks ?? [], ...money?.settings ?? [], ...records]} locale={locale} />
+          <CommandPalette destinations={[
+            ...workspaceLinks, ...accountLinks,
+            ...engagementViews.slice(1).map(view => ({ ...view, category: labels.engagements, keywords: [labels.engagements!] })),
+            ...money?.tasks ?? [], ...records, ...configuration,
+          ]} locale={locale} />
           <HelpMenu locale={locale} onOpenShortcuts={() => setShortcutsOpen(true)} />
           <Menu
             align="end"
@@ -644,46 +724,31 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'assistant-main-frame')}
         style={current && features.has('ai') && assistantState.open ? { ['--assistant-panel-width' as string]: `${assistantWidth}px` } : undefined}
       >
-        <aside
-          id="app-sidebar"
-          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-56 max-w-(--max-width-overlay) overflow-y-auto border-r border-border bg-background pt-14 shadow-pop lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
-        >
-          {inSettings ? (
-            <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
-          ) : inAccount ? (
-            <AccountNav onSelect={closeSidebar} />
-          ) : (
-            <nav aria-label={labels.workspaceNav} className="p-3">
-              {sidebarGroups.map((group) => (
-                <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
-                  <h2 className={navHeadingClass}>{group.heading}</h2>
-                  <ul className={cn('w-full list-none p-0', navListClass)}>
-                    {group.links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={closeSidebar} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}
-                  </ul>
-                </div>
-              ))}
-            </nav>
-          )}
-        </aside>
         {sidebarOpen ? (
-          <button
-            type="button"
-            aria-label={labels.closeMenu}
-            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-            onClick={sidebarDismiss.dismiss}
-          />
-        ) : null}
+          <Dialog
+            id="app-sidebar"
+            open
+            surface="panel"
+            title={labels.menu}
+            closeLabel={labels.closeMenu}
+            closeOnBackdropClick
+            onClose={closeSidebar}
+            className="mr-auto ml-0 w-72 [&>div]:gap-0 [&>div]:p-3"
+          >
+            {sidebar}
+          </Dialog>
+        ) : (
+          <aside id="app-sidebar" className="hidden w-56 border-r border-border overflow-y-auto bg-background lg:sticky lg:top-(--topbar-h) lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:pt-3">
+            {sidebar}
+          </aside>
+        )}
 
         <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
           {money && /^\/workspaces\/[^/]+\/(finance|transactions)(\/|$)/.test(pathname)
-            ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} onSearch={() => palette.current?.click()} locale={locale} pathname={pathname.replace(/\/$/, '')} />
-          : current && can('engagements:read') && /^\/workspaces\/[^/]+\/engagements(?:\/(board|actions))?\/?$/.test(pathname)
-          ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={[
-              { href: workspacePath(current.id) + '/engagements', label: locale === 'es' ? 'Lista' : 'List' },
-              { href: workspacePath(current.id) + '/engagements/board', label: locale === 'es' ? 'Tablero' : 'Board' },
-              { href: workspacePath(current.id) + '/engagements/actions', label: labels.actionQueue },
-            ]} />
-            : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />}
+            ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} locale={locale} pathname={pathname.replace(/\/$/, '')} />
+          : engagementViews.some(view => view.href === pathname.replace(/\/$/, ''))
+          ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={engagementViews} />
+            : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} sections={workspaceSections} />}
           <main id="main-content" tabIndex={-1} className={cn('w-full py-4 outline-none', wideContent ? 'px-1 lg:px-2' : 'mx-auto max-w-5xl')}>
             {children}
           </main>
@@ -700,7 +765,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
             canReviewProviders={current.role === 'owner'}
-            onConversationChange={(conversationId) => updateAssistant({ conversationId })}
+            onConversationChange={(conversationId) => {
+              updateAssistant({ conversationId })
+              if (conversationId && !assistantState.conversationId) {
+                void queryClient.invalidateQueries({ queryKey: ['assistant-conversations', { workspaceId: Number(current.id) }] })
+              }
+            }}
             onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
             onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}
             onClose={closeAssistant}

@@ -1,0 +1,14 @@
+# Shared UX files relative to frontend/src, copied verbatim into the starter.
+# Exclude capability-specific variants and rendered templates.
+components/AccountNav.tsx
+components/EventCell.tsx
+components/RecordViews.tsx
+components/SettingsNav.tsx
+components/stage-editor.tsx
+lib/ai-risk.ts
+lib/ai-settings.ts
+lib/app-form.tsx
+lib/event-names.ts
+routes/workspaces/$workspaceId/engagements/-engagement-draft.ts
+routes/workspaces/$workspaceId/engagements/-stage-setup-draft.ts
+settings/FeatureSettingsLink.tsx

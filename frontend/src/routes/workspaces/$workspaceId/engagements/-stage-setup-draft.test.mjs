@@ -19,8 +19,11 @@ const makeState = () => ({
 
 const baselineFor = (flow) => [{ id: `${flow}-base`, name: `Baseline ${flow}`, kind: 'open' }]
 
-test('builds workspace-scoped storage keys', () => {
-  expect(setupStorageKey(7)).toBe('dynamis:stage-setup:v1:7')
+test('isolates drafts by workspace and actor and ignores unowned keys', () => {
+  const key = setupStorageKey(7, 1)
+  expect(key).not.toBe(setupStorageKey(7, 2))
+  expect(key).not.toBe(setupStorageKey(8, 1))
+  expect(key).not.toBe('dynamis:stage-setup:v1:7')
 })
 
 test('parses valid stored stages and rejects malformed data', () => {

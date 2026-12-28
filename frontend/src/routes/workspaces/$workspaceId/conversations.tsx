@@ -15,6 +15,7 @@ import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { EmptyState } from '../../../lib/empty-state'
+import { useAssistantLauncher } from '../../../lib/assistant-launcher'
 import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../server/list-views'
 import { throwSignedOut } from '../../../lib/auth-redirects'
@@ -67,7 +68,7 @@ const LABELS = withCommonLabels({
   submitSearch: 'Search',
   noMatches: 'No conversations match your search.',
   emptyTitle: 'No conversations yet',
-  emptyBody: 'Open Ask AI from the top bar and send a message to start a conversation.',
+  emptyBody: 'Send a message to start your first conversation.',
   conversation: 'Conversation',
   lastActivity: 'Last activity',
   status: 'Status',
@@ -126,7 +127,7 @@ const LABELS = withCommonLabels({
   submitSearch: 'Buscar',
   noMatches: 'Ninguna conversación coincide con tu búsqueda.',
   emptyTitle: 'Aún no hay conversaciones',
-  emptyBody: 'Abre Preguntar a IA en la barra superior y envía un mensaje para iniciar una conversación.',
+  emptyBody: 'Envía un mensaje para iniciar tu primera conversación.',
   conversation: 'Conversación',
   lastActivity: 'Última actividad',
   status: 'Estado',
@@ -268,6 +269,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   )
   const { data } = useSuspenseQuery(assistantConversationsOptions(conversationsQueryFor(workspaceId, search)))
   const queryClient = useQueryClient()
+  const launcher = useAssistantLauncher()
   const locale = useLocale()
   const labels = LABELS[locale]
   const density = useTableDensity()
@@ -554,6 +556,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
          const title = conversation.title || labels.newConversation
          return (
            <Checkbox
+             data-record-select
              aria-label={labels.selectRow.replace('{name}', title)}
              checked={Boolean(selectedIds[conversation.id])}
              onChange={(event) => {
@@ -671,7 +674,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   })
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <PageHeader
         eyebrow={labels.eyebrow}
         title={labels.title}
@@ -723,7 +726,13 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         search.q || total > 0 ? (
           <EmptyState title={labels.noMatches} description={labels.search} role="status" />
         ) : (
-          <EmptyState title={labels.emptyTitle} description={labels.emptyBody} role="status" />
+          <EmptyState title={labels.emptyTitle} description={launcher.available ? labels.emptyBody : undefined} role="status">
+            {launcher.available ? (
+              <Button type="button" className="min-h-11" aria-controls="assistant-panel" onClick={(event) => launcher.openNew(event.currentTarget)}>
+                {labels.eyebrow}
+              </Button>
+            ) : null}
+          </EmptyState>
         )
        ) : (
          <>

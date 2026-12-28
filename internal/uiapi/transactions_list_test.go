@@ -792,6 +792,37 @@ func TestTransactionsCreateVoidUpdateField(t *testing.T) {
 	}
 }
 
+func TestTransactionReceiptValidation(t *testing.T) {
+	const key = `"requestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"`
+	for _, invalid := range []string{
+		`{` + key + `,"RequestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9b"}`,
+		`{` + key + `,"CheckOnly":false}`, `{"Amount":"1"}`,
+		`{"checkOnly":true}`, `{` + key + `,"checkOnly":false}`, `{` + key + `,"checkOnly":true,"note":""}`, `{"requestId":""}`, `{"requestId":"bad"}`,
+		`{"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":false}`, `{` + key + `,"cancelIfUncommitted":null}`,
+		`{` + key + `,"cancelIfUncommitted":true,"checkOnly":true}`, `{` + key + `,"cancelIfUncommitted":true,"amount":"1"}`,
+		`{` + key + `,"cancelIfUncommitted":false,"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":true} {}`,
+	} {
+		if _, err := decodeCreateBody(strings.NewReader(invalid)); err == nil {
+			t.Errorf("accepted %s", invalid)
+		}
+	}
+}
+
+func TestTransactionReceiptCancellation(t *testing.T) {
+	f := newTxnListFixture(t)
+	const key = `"requestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"`
+	for _, operation := range []string{"cancelIfUncommitted", "cancelIfUncommitted", "checkOnly"} {
+		rec := f.request(http.MethodPost, f.path(""), `{`+key+`,"`+operation+`":true}`, f.secret, f.csrf)
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"canceled":true`) || !strings.Contains(rec.Body.String(), `"committed":false`) {
+			t.Fatalf("%s: %d %s", operation, rec.Code, rec.Body.String())
+		}
+	}
+	rec := f.request(http.MethodPost, f.path(""), `{`+key+`,"description":"Sale","direction":"in","amount":"1","amountMode":"minor","currency":"USD","paymentMethod":"cash"}`, f.secret, f.csrf)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("late create: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestTransactionsRefundAndReplaceViaCreate(t *testing.T) {
 	f := newTxnListFixture(t)
 	ctx := context.Background()
@@ -803,10 +834,22 @@ func TestTransactionsRefundAndReplaceViaCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := fmt.Sprintf(`{"description":"Refund","direction":"out","amount":"4.00","amountMode":"decimal","currency":"USD","paymentMethod":"cash","refundOfEntryId":%q}`, receipt.ID.String())
+	body := fmt.Sprintf(`{"requestId":"ad77da38-9dbd-48e4-9f6d-5c988b9dc32d","description":"Refund","direction":"out","amount":"6.00","amountMode":"decimal","currency":"USD","paymentMethod":"cash","refundOfEntryId":%q}`, receipt.ID.String())
 	rec := f.request(http.MethodPost, f.path(""), body, f.secret, f.csrf)
 	if rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
 		t.Fatalf("refund create: %d %s", rec.Code, rec.Body.String())
+	}
+	check := f.request(http.MethodPost, f.path(""), `{"requestId":"ad77da38-9dbd-48e4-9f6d-5c988b9dc32d","checkOnly":true}`, f.secret, f.csrf)
+	if check.Code != http.StatusCreated || !strings.Contains(check.Body.String(), `"committed":true`) {
+		t.Fatalf("refund check: %d %s", check.Code, check.Body.String())
+	}
+	replay := f.request(http.MethodPost, f.path(""), body, f.secret, f.csrf)
+	if replay.Code != http.StatusCreated || replay.Body.String() != rec.Body.String() {
+		t.Fatalf("refund replay: %d %s", replay.Code, replay.Body.String())
+	}
+	conflict := f.request(http.MethodPost, f.path(""), strings.Replace(body, "6.00", "1.00", 1), f.secret, f.csrf)
+	if conflict.Code != http.StatusConflict {
+		t.Fatalf("refund conflict: %d %s", conflict.Code, conflict.Body.String())
 	}
 	// refund exceeding remaining -> 422 refund-limit
 	body = fmt.Sprintf(`{"description":"Too much","direction":"out","amount":"99.00","amountMode":"decimal","currency":"USD","paymentMethod":"cash","refundOfEntryId":%q}`, receipt.ID.String())

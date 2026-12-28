@@ -53,6 +53,7 @@ export type IntakeFieldErrors = {
 
 export type SubmitPublicIntakeOutcome =
   | { outcome: 'submitted' }
+  | { outcome: 'uncertain' }
   | { outcome: 'unavailable' }
   | { outcome: 'consent-changed' }
   | { outcome: 'invalid'; detail: string; fields: IntakeFieldErrors }
@@ -114,6 +115,8 @@ export const submitPublicIntake = createServerFn({ method: 'POST' })
           fields: {},
         }
       default:
-        return { outcome: 'error', detail: problem?.detail }
+        return response.status === 429
+          ? { outcome: 'error', detail: problem?.detail ?? 'Too many requests. Please try again later.' }
+          : { outcome: 'uncertain' }
     }
   })

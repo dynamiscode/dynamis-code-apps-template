@@ -1,6 +1,6 @@
 import { RecordViews } from '../../../components/RecordViews'
 import { TransactionOption } from '../../../components/TransactionOption'
-import { decimalAmount, refundBalance, uncertainWrite } from '../../../lib/transaction-flow'
+import { decimalAmount, pendingCreate, refundBalance, restoreCreate, selectionTotals, transactionScope, uncertainWrite, type FrozenCreate } from '../../../lib/transaction-flow'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
@@ -9,6 +9,7 @@ import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-ro
 import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
+  checkWorkspaceTransaction,
   createWorkspaceTransaction,
   updateWorkspaceTransactionField,
   voidWorkspaceTransaction,
@@ -30,7 +31,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableStickyEdgesClass, useTableDensity} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
@@ -399,20 +400,7 @@ function methodLabel(labels: Record<string, string>, method: Pick<TransactionMet
   }
 }
 
-type CreateDraft = {
-  description: string
-  direction: string
-  amount: string
-  amountMode: string
-  currency: string
-  paymentMethod: string
-  occurredOn: string
-  clientId: string
-  categoryId: string
-  note: string
-  replacesEntryId: string
-  refundOfEntryId: string
-}
+type CreateDraft = Omit<FrozenCreate, 'requestId' | 'amountLocale'>
 
 function correctionKind(entry: TransactionEntry): 'refund' | 'non_refund' {
   return entry.refundOfEntryId ? 'refund' : 'non_refund'
@@ -454,20 +442,23 @@ function CorrectionPrefillForm({
   )
 }
 
-// Per-detail void form (hook lives here, not conditional in the page).
+type DetailDraft = { revision: number; values: Record<string, string>; committed?: boolean }
+
 function VoidTransactionForm({
   detail,
-  csrfToken,
+  reason,
+  remember,
   labels,
   onVoid,
 }: {
   detail: TransactionEntry
-  csrfToken: string
+  reason: string
+  remember: (field: string, value: string) => void
   labels: Record<string, string>
   onVoid: (values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) => Promise<void>
 }) {
   const form = useAppForm({
-    defaultValues: { reason: '', confirm_void: false },
+    defaultValues: { reason, confirm_void: false },
     onSubmit: async ({ value }) => {
       await onVoid(value, detail)
     },
@@ -481,7 +472,7 @@ function VoidTransactionForm({
     ><form.AppForm>
       <input type="hidden" name="kind" value={correctionKind(detail)} />
       <p className={MUTED_TEXT}>{labels.voidImpact} · {detail.direction === 'in' ? labels.moneyIn : labels.moneyOut} · {detail.amountFormatted}</p>
-      <form.AppField name="reason">
+      <form.AppField name="reason" listeners={{ onChange: ({ value }) => remember('reason', value) }}>
         {(field) => (
           <field.TextField
             id={`void-reason-${detail.id}`}
@@ -519,7 +510,8 @@ function EditTransactionFieldForm({
   field,
   fieldLabel,
   current,
-  csrfToken,
+  draft,
+  remember,
   submitLabel,
   onUpdate,
 }: {
@@ -527,13 +519,14 @@ function EditTransactionFieldForm({
   field: string
   fieldLabel: string
   current: string
-  csrfToken: string
+  draft?: string
+  remember: (field: string, value: string) => void
   submitLabel: string
   onUpdate: (value: string, entry: TransactionEntry, field: string) => Promise<void>
 }) {
   const key = `${entry.id}:${field}`
   const form = useAppForm({
-    defaultValues: { value: current },
+    defaultValues: { value: draft ?? current },
     onSubmit: async ({ value }) => {
       await onUpdate(value.value, entry, field)
     },
@@ -551,7 +544,7 @@ function EditTransactionFieldForm({
       <input type="hidden" name="version" value={entry.revision} />
       <input type="hidden" name="kind" value={correctionKind(entry)} />
       <div>
-        <form.AppField name="value">
+        <form.AppField name="value" listeners={{ onChange: ({ value }) => remember(field, value) }}>
           {(field) => (
             <field.TextField
               id={`edit-${key}`}
@@ -590,7 +583,7 @@ const transactionsTableFeatures = tableFeatures({
 })
 // Bounds for the drag handler (via ColumnDef min/maxSize) and for the
 // keyboard separator's aria-valuemin/valuemax — same numbers, one place.
-const COLUMN_MIN_WIDTH = 40
+const COLUMN_MIN_WIDTH = 96
 const COLUMN_MAX_WIDTH = 600
 type TransactionsTableFeatures = typeof transactionsTableFeatures
 
@@ -704,15 +697,28 @@ function TransactionList() {
   const shell = Route.useRouteContext().shell
   const [refreshMessage, setRefreshMessage] = useState('')
   const [selecting, setSelecting] = useState(false)
+  const selectButton = useRef<HTMLButtonElement>(null)
   const [option, setOption] = useState<'categoryId' | 'paymentMethod'>()
   const [optionBusy, setOptionBusy] = useState(false)
-  const [uncertain, setUncertain] = useState(false)
+  const [verificationPath, setVerificationPath] = useState('')
+  const [pending, setPending] = useState('')
+  const [storageBlocked, setStorageBlocked] = useState(false)
+  const uncertain = Boolean(verificationPath || pending || storageBlocked)
+  const [detailDrafts, setDetailDrafts] = useState<Record<string, DetailDraft>>({})
+  const [detailBusy, setDetailBusy] = useState(false)
   const [replacements, setReplacements] = useState<Record<string, string>>({})
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
-  useEffect(() => { setSelectedIds({}) }, [search.page, search.limit])
-  const [notice, setNotice] = useState<string | null>(null)
+  const pageScope = JSON.stringify(transactionsQueryFor(Number(routeWorkspaceId), {
+    ...search, details: undefined, client_q: undefined, client_page: undefined,
+  }))
+  const [selectionScope, setSelectionScope] = useState(pageScope)
+  if (pageScope !== selectionScope) {
+    setSelectionScope(pageScope)
+    setSelectedIds({})
+  }
+  const [notice, setNotice] = useState<React.ReactNode>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -724,7 +730,7 @@ function TransactionList() {
   // (signed-out/denied renders return below before the form mounts).
   const txnsForForm = data.status === 'ok' ? data.context : null
   const es = locale === 'es'
-  const unknown = es ? 'No se confirmó el resultado. Revisa los movimientos antes de registrar de nuevo.' : 'Result unknown. Check your entries before recording again.'
+  const unknown = es ? 'No se confirmó el resultado. No repitas la operación hasta verificarla.' : 'Result unknown. Do not repeat the action until it has been verified.'
   const workspace = shell?.workspaces.find(item => item.id === Number(routeWorkspaceId))
   const receipt = txnsForForm?.detail
   const refunds = useQuery({
@@ -760,67 +766,196 @@ function TransactionList() {
     replacesEntryId: '',
     refundOfEntryId: '',
   }
+  const scope = shell?.user.id ? transactionScope(createWorkspaceId, shell.user.id) : ''
+  const [frozen, setFrozen] = useState<FrozenCreate>()
+  const [checking, setChecking] = useState(false)
+  const [receiptCheck, setReceiptCheck] = useState<{ id: string; shared: boolean }>()
+  const checked = pending === receiptCheck?.id
+  const [checkError, setCheckError] = useState('')
+  const storageError = es ? 'No se pudo guardar la solicitud en este navegador. No se envió.' : 'Could not store the request in this browser. Nothing was sent.'
   const createForm = useAppForm({
     defaultValues: defaultCreateDraft,
     onSubmit: async ({ value }) => {
-      if (uncertain || option || optionBusy) return
-      const body: CreateTransactionRequest = {
-        description: value.description,
-        direction: value.direction as 'in' | 'out',
-        amount: value.amount,
-        amountMode: value.amountMode as 'decimal' | 'minor',
-        amountLocale: txnsForForm?.locale ?? locale,
-        currency: value.currency,
-        paymentMethod: value.paymentMethod,
-        occurredOn: value.occurredOn,
-        clientId: value.clientId || undefined,
-        categoryId: value.categoryId || undefined,
-        note: value.note,
-        replacesEntryId: value.replacesEntryId || undefined,
-        refundOfEntryId: value.refundOfEntryId || undefined,
+      if (uncertain || option || optionBusy || !scope) return
+      if (!navigator.locks) {
+        setCreateError(es ? 'Usa una conexión segura y un navegador compatible con Web Locks para registrar el movimiento.' : 'Use a secure connection and a browser that supports Web Locks to record this entry.')
+        return
       }
+      let draft: FrozenCreate | undefined
       try {
-        const result = await createWorkspaceTransaction({
-          data: { workspaceId: createWorkspaceId, body, csrf: createCsrf },
-        })
-        if (result.status === 401) {
-          goToLogin(createBasePath)
-          return
+        const reserve = () => {
+          const existing = pendingCreate(scope)
+          if (existing) {
+            setPending(existing)
+            return
+          }
+          const requestId = crypto.randomUUID()
+          const snapshot = { ...value, requestId, amountLocale: txnsForForm?.locale ?? locale }
+          sessionStorage.setItem(scope, JSON.stringify(snapshot))
+          try {
+            localStorage.setItem(scope, requestId)
+          } catch (error) {
+            sessionStorage.removeItem(scope)
+            throw error
+          }
+          if (pendingCreate(scope) === requestId) draft = snapshot
+          else setPending(pendingCreate(scope))
         }
-        if (uncertainWrite(result.status) || (!result.problem && !result.result?.ok)) throw new Error()
-        if (result.problem) {
-          setCreateError(problemText(result.problem))
-          requestAnimationFrame(() => createErrorRef.current?.focus())
-          return
-        }
-        if (value.replacesEntryId && result.result?.entry?.id) {
-          const id = result.result.entry.id
-          setReplacements(prev => ({ ...prev, [value.replacesEntryId]: id }))
-        }
-        createForm.reset(defaultCreateDraft)
-        setCreateError(null)
-        closeCreate()
-        showNotice(labels.saved)
-        await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId: createWorkspaceId }] })
+        await navigator.locks.request(scope, reserve)
       } catch {
-        setUncertain(true)
-        setCreateError(unknown)
-        requestAnimationFrame(() => createErrorRef.current?.focus())
+        setCreateError(storageError)
+        return
+      }
+      if (draft) {
+        setCreateError(null)
+        setFrozen(draft)
+        setPending(draft.requestId)
+        await sendCreate(draft, false)
       }
     },
   })
+  useEffect(() => {
+    if (!scope || !txnsForForm?.canCreate) return
+    try {
+      // Another tab can resolve the shared request before this tab sees its receipt.
+      const draft = restoreCreate(sessionStorage.getItem(scope))
+      setPending(draft?.requestId ?? pendingCreate(scope))
+      setStorageBlocked(false)
+      if (draft) {
+        const { requestId, amountLocale, ...values } = draft
+        createForm.reset(values, { keepDefaultValues: true })
+        setFrozen(draft)
+      }
+    } catch {
+      setStorageBlocked(true)
+    }
+  }, [scope, txnsForForm?.canCreate])
+
+  useEffect(() => {
+    if (!scope || !txnsForForm?.canCreate) return
+    const sync = (event: StorageEvent) => {
+      if (event.key !== scope || event.storageArea !== localStorage) return
+      try {
+        if (!frozen) setPending(pendingCreate(scope))
+      } catch {
+        setStorageBlocked(true)
+      }
+      setReceiptCheck(undefined)
+      setCheckError('')
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [scope, txnsForForm?.canCreate, frozen])
+
+  function clearPending(id: string) {
+    if (localStorage.getItem(scope) === id) localStorage.removeItem(scope)
+    sessionStorage.removeItem(scope)
+    setFrozen(undefined)
+    setPending(pendingCreate(scope))
+    setReceiptCheck(undefined)
+    setCheckError('')
+  }
+
+  function finishCreate(id: string) {
+    clearPending(id)
+    if (!frozen && !createForm.state.isSubmitting) return
+    createForm.reset(defaultCreateDraft)
+    setCreateError(null)
+    closeCreate()
+  }
+
+  async function confirmCreate(id: string) {
+    showNotice(labels.saved)
+    try {
+      finishCreate(id)
+      await queryClient.invalidateQueries(
+        { queryKey: ['workspace-transactions', { workspaceId: createWorkspaceId }] },
+        { throwOnError: true },
+      )
+    } catch {
+      setNotice(<>{labels.saved}{' '}<button type="button" className="min-h-11 underline" onClick={() => window.location.reload()}>
+        {es ? 'Recargar para actualizar la lista' : 'Reload to refresh the list'}
+      </button></>)
+    }
+  }
+
+  async function sendCreate(draft: FrozenCreate, replay: boolean) {
+    const body: CreateTransactionRequest = {
+      ...draft,
+      clientId: draft.clientId || undefined,
+      categoryId: draft.categoryId || undefined,
+      replacesEntryId: draft.replacesEntryId || undefined,
+      refundOfEntryId: draft.refundOfEntryId || undefined,
+    }
+    try {
+      const result = await createWorkspaceTransaction({
+        data: { workspaceId: createWorkspaceId, body, csrf: createCsrf },
+      })
+      if (result.status === 401) {
+        goToLogin(createBasePath)
+        return
+      }
+      if (uncertainWrite(result.status) || (!result.problem && !result.result?.ok)) throw new Error()
+      if (result.problem) {
+        if (replay || result.problem.code === 'idempotency_conflict') setCheckError(problemText(result.problem))
+        else {
+          clearPending(draft.requestId)
+          setCreateError(problemText(result.problem))
+        }
+        requestAnimationFrame(() => createErrorRef.current?.focus())
+        return
+      }
+      const replacement = draft.replacesEntryId
+      const id = result.result?.entry?.id
+      if (replacement && id) setReplacements(prev => ({ ...prev, [replacement]: id }))
+    } catch {
+      requestAnimationFrame(() => createErrorRef.current?.focus())
+      return
+    }
+    await confirmCreate(draft.requestId)
+  }
+
+  async function recoverCreate(action: 'check' | 'retry' | 'stop') {
+    if (!pending || createBusy || !txnsForForm?.canCreate) return
+    setChecking(true)
+    setReceiptCheck(undefined)
+    setCheckError('')
+    try {
+      const current = checked && pendingCreate(scope) === pending
+      if (action === 'retry' && current && frozen?.requestId === pending) {
+        await sendCreate(frozen, true)
+        return
+      }
+      const result = await checkWorkspaceTransaction({
+        data: { workspaceId: createWorkspaceId, requestId: pending, csrf: createCsrf, cancelIfUncommitted: action === 'stop' && checked && (current || frozen?.requestId === pending) },
+      })
+      if (result.status === 401) return goToLogin(createBasePath)
+      if (result.problem) setCheckError(problemText(result.problem))
+      else if (!result.result?.ok || (result.result.committed && result.result.canceled)) throw new Error()
+      else if (result.result.committed) await confirmCreate(pending)
+      else if (result.result.canceled) {
+        finishCreate(pending)
+        showNotice(es ? 'Solicitud detenida. No se registró el movimiento.' : 'Request stopped. No entry was recorded.')
+      } else setReceiptCheck({ id: pending, shared: pendingCreate(scope) === pending })
+    } catch {
+      setCheckError(es ? 'No se pudo comprobar. Inténtalo de nuevo.' : 'Could not check status. Try again.')
+    } finally {
+      setChecking(false)
+    }
+  }
   const formDraft = useSelector(createForm.store, (state) => state.values)
-  const createBusy = useSelector(createForm.store, (state) => state.isSubmitting)
+  const submitting = useSelector(createForm.store, (state) => state.isSubmitting)
+  const createBusy = submitting || checking
   const dirty = useSelector(createForm.store, state => state.isDirty)
   useEffect(() => {
-    if (!dirty && !formDraft.replacesEntryId && !formDraft.refundOfEntryId) return
+    if (frozen || (!dirty && !formDraft.replacesEntryId && !formDraft.refundOfEntryId)) return
     const warn = (event: BeforeUnloadEvent) => {
       event.preventDefault()
       event.returnValue = true
     }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, formDraft.replacesEntryId, formDraft.refundOfEntryId])
+  }, [dirty, frozen, formDraft.replacesEntryId, formDraft.refundOfEntryId])
   const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
     routeWorkspaceId,
     'transactions',
@@ -848,6 +983,11 @@ function TransactionList() {
     }
     const query = params.toString()
     return `/workspaces/${routeWorkspaceId}/transactions${query ? `?${query}` : ''}`
+  }
+  const openDetail = (id: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    void navigate({ search: searchFor(search, { details: id }), resetScroll: false })
   }
 
   const columnOptions = [
@@ -919,7 +1059,7 @@ function TransactionList() {
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
                 : labels.statusNotVoided
                 : column.key === 'description'
-                  ? <a className={tableRowCellLinkClass} href={transactionDetailsHref(row.original.id)}>{String(getValue() ?? '')}</a>
+                  ? <a className={tableRowCellLinkClass} href={transactionDetailsHref(row.original.id)} onClick={openDetail(row.original.id)}>{String(getValue() ?? '')}</a>
                 : column.key === 'category'
                   ? getValue() || labels.unavailable
                 : column.key === 'client'
@@ -1023,6 +1163,21 @@ function TransactionList() {
   const basePath = `/workspaces/${workspaceId}/transactions`
   const selectedEntries = entries.filter(entry => selectedIds[entry.id])
   const pageSelected = selectedEntries.length
+  const entrySelection = (entry: TransactionEntry) => (
+    <Checkbox
+      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details + ' #' + entry.id)}
+      checked={Boolean(selectedIds[entry.id])}
+      onChange={(event) => {
+        const checked = event.target.checked
+        setSelectedIds((current) => {
+          const next = { ...current }
+          if (checked) next[entry.id] = true
+          else delete next[entry.id]
+          return next
+        })
+      }}
+    />
+  )
   const page = txns.page
   const limit = txns.limit
   const pageCount = pageCountFor(txns.total, limit)
@@ -1051,8 +1206,20 @@ function TransactionList() {
   const summaryRows = txns.summary ?? []
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
+  const draft = detail && detailDrafts[detail.id]
+  const stale = draft && (draft.revision !== detail?.revision || Boolean(detail?.voidedAt))
+  const awaitingRefresh = draft?.committed && !stale && !detail?.voidedAt
+  const needsReview = stale && Object.keys(draft.values).length > 0
+  const detailLocked = uncertain || detailBusy || Boolean(needsReview || awaitingRefresh)
+  const remember = (field: string, value: string) => {
+    if (!detail || detailLocked) return
+    setDetailDrafts(prev => ({
+      ...prev, [detail.id]: { revision: detail.revision, values: { ...prev[detail.id]?.values, [field]: value } },
+    }))
+  }
   const replacementId = detail && (replacements[detail.id] || txns.entries.find(item => item.replacesEntryId === detail.id)?.id)
   const closeDetail = () => {
+    if (detailBusy) return
     const href = detail && transactionDetailsHref(detail.id)
     void navigate({ replace: true, resetScroll: false, search: searchFor(search, { details: undefined }) }).then(() => {
       const link = Array.from(document.links).find(item => item.getAttribute('href') === href && item.getClientRects().length)
@@ -1061,7 +1228,35 @@ function TransactionList() {
   }
   const correction = Boolean(formDraft.refundOfEntryId || formDraft.replacesEntryId)
   const decimals = usableCurrencies.find(c => c.code === formDraft.currency)?.decimals
-  const hasDraft = correction || dirty
+  const hasDraft = correction || dirty || Boolean(frozen)
+  // A ledger match or an empty page cannot identify the original request.
+  const verification = storageBlocked ? (
+    <p role="alert">{es ? 'No se pudieron consultar las solicitudes pendientes. Habilita el almacenamiento y recarga antes de repetir la operación.' : 'Could not check pending requests. Enable browser storage and reload before repeating the action.'}</p>
+  ) : pending && txns.canCreate ? (
+    <div ref={createErrorRef} tabIndex={-1} className="grid gap-2">
+      <p role="status">{submitting ? (es ? 'Registrando…' : 'Recording…') : checking ? (es ? 'Comprobando…' : 'Checking…') :
+        checkError || (checked ? (es ? 'Aún no hay confirmación. Puede seguir en curso.' : 'No receipt yet. The entry may still be processing.') : unknown)}</p>
+      <button type="button" className={buttonVariants({ variant: 'outline' })} disabled={createBusy} onClick={() => void recoverCreate('check')}>
+        {es ? 'Comprobar estado' : 'Check status'}
+      </button>
+      {checked && receiptCheck?.shared && frozen?.requestId === pending && <button type="button" className={buttonVariants()} disabled={createBusy} onClick={() => void recoverCreate('retry')}>
+        {es ? 'Reintentar el mismo movimiento' : 'Retry same entry'}
+      </button>}
+      {checked && <details>
+        <summary className="min-h-11 cursor-pointer py-2 underline">{es ? 'Detener solicitud pendiente' : 'Stop pending request'}</summary>
+        <p>{es ? 'Si el movimiento ya se registró, se conservará. Si sigue pendiente, no podrá registrarse con esta solicitud desde ninguna pestaña.' : 'An entry already recorded will stay recorded. If still pending, this request can never create an entry from any tab.'}</p>
+        <button type="button" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11' })} disabled={createBusy} onClick={() => void recoverCreate('stop')}>
+          {es ? 'Confirmar detención' : 'Confirm stop'}
+        </button>
+      </details>}
+    </div>
+  ) : verificationPath && (txns.canRead && !createOnly ? (
+    <a href={verificationPath} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">
+      {es ? 'Revisar movimientos en otra pestaña' : 'Check entries in a new tab'}
+    </a>
+  ) : (
+    <p>{es ? 'Pide a alguien con acceso a los movimientos que lo verifique.' : 'Ask someone with access to entries to verify the result.'}</p>
+  ))
   const income = formDraft.direction === 'in'
   const pendingRead = workspace?.features.includes('finance') && permissions.has(income ? 'finance_accounts:read' : 'payables:read')
   const createTitle = formDraft.refundOfEntryId ? labels.refundAction : formDraft.replacesEntryId ? labels.replaceAction :
@@ -1156,7 +1351,19 @@ function TransactionList() {
     setActionError(null)
   }
 
+  async function refreshCommitted(entry: TransactionEntry, field: string) {
+    setDetailDrafts(prev => {
+      const values = field === 'reason' ? {} as Record<string, string> : { ...prev[entry.id]?.values }
+      delete values[field]
+      return { ...prev, [entry.id]: { revision: entry.revision, values, committed: true } }
+    })
+    showNotice(field === 'reason' ? labels.voidedSuccess : labels.updated)
+    await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
+  }
+
   async function onVoid(values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) {
+    if (detailLocked) return
+    setDetailBusy(true)
     try {
       const result = await voidWorkspaceTransaction({
         data: {
@@ -1179,12 +1386,14 @@ function TransactionList() {
         showError(problemText(result.problem))
         return
       }
-      showNotice(labels.voidedSuccess)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
-      setUncertain(true)
+      setVerificationPath(basePath + '?details=' + encodeURIComponent(entry.id))
       showError(unknown)
+      return
+    } finally {
+      setDetailBusy(false)
     }
+    await refreshCommitted(entry, 'reason')
   }
 
   async function onUpdateField(
@@ -1192,6 +1401,8 @@ function TransactionList() {
     entry: TransactionEntry,
     field: string,
   ) {
+    if (detailLocked) return
+    setDetailBusy(true)
     try {
       const result = await updateWorkspaceTransactionField({
         data: {
@@ -1218,12 +1429,14 @@ function TransactionList() {
         )
         return
       }
-      showNotice(labels.updated)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
-      setUncertain(true)
+      setVerificationPath(basePath + '?details=' + encodeURIComponent(entry.id))
       showError(unknown)
+      return
+    } finally {
+      setDetailBusy(false)
     }
+    await refreshCommitted(entry, field)
   }
 
   function prefillRefund(entry: TransactionEntry) {
@@ -1294,7 +1507,8 @@ function TransactionList() {
         <p className="text-lg font-semibold">{printWorkspaceName || labels.title}</p>
         {printSubtitle ? <p className="text-sm">{printSubtitle}</p> : null}
       </div>
-      {uncertain && actionError !== unknown && <p role="alert" className={alertVariants({ variant: 'destructive' })}>{unknown}</p>}
+      {verificationPath && actionError !== unknown && <p role="alert" className={alertVariants({ variant: 'destructive' })}>{unknown}</p>}
+      {!createOpen && !detail && verification}
       <PageHeader
         actions={<>
           <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
@@ -1444,29 +1658,48 @@ function TransactionList() {
             <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
            ) : (
              <>
-              <RecordSelectionBar count={pageSelected} onClear={() => setSelectedIds({})} />
-              {selectedEntries.length > 1 && (
-                <ul className="divide-y border-y text-sm">
-                  {selectedEntries.map(entry => (
-                    <li key={entry.id} className="flex justify-between gap-2 py-2">
-                      <span className="wrap-anywhere">{entry.description} · {formatDate(entry.occurredOn, locale)} · {entry.clientName} · #{entry.id}</span>
-                      <strong className="tabular-nums">{entry.direction === 'in' ? '+ ' : '− '}{entry.amountFormatted}</strong>
-                    </li>
+              {pageSelected === 0 ? (
+                <button ref={selectButton} type="button" className="min-h-11 underline" onClick={() => setSelecting(!selecting)}>
+                  {selecting ? (es ? 'Cancelar selección' : 'Cancel selection') : (es ? 'Seleccionar' : 'Select')}
+                </button>
+              ) : (
+                <div className="text-sm wrap-anywhere">
+                  <RecordSelectionBar count={pageSelected} onClear={() => {
+                    setSelectedIds({})
+                    setSelecting(false)
+                    requestAnimationFrame(() => selectButton.current?.focus())
+                  }} />
+                  {selectionTotals(selectedEntries, txns).map(total => (
+                    <p key={total.currency} className="py-1 tabular-nums">
+                      <strong>{total.currency}</strong> · {total.net === undefined
+                        ? (es ? 'Total no disponible. Falta el importe exacto o la precisión de la moneda.' : 'Total unavailable. Exact amount or currency precision missing.')
+                        : <>{labels.moneyIn} {total.incoming} · {labels.moneyOut} {total.outgoing} · <strong>{es ? 'Neto' : 'Net'} {total.net}</strong></>}
+                    </p>
                   ))}
-                </ul>
+                  {selectedEntries.some(entry => entry.voidedAt) && <p>{es ? 'Los movimientos anulados se excluyen de los totales.' : 'Voided entries are excluded from totals.'}</p>}
+                  <details>
+                    <summary className="cursor-pointer py-3 underline">{es ? 'Comparar selección' : 'Compare selected'}</summary>
+                    <ul className="max-h-64 divide-y overflow-y-auto border-y">
+                      {selectedEntries.map(entry => (
+                        <li key={entry.id} className="flex justify-between gap-2 py-2">
+                          <span>{[entry.description, formatDate(entry.occurredOn, locale), entry.clientName, '#' + entry.id, entry.voidedAt && labels.statusVoided].filter(Boolean).join(' · ')}</span>
+                          <strong className="tabular-nums">{entry.direction === 'in' ? '+ ' : '− '}{entry.amountFormatted}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </div>
               )}
-            <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
-                  href: transactionDetailsHref(item.id), name: item.description || labels.details,
+              {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Cambiar de página, filtros u orden borra la selección.' : 'This page only. Changing pages, filters or sort clears selection.'}</p>}
+              <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
+                href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
+                  selection: selecting && entrySelection(item),
                   context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
                   value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
                 }))}>
-                <button type="button" aria-pressed={selecting} className="min-h-11 underline" onClick={() => { setSelecting(!selecting); setSelectedIds({}) }}>
-                  {selecting ? (es ? 'Terminar selección' : 'Finish selecting') : (es ? 'Seleccionar' : 'Select')}
-                </button>
-                {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Al cambiar de página se limpia la selección.' : 'Current page only. Changing pages clears selection.'}</p>}
                 <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div className="mt-3 max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
-              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableStickyEdgesClass}`}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), selecting ? 48 : 0) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableSelectableRowsClass(selecting)}`}>
                  <caption className="sr-only">{labels.entries}</caption>
                  <colgroup>
                    {selecting && <col style={{ width: 48 }} />}
@@ -1499,13 +1732,13 @@ function TransactionList() {
                         key={header.id}
                         scope="col"
                         aria-sort={SORTABLE_TRANSACTION_KEYS.includes(header.column.id) && search.sort === header.column.id ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}
-                        className={cn(header.column.getIsPinned() === 'start' ? 'relative md:sticky md:left-12 md:z-20 bg-surface' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
+                        className={cn('relative [overflow-wrap:anywhere]', header.column.getIsPinned() === 'start' && (selecting ? 'md:left-12 md:z-20!' : 'md:left-0 md:z-20!'), header.column.id === 'amount' && 'text-right tabular-nums')}
                         style={{ width: header.getSize() }}
                       >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
-                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className={`inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}>
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className={`inline-flex max-w-full min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}>
                             <table.FlexRender header={header} />
                             {search.sort === header.column.id ? (
                               search.order === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />
@@ -1567,27 +1800,13 @@ function TransactionList() {
                       </Link>
                     )
                     return (
-                       <tr key={entry.id} className="odd:bg-muted/50">
-                         {selecting && <td>
-                           <Checkbox
-                             aria-label={labels.selectRow.replace('{name}', entry.description)}
-                             checked={Boolean(selectedIds[entry.id])}
-                             onChange={(event) => {
-                               const checked = event.target.checked
-                               setSelectedIds((current) => {
-                                 const next = { ...current }
-                                 if (checked) next[entry.id] = true
-                                 else delete next[entry.id]
-                                 return next
-                               })
-                             }}
-                           />
-                         </td>}
+                       <tr key={entry.id} className="odd:bg-muted">
+                         {selecting && <td>{entrySelection(entry)}</td>}
                          {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => cell.column.id === 'description' ? (
                            <th
                              key={cell.id}
                              scope="row"
-                             className={cn('relative', cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', '[overflow-wrap:anywhere]')}
+                             className={cn('relative', cell.column.getIsPinned() === 'start' && 'md:sticky md:z-10 bg-inherit', selecting ? 'md:left-12' : 'md:left-0', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
                              <table.FlexRender cell={cell} />
@@ -1595,7 +1814,7 @@ function TransactionList() {
                          ) : (
                            <td
                              key={cell.id}
-                             className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
+                             className={cn(cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
                              {cell.column.id === 'description' ? link : <table.FlexRender cell={cell} />}
@@ -1644,14 +1863,15 @@ function TransactionList() {
       {search.details && !detail && !createOnly && <p role="alert">{labels.unavailable}</p>}
       {detail && !createOnly && !createOpen ? (
         <Dialog surface="panel" key={detail.id} open onClose={closeDetail} title={detail.description || labels.detailsActions} closeLabel={labels.closeDetails}
-          size="form">
+          size="form" preventClose={detailBusy}>
           <div id="transactions-entry-details" className="wrap-anywhere">
-            <button type="button" className="min-h-11 underline" onClick={closeDetail}>{labels.closeDetails}</button>
+            <button type="button" disabled={detailBusy} className="min-h-11 underline" onClick={closeDetail}>{labels.closeDetails}</button>
             <p>{labels.entries} · #{detail.id}</p>
-            {hasDraft && <button type="button" className="min-h-11 underline" onClick={() => setCreateOpen(true)}>
+            {hasDraft && <button type="button" disabled={detailBusy} className="min-h-11 underline" onClick={() => setCreateOpen(true)}>
               {es ? 'Retomar borrador' : 'Resume draft'}
             </button>}
-            {(actionError || uncertain) && <p role="alert">{actionError || unknown}</p>}
+            {(actionError || verificationPath) && <p role="alert">{actionError || unknown}</p>}
+            {verification}
             {notice && <p role="status">{notice}</p>}
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
@@ -1743,7 +1963,21 @@ function TransactionList() {
             {replacementId && <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { details: replacementId })} className="underline">
               {es ? 'Ver reemplazo' : 'View replacement'}
             </Link>}
-            <fieldset disabled={uncertain} className="mt-4 flex flex-col gap-4">
+            {awaitingRefresh && <button type="button" disabled={isFetching} className="min-h-11 underline" onClick={() => void refetch()}>
+              {es ? 'Cambio guardado. Actualizar movimiento' : 'Change saved. Refresh entry'}
+            </button>}
+            {needsReview && <div role="alert">
+              <p>{es ? 'El movimiento cambió. Borrador de la revisión' : 'The entry changed. Draft from revision'} {draft.revision}</p>
+              {Object.entries(draft.values).map(([field, value]) => (
+                <p key={field}>{field === 'reason' ? labels.voidReason : field === 'occurred_on' ? labels.date : labels[field as 'description' | 'note' | 'amount']} · {value}</p>
+              ))}
+              {!uncertain && !detailBusy && <button type="button" className="min-h-11 underline" onClick={() => setDetailDrafts(prev => {
+                const next = { ...prev }
+                delete next[detail.id]
+                return next
+              })}>{es ? 'Descartar borrador anterior' : 'Discard previous draft'}</button>}
+            </div>}
+            <fieldset disabled={detailLocked} className="mt-4 flex flex-col gap-4">
               {!hasDraft && txns.canCreate && detail.direction === 'in' && !detail.voidedAt && !balance?.exhausted ? (
                 <CorrectionPrefillForm
                   action="refund"
@@ -1766,19 +2000,19 @@ function TransactionList() {
               ) : null}
 
               {detail.canUpdate && !detail.voidedAt ? (
-                <details key={detail.revision}>
+                <details key={detail.revision} open={Boolean(draft && !stale && Object.keys(draft.values).some(field => field !== 'reason'))}>
                   <summary className="min-h-11 cursor-pointer">{es ? 'Corregir' : 'Correct'}</summary>
-                  <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} draft={stale ? undefined : draft?.values.description} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" draft={stale ? undefined : draft?.values.amount} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} draft={stale ? undefined : draft?.values.note} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} draft={stale ? undefined : draft?.values.occurred_on} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                 </details>
               ) : null}
 
               {detail.canVoid && !detail.voidedAt ? (
-                <details>
+                <details key={'void-' + detail.revision} open={Boolean(!stale && draft?.values.reason)}>
                   <summary className="min-h-11 cursor-pointer">{labels.voidEntry}</summary>
-                  <VoidTransactionForm detail={detail} csrfToken={csrfToken} labels={labels} onVoid={onVoid} />
+                  <VoidTransactionForm detail={detail} reason={stale ? '' : draft?.values.reason ?? ''} remember={remember} labels={labels} onVoid={onVoid} />
                 </details>
               ) : null}
             </fieldset>
@@ -1791,9 +2025,10 @@ function TransactionList() {
 
         <Dialog surface="panel" open={createOpen} onClose={closeCreate} title={createTitle} closeLabel={labels.close} size="form" preventClose={createBusy || optionBusy}>
           <div className="flex flex-col gap-4">
-            {createError ? (
-              <div ref={createErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{createError}</div>
+            {createError || verificationPath ? (
+              <div ref={createErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{verificationPath ? unknown : createError}</div>
             ) : null}
+            {verification}
             {correction ? (
               <p role="status">{formDraft.replacesEntryId && labels.correctionReplaces + ' #' + formDraft.replacesEntryId}
                 {formDraft.refundOfEntryId && ' · ' + labels.correctionRefundOf + ' #' + formDraft.refundOfEntryId}
@@ -1818,7 +2053,8 @@ function TransactionList() {
                 setOption(undefined)
                 requestAnimationFrame(() => document.getElementById(option === 'categoryId' ? 'create-category' : 'create-method')?.focus())
               }} />}
-            <form onSubmit={event => { event.preventDefault(); void createForm.handleSubmit() }} className={option ? 'hidden' : 'grid gap-4 sm:grid-cols-2'}><createForm.AppForm>
+            <form onSubmit={event => { event.preventDefault(); void createForm.handleSubmit() }} hidden={Boolean(option)}><createForm.AppForm>
+              <fieldset disabled={uncertain || createBusy} className="grid min-w-0 gap-4 sm:grid-cols-2">
               <input type="hidden" name="replacesEntryId" value={formDraft.replacesEntryId} />
               <input type="hidden" name="refundOfEntryId" value={formDraft.refundOfEntryId} />
               <div>
@@ -1930,9 +2166,11 @@ function TransactionList() {
               >
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <createForm.AppField name="amountMode">
+                <createForm.AppField name="amountMode" listeners={{ onChange: () => createForm.setFieldValue('amount', '') }}>
                   {(field) => (
-                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls} items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
+                    <SelectField id="create-amount-mode" name="amountMode" label={labels.amountFormat} labelClassName={formLabelClass} className={selectCls}
+                      help={es ? 'Si cambias el formato, vuelve a introducir el importe.' : 'If you change the format, enter the amount again.'}
+                      items={[{ value: 'decimal', label: labels.amountDecimal }, { value: 'minor', label: labels.amountMinor }]} />
                   )}
                 </createForm.AppField>
               </div>
@@ -2021,11 +2259,12 @@ function TransactionList() {
                   <p role="status">{refreshMessage}</p>
                 </details>
               )}
-              <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
+              </fieldset>
+              <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={closeCreate}>
                   {es ? 'Volver' : 'Back'}
                 </button>
-                <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { createForm.reset(defaultCreateDraft); setCreateError(null); closeCreate() }}>
+                <button type="button" disabled={createBusy || uncertain} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { createForm.reset(defaultCreateDraft); setCreateError(null); closeCreate() }}>
                   {es ? 'Descartar borrador' : 'Discard draft'}
                 </button>
                 <createForm.SubmitButton disabled={uncertain} className="min-h-11">

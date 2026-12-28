@@ -28,7 +28,7 @@ import { useAppForm } from '../../../../lib/app-form'
 import { withCommonLabels, useLocale, formatDateMedium } from '../../../../lib/locale'
 import { TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
-import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { buildHref, clearedListHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { throwRedirectQuery } from '../../../../lib/auth-redirects'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
@@ -40,6 +40,7 @@ import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/Re
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { entityAction } from '../../../../lib/record-actions'
+import { useAssistantLauncher } from '../../../../lib/assistant-launcher'
 import { StatCard } from '../../../../components/charts'
 import { Archive, Users } from 'lucide-react'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -465,6 +466,7 @@ function WorkspaceClientsPage() {
   const locale = useLocale()
   const labels = LABELS[locale]
   const density = useTableDensity()
+  const showRowActions = useAssistantLauncher().available
   const [createOpen, setCreateOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
@@ -664,6 +666,8 @@ function WorkspaceClientsPage() {
   const workspaceId = context.workspaceId
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/clients`
+  const detailParams = new URLSearchParams({ list: buildParams(search, {}).toString() || 'all=1' })
+  const clientHref = (client: ClientItem) => `${pagePath}/${client.id}?${detailParams}`
   const page = context.page
   const limit = context.limit
   const pageCount = pageCountFor(context.total, limit)
@@ -823,7 +827,7 @@ function WorkspaceClientsPage() {
   }
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <PageHeader
         actions={<>
           <FeatureSettingsLink workspaceId={String(workspaceId)} scope="clients" />
@@ -1077,7 +1081,7 @@ function WorkspaceClientsPage() {
                       {labels.archivedLegend}: {archived === 'archived' ? labels.statusArchived : labels.statusAll}
                       <a
                         className="text-primary underline underline-offset-4 hover:text-primary/80"
-                        href={hrefFor(pagePath, search, { archived: undefined, filter: (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 })}
+                        href={clearedListHref(pagePath, buildParams(search, { archived: undefined, filter: (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 }))}
                         aria-label={`${labels.removeFilter}: ${labels.archivedLegend}`}
                       >×</a>
                     </span>
@@ -1092,7 +1096,7 @@ function WorkspaceClientsPage() {
                         {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
                         <a
                           className="text-primary underline underline-offset-4 hover:text-primary/80"
-                          href={hrefFor(pagePath, search, { archived: archived === 'active' ? undefined : archived, filter: remaining.length > 0 ? remaining : undefined, page: 1 })}
+                          href={clearedListHref(pagePath, buildParams(search, { archived: archived === 'active' ? undefined : archived, filter: remaining.length > 0 ? remaining : undefined, page: 1 }))}
                           aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
                         >
                           ×
@@ -1117,7 +1121,7 @@ function WorkspaceClientsPage() {
               <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.noArchived} />
             ) : hasFilters || search.q ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 })}>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearedListHref(pagePath, buildParams(search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 }))}>
                   {search.q && !hasFilters ? labels.clearSearch : labels.clearFilters}
                 </a>
               </EmptyState>
@@ -1179,7 +1183,7 @@ function WorkspaceClientsPage() {
                          </SortHeaderCell>
                        )
                      })}
-                     <th scope="col"><span className="sr-only">{labels.actions}</span></th>
+                     {showRowActions ? <th scope="col"><span className="sr-only">{labels.actions}</span></th> : null}
                    </tr>
                  </thead>
                 <tbody>
@@ -1189,6 +1193,7 @@ function WorkspaceClientsPage() {
                        <tr key={client.id}>
                          <td>
                            <Checkbox
+                             data-record-select
                              aria-label={labels.selectRow.replace('{name}', client.displayName)}
                              checked={Boolean(selectedIds[client.id])}
                              onChange={(event) => {
@@ -1204,7 +1209,7 @@ function WorkspaceClientsPage() {
                          </td>
                          {row.getAllCells().map((cell) => cell.column.id === 'displayName' ? (
                           <th key={cell.id} scope="row" className="relative">
-                            <a className={tableRowCellLinkClass} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}><table.FlexRender cell={cell} /></a>
+                            <a className={tableRowCellLinkClass} href={clientHref(client)}><table.FlexRender cell={cell} /></a>
                              {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                            </th>
                          ) : (
@@ -1212,13 +1217,15 @@ function WorkspaceClientsPage() {
                              <table.FlexRender cell={cell} />
                            </td>
                          ))}
-                         <td>
-                           <RecordActionsMenu
-                             label={client.displayName}
-                             items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
-                             askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
-                           />
-                         </td>
+                         {showRowActions ? (
+                           <td>
+                             <RecordActionsMenu
+                               label={client.displayName}
+                               items={[entityAction('client', 'open', { label: labels.open, href: clientHref(client) })]}
+                               askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
+                             />
+                           </td>
+                         ) : null}
                        </tr>
                      )
                    })}
@@ -1232,6 +1239,7 @@ function WorkspaceClientsPage() {
                   <li key={client.id} className="space-y-2 p-3 odd:bg-muted [overflow-wrap:anywhere] focus-within:bg-accent/50">
                     <div className="flex items-start gap-2">
                       <Checkbox
+                        data-record-select
                         aria-label={labels.selectRow.replace('{name}', client.displayName)}
                         checked={Boolean(selectedIds[client.id])}
                         onChange={(event) => {
@@ -1244,15 +1252,17 @@ function WorkspaceClientsPage() {
                           })
                         }}
                       />
-                      <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
+                      <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={clientHref(client)}>
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                       </a>
-                       <RecordActionsMenu
-                         label={client.displayName}
-                         items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
-                         askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
-                       />
+                       {showRowActions ? (
+                         <RecordActionsMenu
+                           label={client.displayName}
+                           items={[entityAction('client', 'open', { label: labels.open, href: clientHref(client) })]}
+                           askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
+                         />
+                       ) : null}
                     </div>
                     <dl className="space-y-2">
                       {shownColumns.filter((column) => column.key !== 'displayName').map((column) => (

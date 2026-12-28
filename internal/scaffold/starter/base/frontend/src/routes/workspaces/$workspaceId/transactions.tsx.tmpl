@@ -1,3 +1,4 @@
+import { RecordViews } from '../../../components/RecordViews'
 import { Combobox } from '../../../components/ui/combobox'
 import { Dialog } from '../../../components/ui/dialog'
 import { Collapsible } from '../../../components/ui/collapsible'
@@ -862,6 +863,13 @@ function WorkspaceTransactionsPage() {
               {hasFilters ? labels.filterEmpty : labels.empty}
             </p>
           ) : (
+            <RecordViews locale={locale} records={txns.entries.map(entry => ({
+              href: buildHref(basePath, search, { details: entry.id }),
+              name: entry.description || labels.details,
+              context: [entry.occurredOn, entry.paymentMethodName || entry.paymentMethod, entry.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
+              value: (entry.direction === 'in' ? '+ ' : '− ') + entry.amountFormatted,
+              voided: Boolean(entry.voidedAt),
+            }))}>
             <div className="mt-3 overflow-x-auto rounded-lg">
               <Table className="w-full">
                 <thead>
@@ -908,6 +916,7 @@ function WorkspaceTransactionsPage() {
                 </tbody>
               </Table>
             </div>
+            </RecordViews>
           )}
           {pageCount > 1 ? (
             <nav aria-label={labels.title} className="mt-4 flex flex-wrap items-center gap-4">

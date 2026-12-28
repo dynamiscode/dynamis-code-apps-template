@@ -11,7 +11,7 @@ import { managedWorkspacesOptions } from '../../../../../server/managed-workspac
 import { PageHeader } from '../../../../../components/PageHeader'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../../server/list-views'
-import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, invitationTableClass, stackedLabelClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
 import { useEffect, useState } from 'react'
 const rootApi = getRouteApi('__root__')
@@ -25,7 +25,7 @@ type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
 const LABELS = withCommonLabels({
     title: 'Managed workspaces',    signedOut: 'Sign in to view managed workspaces.',
-    denied: 'Managed workspaces not available',    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
+    denied: 'Managed workspaces not available',    workspaces: 'Directly managed', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
     invitationsTable: 'Workspace creation invitations table',
@@ -39,9 +39,9 @@ const LABELS = withCommonLabels({
     connections: 'Connections', limits: 'Limits', features: 'Feature restrictions',
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
 }, {
-    title: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
-    denied: 'Espacios de trabajo gestionados no disponibles',    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
-    descendants: 'Otros descendientes gestionados (solo lectura)',
+    title: 'Espacios administrados',    signedOut: 'Inicia sesión para ver los espacios administrados.',
+    denied: 'Espacios administrados no disponibles',    workspaces: 'Administración directa', emptyWorkspaces: 'Todavía no hay espacios administrados.',
+    descendants: 'Otros descendientes administrados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
@@ -80,6 +80,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   },
   component: ManagedWorkspacesPage,
 })
+
+function focusInviteLink(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
 
 function ManagedWorkspacesPage() {
   const loaderData = Route.useLoaderData()
@@ -179,15 +183,11 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
   const workspaceId = String(overview.workspaceId)
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.connections}</Link>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.limits}</Link>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.features}</Link>
       {direct ? (
         <>
-          {' · '}
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.presetApply}</Link>
         </>
       ) : null}
@@ -204,7 +204,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
         ) : (
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
-              <li key={workspace.id}>
+              <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                 <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                 {targets(workspace, true)}
               </li>
@@ -216,7 +216,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
             <h3 className="mt-4 font-semibold">{labels.descendants}</h3>
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
-                <li key={workspace.id}>
+                <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                   <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                   {targets(workspace, false)}
                 </li>
@@ -245,8 +245,8 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
                 onColumnsChange={setColumns}
               />
             </div> : null}
-            <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} tabIndex={0}>
-              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+            <div className="mt-2 max-w-full @container" role="region" aria-label={labels.invitationsTable}>
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${invitationTableClass}`}>
                 <caption className="sr-only">{labels.invitations}</caption>
                 <thead>
                   <tr>
@@ -268,6 +268,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
                           </th>
                         ) : (
                           <td key={cell.id}>
+                            <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}
@@ -289,13 +290,13 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
         <p className="mt-2 text-sm text-muted-foreground">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
+            <Link className={`inline-flex min-h-11 items-center ${textLinkClass}`} id="managed-invite" ref={focusInviteLink} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
           </p>
         ) : null}
       </section>
 
       <p>
-        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.presets}</Link>
+        <Link className={`inline-flex min-h-11 items-center ${textLinkClass}`} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.presets}</Link>
       </p>
     </div>
   )

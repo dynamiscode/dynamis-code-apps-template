@@ -28,6 +28,11 @@ export function buildParams<S extends object>(
   return params
 }
 
+// Bare list URLs reapply the saved default view.
+export function clearedListHref(path: string, params: URLSearchParams): string {
+  return `${path}?${params.toString() || 'all=1'}`
+}
+
 export function buildHref<S extends object>(
   path: string,
   search: S,

@@ -9,6 +9,7 @@ import { Dialog } from './ui/dialog'
 import { Menu } from './ui/menu'
 import { Select } from './ui/select'
 import { createLabels, useLabels } from '../lib/locale'
+import { AI_RISK, aiRiskLabel } from '../lib/ai-risk'
 import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
 import { ChevronDown } from 'lucide-react'
@@ -138,10 +139,7 @@ const LABELS = createLabels({
   approvalNeedsEvenInAuto: 'approval required even in Auto mode',
   approvalNeedsEvenInUnrestricted: 'approval required even in Unrestricted mode',
   approvalRequireNote: 'Require approval: this change waits for your explicit approval.',
-  riskOrdinary: 'Ordinary action', riskHigh: 'High-risk action', riskUnclassified: 'Unclassified action',
-  riskCategoryDestructive: 'destructive', riskCategoryIrreversible: 'irreversible', riskCategoryFinancial: 'financial',
-  riskCategoryExternalDelivery: 'external delivery', riskCategoryCredentials: 'credentials',
-  riskCategoryAccessPolicy: 'access policy', riskCategorySecurityControls: 'security controls',
+  ...AI_RISK.en,
   status_awaiting_approval: 'Waiting for approval',
   budgetTitle: 'Your AI budget', budgetRemainingOf: 'remaining of', budgetActual: 'Actual billed', budgetEstimated: 'Estimated', budgetReserved: 'Reserved pending', budgetUnknown: 'Unknown held', budgetReset: 'Resets', budgetOwnerAction: 'Ask a workspace owner to increase the cap.',
   budgetAtLimit: 'Your AI budget limit is reached. New requests are blocked until the UTC reset on {reset} or until a workspace owner raises your cap. Existing tool actions already running are not interrupted.',
@@ -241,10 +239,7 @@ const LABELS = createLabels({
   approvalNeedsEvenInAuto: 'requiere aprobación incluso en modo automático',
   approvalNeedsEvenInUnrestricted: 'requiere aprobación incluso en modo sin restricciones',
   approvalRequireNote: 'Requiere aprobación: este cambio espera tu aprobación explícita.',
-  riskOrdinary: 'Acción ordinaria', riskHigh: 'Acción de alto riesgo', riskUnclassified: 'Acción no clasificada',
-  riskCategoryDestructive: 'destructiva', riskCategoryIrreversible: 'irreversible', riskCategoryFinancial: 'financiera',
-  riskCategoryExternalDelivery: 'entrega externa', riskCategoryCredentials: 'credenciales',
-  riskCategoryAccessPolicy: 'política de acceso', riskCategorySecurityControls: 'controles de seguridad',
+  ...AI_RISK.es,
   status_awaiting_approval: 'Esperando aprobación',
   budgetTitle: 'Tu presupuesto de IA', budgetRemainingOf: 'restante de', budgetActual: 'Facturado real', budgetEstimated: 'Estimado', budgetReserved: 'Reservado pendiente', budgetUnknown: 'Desconocido retenido', budgetReset: 'Se reinicia', budgetOwnerAction: 'Pide al propietario del espacio que aumente el límite.',
   budgetAtLimit: 'Se alcanzó tu límite de presupuesto de IA. Las nuevas solicitudes se bloquean hasta el reinicio UTC el {reset} o hasta que un propietario del espacio aumente tu límite. Las acciones de herramientas ya en ejecución no se interrumpen.',
@@ -929,29 +924,14 @@ export function AssistantPanel({
       default: return labels.approvalUnknown
     }
   }
-  const approvalRiskLabel = (approval: AssistantApproval) => {
-    if (approval.riskClass === 'high_risk') {
-      const category = approval.riskCategory === 'financial' ? labels.riskCategoryFinancial
-        : approval.riskCategory === 'destructive' ? labels.riskCategoryDestructive
-          : approval.riskCategory === 'irreversible' ? labels.riskCategoryIrreversible
-            : approval.riskCategory === 'external_delivery' ? labels.riskCategoryExternalDelivery
-              : approval.riskCategory === 'credentials' ? labels.riskCategoryCredentials
-                : approval.riskCategory === 'access_policy' ? labels.riskCategoryAccessPolicy
-                  : approval.riskCategory === 'security_controls' ? labels.riskCategorySecurityControls
-                    : approval.riskCategory
-      return category ? `${labels.riskHigh} (${category})` : labels.riskHigh
-    }
-    if (approval.riskClass === 'ordinary') return labels.riskOrdinary
-    return labels.riskUnclassified
-  }
   const approvalModeNote = (approval: AssistantApproval) => {
     if (approval.mode === 'unrestricted') {
       if (approval.decision === 'auto') return approval.exceptionUsed ? labels.approvalExceptionNoteUnrestricted : labels.approvalAutoNoteUnrestricted
-      return `${approvalRiskLabel(approval)} — ${labels.approvalNeedsEvenInUnrestricted}`
+      return `${aiRiskLabel(labels, approval)} — ${labels.approvalNeedsEvenInUnrestricted}`
     }
     if (approval.mode !== 'auto') return labels.approvalRequireNote
     if (approval.decision === 'auto') return labels.approvalAutoNote
-    return `${approvalRiskLabel(approval)} — ${labels.approvalNeedsEvenInAuto}`
+    return `${aiRiskLabel(labels, approval)} — ${labels.approvalNeedsEvenInAuto}`
   }
 
   const onApprovalDecision = useCallback(async (approval: AssistantApproval, decision: 'approve' | 'reject') => {
@@ -2033,7 +2013,7 @@ export function AssistantPanel({
             <p className="mt-2 break-words text-sm font-medium">{labels.exceptionScopeLabel}</p>
             <ul className="mt-1 list-disc pl-5 text-sm">
               {exceptionScope.map((entry) => (
-                <li key={entry.action} className="break-words">{entry.title} — {entry.riskClass}</li>
+                <li key={entry.action} className="break-words">{entry.title} — {aiRiskLabel(labels, entry)}</li>
               ))}
             </ul>
             <p className="mt-2 break-words text-sm text-muted-foreground">{labels.exceptionScopeNote}</p>

@@ -42,7 +42,7 @@ export const settingsPages: readonly SettingsPageMeta[] = [
     "path": "/workspaces/$workspaceId/settings/engagement-stages",
     "label": {
       "en": "Engagement stages",
-      "es": "Etapas de compromiso"
+      "es": "Etapas de gestión"
     },
     "order": 30,
     "icon": "engagementStages",
@@ -928,7 +928,7 @@ export const settingsPageById: Readonly<Record<string, SettingsPageMeta>> = {
     "path": "/workspaces/$workspaceId/settings/engagement-stages",
     "label": {
       "en": "Engagement stages",
-      "es": "Etapas de compromiso"
+      "es": "Etapas de gestión"
     },
     "order": 30,
     "icon": "engagementStages",
@@ -1817,7 +1817,7 @@ export const settingsPagesByScope: Readonly<Record<string, readonly SettingsPage
       "path": "/workspaces/$workspaceId/settings/engagement-stages",
       "label": {
         "en": "Engagement stages",
-        "es": "Etapas de compromiso"
+        "es": "Etapas de gestión"
       },
       "order": 30,
       "icon": "engagementStages",
@@ -2681,7 +2681,7 @@ export const settingsPageByPath: Readonly<Record<string, SettingsPageMeta>> = {
     "path": "/workspaces/$workspaceId/settings/engagement-stages",
     "label": {
       "en": "Engagement stages",
-      "es": "Etapas de compromiso"
+      "es": "Etapas de gestión"
     },
     "order": 30,
     "icon": "engagementStages",

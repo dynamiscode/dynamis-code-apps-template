@@ -76,6 +76,9 @@ func seed() error {
 	actor.AuthMethod = "local"
 	var member identity.UserID
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	if _, err := db.Exec(`INSERT INTO ai_conversations (workspace_id, author_user_id, title, created_at, updated_at, last_activity_at) VALUES (?, ?, 'Fixture conversation', ?, ?, ?)`, owner.WorkspaceID, owner.UserID, now, now, now); err != nil {
+		return err
+	}
 	if err := db.QueryRow(`INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, email_verified_at, ? FROM users WHERE id = ? RETURNING id`, "member@table.invalid", now, owner.UserID).Scan(&member); err != nil {
 		return err
 	}

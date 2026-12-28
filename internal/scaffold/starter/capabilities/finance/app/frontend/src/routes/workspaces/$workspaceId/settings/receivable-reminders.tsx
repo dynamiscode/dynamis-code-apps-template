@@ -233,7 +233,6 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
             value={subject}
             readOnly={readOnly}
             disabled={busy}
-            error={Boolean(fieldErrors.subject)}
             aria-invalid={Boolean(fieldErrors.subject) || undefined}
             aria-describedby={fieldErrors.subject ? 'reminder-subject-error reminder-tokens-help' : 'reminder-tokens-help'}
             onChange={(event) => setSubject(event.target.value)}
@@ -252,7 +251,6 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
             value={body}
             readOnly={readOnly}
             disabled={busy}
-            error={Boolean(fieldErrors.body)}
             aria-invalid={Boolean(fieldErrors.body) || undefined}
             aria-describedby={fieldErrors.body ? 'reminder-body-error reminder-tokens-help' : 'reminder-tokens-help'}
             onChange={(event) => setBody(event.target.value)}
@@ -272,7 +270,6 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
             value={lawfulBasis}
             readOnly={readOnly}
             disabled={busy}
-            error={Boolean(fieldErrors.lawfulBasis)}
             aria-invalid={Boolean(fieldErrors.lawfulBasis) || undefined}
             aria-describedby={fieldErrors.lawfulBasis ? 'reminder-basis-error reminder-basis-help' : 'reminder-basis-help'}
             onChange={(event) => setLawfulBasis(event.target.value)}

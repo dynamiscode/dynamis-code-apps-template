@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { VerifyTokenForm } from '../../../components/verify-token-form'
 import { completeInvitationProof, invitationProofOptions } from '../../../server/invitation-proof'
 import { RoutePending } from '../../../lib/route-boundaries'
@@ -48,7 +48,12 @@ function InvitationProofPage() {
         text: 'Your access is active, but a membership notification could not be delivered. Tell the workspace owner.',
         linkLabel: 'Open workspace',
       }}
-      footer={<><p className="mt-4">Already have an account?</p><p className="mt-2"><Link className="underline" to="/login">Sign in, then accept</Link></p></>}
+      footer={
+        <p className="mt-4">
+          Already have an account? Reopen the link in the original invitation email
+          and choose “Sign in to review the invitation”.
+        </p>
+      }
     />
   )
 }

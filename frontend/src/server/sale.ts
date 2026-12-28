@@ -172,6 +172,7 @@ export const reviewSale = createServerFn({ method: 'POST' }).middleware([session
     if (!validDate(effectiveOn) || (correction && !draft.reason.trim())) return fail(422, t('Enter a valid effective date and required reason.', 'Introduce una fecha efectiva válida y el motivo requerido.'), !validDate(effectiveOn) ? 'effectiveOn' : 'reason')
     if (correction && original && effectiveOn < original.effectiveOn) return fail(422, t('The correction date cannot precede the original sale date.', 'La fecha de corrección no puede preceder la fecha de la venta original.'), 'effectiveOn')
     if (!correction && (!price || !/^\d+(?:\.\d+)?$/.test(draft.agreedPrice.trim()))) return fail(422, t('Select a price and enter a nonnegative agreed price.', 'Selecciona un precio e introduce un precio acordado no negativo.'), 'agreedPrice')
+    if (!correction && price?.currency !== draft.currency) return fail(409, t('The currency changed. Refresh options and check the price.', 'La moneda cambió. Actualiza las opciones y revisa el precio.'), 'priceId')
     if (!correction && price?.mode === 'fixed' && price.amount && /^\d+(?:\.\d+)?$/.test(price.amount)) {
       const canonicalAmount = (amount: string) => amount.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
       if (canonicalAmount(draft.agreedPrice.trim()) !== canonicalAmount(price.amount)) {
@@ -195,15 +196,16 @@ export const reviewSale = createServerFn({ method: 'POST' }).middleware([session
       const wantsReceipt = draft.recordReceipt && total > 0n
       effectiveRecordReceipt = wantsReceipt
       if (draft.recordReceipt && total > 0n) {
+        if (!history.canReceipt) return fail(403, t('Receipt permission changed. Refresh options.', 'Cambió el permiso de cobro. Actualiza las opciones.'))
         const account = saleData.accounts.find(entry => entry.id === draft.accountId)
-        if (!account || account.currency !== price.currency) return fail(422, t('Select an active receipt account in the sale currency, or leave the receipt unchecked for an unpaid sale.', 'Selecciona una cuenta de recibo activa en la moneda de la venta, o desmarca el recibo para una venta sin cobro.'), 'accountId')
+        if (!account || account.currency !== price.currency) return fail(422, t('Select an active receipt account in the sale currency, or choose an unpaid sale.', 'Selecciona una cuenta de recibo activa en la moneda de la venta, o elige una venta sin cobro.'), 'accountId')
         if (!saleData.methods.some(entry => entry.id === draft.paymentMethod)) return fail(422, t('Select an enabled payment method for the immediate receipt.', 'Selecciona un método de pago habilitado para el recibo inmediato.'), 'paymentMethod')
       }
       try {
         const response = await fetchAuthed(context, {
           path: `/_internal/ui/v1/workspaces/${data.workspaceId}/catalog/${encodeURIComponent(data.entryId)}/sales/preview`,
           method: 'POST', csrf: data.csrf,
-          body: JSON.stringify({ priceId: price.id, quantity, agreedPrice: draft.agreedPrice, currency: price.currency, effectiveOn, reason: draft.reason, expectedRevision: current.revision, expectedPriceRevision: price.revision, recordReceipt: wantsReceipt, accountId: wantsReceipt ? draft.accountId : '', paymentMethod: wantsReceipt ? draft.paymentMethod : '', supportReference: draft.supportReference }),
+          body: JSON.stringify({ priceId: price.id, quantity, agreedPrice: draft.agreedPrice, currency: price.currency, effectiveOn, reason: draft.reason, expectedRevision: current.revision, expectedPriceRevision: price.revision, recordReceipt: wantsReceipt, accountId: wantsReceipt ? draft.accountId : '', paymentMethod: wantsReceipt ? draft.paymentMethod : '', supportReference: wantsReceipt ? draft.supportReference : '' }),
         })
         if (response.status === 401) clearSessionCookies()
         if (!response.ok) {
@@ -236,18 +238,19 @@ export const reviewSale = createServerFn({ method: 'POST' }).middleware([session
       const originalPrice = formatMinor(original.agreedPriceMinor, original.currencyDecimals) ?? original.agreedPriceMinor
       details.push([t('Original unit price', 'Precio unitario original'), `${originalPrice} ${original.currency}`], [t('Original date', 'Fecha original'), original.effectiveOn])
     } else if (price) {
-      details.push([t('Listed unit price', 'Precio unitario de catálogo'), `${price.amount ?? t('Manual', 'Manual')} ${price.currency}`], [t('Agreed unit price', 'Precio unitario acordado'), `${draft.agreedPrice} ${price.currency}`])
+      details.push([t('Variant', 'Variante'), price.variant], [t('Listed unit price', 'Precio unitario de catálogo'), `${price.amount ?? t('Manual', 'Manual')} ${price.currency}`], [t('Agreed unit price', 'Precio unitario acordado'), `${draft.agreedPrice} ${price.currency}`])
     }
     const valueDecimals = price ? currencyDecimals(price.currency) : original ? original.currencyDecimals : undefined
     const currency = price?.currency ?? original?.currency ?? ''
     const formattedValue = valueDecimals === undefined ? saleValueMinor : formatMinor(saleValueMinor, valueDecimals) ?? saleValueMinor
     const formattedMargin = marginMinor === null ? t('Unavailable across currencies', 'No disponible entre monedas') : valueDecimals === undefined ? marginMinor : formatMinor(marginMinor, valueDecimals) ?? marginMinor
-    details.push([t('Sale value', 'Valor de la venta'), `${formattedValue || '—'} ${currency}`], [t('Date', 'Fecha'), effectiveOn], [t('Reason', 'Motivo'), draft.reason || '—'], [t('Support reference', 'Referencia de respaldo'), (correction ? '' : draft.supportReference) || '—'])
+    details.push([t('Sale value', 'Valor de la venta'), `${formattedValue || '—'} ${currency}`], [t('Date', 'Fecha'), effectiveOn], [t('Reason', 'Motivo'), draft.reason || '—'])
     if (!correction) {
       const immediate = effectiveRecordReceipt && saleValueMinor !== '' && !/^0+$/.test(saleValueMinor)
       const account = saleData.accounts.find(entry => entry.id === draft.accountId)
       details.push([t('Payment', 'Pago'), immediate ? t('Record immediate receipt', 'Registrar recibo inmediato') : t('Unpaid sale (no receipt)', 'Venta sin cobro (sin recibo)')])
       if (immediate) {
+        if (draft.supportReference) details.push([t('Support reference', 'Referencia de respaldo'), draft.supportReference])
         details.push([t('Receipt account', 'Cuenta de recibo'), account ? `${account.name} (${account.currency})` : '—'], [t('Payment method', 'Método de pago'), saleData.methods.find(entry => entry.id === draft.paymentMethod)?.name ?? '—'])
       }
     } else if (original) {
@@ -288,7 +291,7 @@ export const confirmSale = createServerFn({ method: 'POST' }).middleware([sessio
         effectiveOn: draft.effectiveOn, reason: draft.reason, expectedRevision: meta.expectedRevision,
         expectedPriceRevision: meta.expectedPriceRevision, recordReceipt: meta.recordReceipt,
         accountId: meta.recordReceipt ? draft.accountId : '', paymentMethod: meta.recordReceipt ? draft.paymentMethod : '',
-        supportReference: draft.supportReference, operationKey: data.operationKey,
+        supportReference: meta.recordReceipt ? draft.supportReference : '', operationKey: data.operationKey,
       }
     const suffix = correction ? `/${encodeURIComponent(data.saleId)}/corrections` : ''
     let response: Response

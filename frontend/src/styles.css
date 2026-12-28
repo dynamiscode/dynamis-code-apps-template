@@ -15,7 +15,14 @@
   #main-content tbody tr:hover, .money-flows li:hover { background: var(--shadcn-muted); }
   #main-content table.w-full.text-left:not(.table-density-cells) :is(td,th) { padding: .75rem; }
   #main-content table { font-variant-numeric: tabular-nums; }
-  .activity-navigation { container-type: inline-size; }
+  .activity-navigation {
+    container-type: inline-size;
+    --activity-offset: var(--activity-header-height, var(--topbar-h));
+  }
+  .section-links {
+    max-height: min(55dvh, 28rem, calc(100dvh - 100% - var(--activity-offset) - 1rem));
+    overscroll-behavior: contain;
+  }
   .activity-link {
     display: flex;
     align-items: center;
@@ -24,22 +31,17 @@
     border-bottom: 3px solid transparent;
   }
   .activity-link:hover { background: var(--shadcn-muted); }
-  .activity-link.chosen, .activity-navigation details:has(.chosen:not(.activity-extra)) summary {
+  .activity-link.chosen, .activity-navigation details:has(.chosen) summary {
     font-weight: 600;
     border-color: var(--shadcn-primary);
     background: color-mix(in oklab, var(--shadcn-primary) 12%, transparent);
   }
-  .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:none; }
   @container (max-width: 36rem) {
     .activity-navigation .activity-link { padding: 0 .35rem; font-size: .8125rem; }
-    .activity-navigation > div > a.activity-extra { display:none; }
-    .activity-navigation details .activity-extra, .activity-navigation details.activity-extra { display:flex; }
-    .activity-navigation details:has(.chosen) summary { border-color: var(--shadcn-primary); font-weight:600; }
   }
   @container (max-width: 20rem) {
     .activity-navigation > div { flex-wrap:wrap; }
   }
-  html:has(.activity-navigation) { scroll-padding-top: calc(var(--topbar-h) + 6rem); }
   .money-flows { container-type:inline-size; }
   .money-switch { display:none; }
   @container (max-width: 40rem) {
@@ -388,6 +390,12 @@ h3[tabindex="-1"]:focus-visible {
 }
 html {
   scroll-padding-top: calc(var(--topbar-h) + 8px);
+}
+html:has(.activity-navigation) {
+  scroll-padding-top: calc(var(--activity-nav-height, 105px) + 8px);
+  @media (width >= 40rem) {
+    scroll-padding-top: calc(var(--activity-header-height, var(--topbar-h)) + var(--activity-nav-height, 105px) + 8px);
+  }
 }
 h1,
 h2,

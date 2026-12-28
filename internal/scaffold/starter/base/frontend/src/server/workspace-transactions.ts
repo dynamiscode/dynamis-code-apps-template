@@ -1,6 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
+  CancelTransactionRequest,
+  CheckTransactionRequest,
+  CheckTransactionResult,
   CreateTransactionRequest,
   Problem,
   TransactionActionResult,
@@ -94,11 +97,11 @@ export type WorkspaceTransactionActionOutcome = {
   problem: Problem | null
 }
 
-async function postTransactionAction(
+async function postTransactionAction<T = TransactionActionResult>(
   path: string,
-  body: CreateTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
+  body: CreateTransactionRequest | CheckTransactionRequest | CancelTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
   csrf: string,
-): Promise<WorkspaceTransactionActionOutcome> {
+) {
   setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({
     path,
@@ -112,13 +115,25 @@ async function postTransactionAction(
   if (response.status === 401) clearSessionCookies()
   if (!response.ok)
     return { status: response.status, result: null, problem: (await readProblem(response)) ?? null }
-  return { status: response.status, result: (await response.json()) as TransactionActionResult, problem: null }
+  return { status: response.status, result: (await response.json()) as T, problem: null }
 }
 
 export const createWorkspaceTransaction = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateTransactionRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<WorkspaceTransactionActionOutcome> =>
     postTransactionAction(transactionsBase(data.workspaceId), data.body, data.csrf),
+  )
+
+export const checkWorkspaceTransaction = createServerFn({ method: 'POST' })
+  .validator((input: { workspaceId: number; requestId: string; cancelIfUncommitted?: boolean; csrf: string }) => input)
+  .handler(async ({ data }) =>
+    postTransactionAction<CheckTransactionResult>(
+      transactionsBase(data.workspaceId),
+      data.cancelIfUncommitted === true
+        ? { cancelIfUncommitted: true, requestId: data.requestId }
+        : { checkOnly: true, requestId: data.requestId },
+      data.csrf,
+    ),
   )
 
 export const voidWorkspaceTransaction = createServerFn({ method: 'POST' })

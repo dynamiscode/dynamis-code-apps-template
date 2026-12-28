@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect, useHydrated } from '@tanstack/react-router'
 import { loadShellContext } from '../server/shell'
 import { loadSignInContext, signIn } from '../server/sign-in'
 import { publicOrigin } from '../server/private-ui'
@@ -50,6 +50,7 @@ export const Route = createFileRoute('/login')({
 })
 
 function SignIn() {
+  const hydrated = useHydrated()
   const { oidcProviders, returnTo, mfaEnded, oidcFailed, signInError } = Route.useLoaderData()
   const [error, setError] = useState<string | null>(
     mfaEnded ? MFA_ENDED_ERROR : oidcFailed ? OIDC_ERROR : signInError === 'invalid' ? GENERIC_ERROR : signInError === 'unavailable' ? 'Unable to sign in. Please try again.' : null,
@@ -106,7 +107,7 @@ function SignIn() {
             </div>
           ) : null}
 
-          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
+          <form method="post" className="mt-4" onSubmit={onSubmit} aria-busy={submitting} noValidate={false}>
             <input type="hidden" name="returnTo" value={returnTo} />
             <label className="mt-4 grid w-full" htmlFor="email">
               <span className="pb-1 font-semibold">Email</span>
@@ -132,7 +133,7 @@ function SignIn() {
                 className="min-h-11 w-full"
               />
             </label>
-            <Button type="submit" disabled={submitting} className="mt-6 min-h-11 w-full">
+            <Button type="submit" disabled={!hydrated || submitting} className="mt-6 min-h-11 w-full">
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>

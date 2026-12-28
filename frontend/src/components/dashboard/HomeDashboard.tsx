@@ -302,7 +302,12 @@ export function NextUpCard({
         {labels.nextUpTitle}
       </h2>
       {href ? (
-        <Link to={href} className="mt-3 block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Link
+          to={href}
+          search={booking ? { booking: booking.id } : undefined}
+          hash={booking ? `booking-${booking.id}` : undefined}
+          className="mt-3 block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <Panel className="min-h-11 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3 transition hover:bg-accent/60">{body}</Panel>
         </Link>
       ) : (

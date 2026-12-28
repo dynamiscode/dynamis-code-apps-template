@@ -1,6 +1,7 @@
 import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { Table } from '../../../../components/ui/table'
+import { memberTableClass, stackedLabelClass } from '../../../../lib/table-classes'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
@@ -57,11 +58,10 @@ const LABELS: Record<Locale, Record<string, string>> = {
     adminStatus: 'Admin status',
     adminChangeConsequence:
       "Admins have full workspace access. Demotion removes that access but preserves assigned roles.",
-    adminChangeConfirm: "I understand this changes the member's admin status.",
+    workspaceLabel: 'Workspace',
     changeRole: 'Change role',
     remove: 'Remove',
     transfer: 'Transfer ownership',
-    removeConfirm: 'Remove this member?',
     removeConsequence:
       'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
     memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
@@ -109,11 +109,10 @@ const LABELS: Record<Locale, Record<string, string>> = {
     adminStatus: 'Estado de administrador',
     adminChangeConsequence:
       'Los administradores tienen acceso completo. Quitar el rol elimina ese acceso pero conserva los roles asignados.',
-    adminChangeConfirm: 'Entiendo que esto cambia el estado de administrador del miembro.',
+    workspaceLabel: 'Espacio de trabajo',
     changeRole: 'Cambiar rol',
     remove: 'Eliminar',
     transfer: 'Transferir propiedad',
-    removeConfirm: '¿Eliminar este miembro?',
     removeConsequence:
       'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
     memberId: 'ID de miembro', increase: 'Aumentar', decrease: 'Reducir',
@@ -196,6 +195,42 @@ function pageHref(path: string, search: MembersSearch, page: number): string {
   return `${path}?${params.toString()}`
 }
 
+function MemberRoleForm({ member, labels, subject, onRoleSubmit }: {
+  member: WorkspaceMember
+  labels: (typeof LABELS)[Locale]
+  subject: string
+  onRoleSubmit: (event: FormEvent<HTMLFormElement>, member: WorkspaceMember) => Promise<void>
+}) {
+  const current = member.role === 'admin' ? 'admin' : 'member'
+  const [role, setRole] = useState<string>(current)
+  return (
+    <form onSubmit={(event) => void onRoleSubmit(event, member)}
+      data-webmcp-tool="member-role-update-v1"
+      data-webmcp-id={member.shortId}>
+      <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
+        {labels.adminStatus}
+      </label>
+      {/* Native select required by the member-role-update-v1 WebMCP form contract. */}
+      <select id={`role-${member.id}`} name="role" value={role} onChange={(event) => setRole(event.target.value)} className="mt-1 min-h-11 w-full rounded-sm border border-input bg-surface px-3 py-2 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
+        <option value="admin">{labels.admin}</option>
+        <option value="member">{labels.member}</option>
+      </select>
+      {role !== current ? (
+        <fieldset className="mt-3">
+          <legend className="text-sm">{labels.adminChangeConsequence}</legend>
+          <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
+            <Checkbox name="confirm_role" value="yes" required />
+            <span>{labels.changeRole} · {subject} · {labels[current]} → {role === 'admin' ? labels.admin : labels.member}</span>
+          </label>
+        </fieldset>
+      ) : null}
+      <button type="submit" data-webmcp-control="" data-webmcp-focus-disabled="" aria-disabled={role === current} className={buttonVariants({ variant: 'default', className: 'aria-disabled:opacity-50 mt-2 min-h-11 w-full sm:w-auto' })}>
+        {labels.changeRole}
+      </button>
+    </form>
+  )
+}
+
 function WorkspaceMembersPage() {
   const search: MembersSearch = Route.useSearch()
   const { page: data, saved } = Route.useLoaderData()
@@ -205,6 +240,7 @@ function WorkspaceMembersPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionWarning, setActionWarning] = useState(search.native === 'warning')
   const [blindProcessed, setBlindProcessed] = useState(false)
+  const [blindId, setBlindId] = useState<number | null>(null)
   const [columnPrefs, setColumnPrefs] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
   )
@@ -237,6 +273,7 @@ function WorkspaceMembersPage() {
   const members = data.members
   const csrfToken = data.csrf ?? ''
   const workspaceId = members.workspaceId
+  const workspace = `${rootData?.shell?.workspaces.find(item => item.id === workspaceId)?.name || labels.workspaceLabel} (#${workspaceId})`
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/settings/members`
   const page = members.page
@@ -251,6 +288,7 @@ function WorkspaceMembersPage() {
   // Server-backed column prefs are applied before the table; email is the
   // fixed identifier and stays pinned first.
   const columns = visibleColumnPrefs(columnOptions, columnPrefs, ['email'])
+  const sort = search.sort ?? 'email'
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -277,12 +315,13 @@ function WorkspaceMembersPage() {
   async function onRoleSubmit(event: FormEvent<HTMLFormElement>, member: WorkspaceMember) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const role = String(form.get('role') ?? 'member')
+    const role = form.get('role')
+    if (role === member.role || (role !== 'admin' && role !== 'member') || form.get('confirm_role') !== 'yes') return
     try {
       const result = await changeWorkspaceMemberRole({
         data: {
           workspaceId,
-          body: { memberId: member.id, role: role as 'admin' | 'member', confirm: form.get('confirm_role') === 'yes' },
+          body: { memberId: member.id, role, confirm: true },
           csrf: csrfToken,
         },
       })
@@ -305,11 +344,12 @@ function WorkspaceMembersPage() {
   async function onRemoveSubmit(event: FormEvent<HTMLFormElement>, memberId: number, blind: boolean) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    if (form.get('confirm_remove') !== 'yes' || !Number.isSafeInteger(memberId) || memberId < 1 || (blind && memberId !== blindId)) return
     try {
       const result = await removeWorkspaceMember({
         data: {
           workspaceId,
-          body: { memberId, confirm: form.get('confirm_remove') === 'yes' },
+          body: { memberId, confirm: true },
           csrf: csrfToken,
         },
       })
@@ -327,7 +367,10 @@ function WorkspaceMembersPage() {
       }
       setActionError(null)
       setActionWarning(Boolean(result.result?.notificationWarning))
-      if (blind) setBlindProcessed(true)
+      if (blind) {
+        setBlindProcessed(true)
+        setBlindId(null)
+      }
       await router.invalidate()
     } catch {
       showError(labels.invalidAction)
@@ -377,16 +420,18 @@ function WorkspaceMembersPage() {
               <NumberInput
                 id="blind-member-id"
                 name="member_id"
+                value={blindId}
+                onValueChange={setBlindId}
                 min={1}
                 required
                 incrementLabel={labels.increase}
                 decrementLabel={labels.decrease}
                 className="mt-1 min-h-11 w-full max-w-md"
               />
-              <p className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
+              <p id="blind-consequence" className="mt-2 text-sm opacity-80">{labels.blindConsequence}</p>
               <label className="mt-4 flex min-h-11 items-center gap-2">
-                <Checkbox name="confirm_remove" value="yes" required />
-                <span>{labels.removeConfirm}</span>
+                <Checkbox key={`${workspaceId}-${blindId}`} name="confirm_remove" value="yes" required disabled={!blindId} aria-describedby="blind-consequence" />
+                <span>{labels.remove} · {labels.memberId} {blindId} · {workspace}</span>
               </label>
               <button type="submit" className={buttonVariants({ variant: 'destructive', className: 'mt-4 min-h-11 w-full sm:w-auto' })}>
                 {labels.remove}
@@ -404,8 +449,10 @@ function WorkspaceMembersPage() {
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{labels.subtitle}</p>
       </header>
-      <p className="text-sm opacity-80">{labels.roleHelp}</p>
-      {members.canTransfer ? <p className="text-sm opacity-80">{labels.transferConsequence}</p> : null}
+      <details className="text-sm">
+        <summary className="min-h-11 cursor-pointer content-center font-medium">{locale === 'es' ? 'Cómo funcionan los roles' : 'How roles work'}</summary>
+        <p className="text-sm opacity-80">{labels.roleHelp}</p>
+      </details>
       {members.pendingOwnership === 'outgoing' ? (
         <p role="status" className="text-sm">
           {labels.pendingOutgoing}
@@ -446,7 +493,7 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
-        <ServerColumnSelector
+        {members.members.length > 0 && <ServerColumnSelector
           workspaceId={workspaceId}
           listKey="members"
           csrf={data.csrf}
@@ -456,7 +503,7 @@ function WorkspaceMembersPage() {
           locale={locale}
           panelId="members-columns"
           onColumnsChange={setColumnPrefs}
-        />
+        />}
         <form method="get">
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <ShadcnInput id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
@@ -521,20 +568,20 @@ function WorkspaceMembersPage() {
           {labels.none}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-sm">
-          <Table>
+        <div className="@container overflow-x-auto rounded-sm">
+          <Table aria-label={labels.title} className={memberTableClass}>
             <thead>
               <tr>
                 {columns.map((column) => (
-                  <th key={column.key}>
+                  <th key={column.key} scope="col" className={column.key === 'id' ? '@max-3xl:sr-only' : undefined} aria-sort={sort === column.key ? 'ascending' : sort === `-${column.key}` ? 'descending' : undefined}>
                     {column.key === 'id' ? column.label : (
-                      <a href={sortHref(pagePath, search, column.key)} aria-label={`${column.label} sort`}>
-                        {column.label}
+                      <a href={sortHref(pagePath, search, column.key)} className="inline-flex min-h-11 items-center gap-1">
+                        {column.label} <span aria-hidden="true">{sort === column.key ? '↑' : sort === `-${column.key}` ? '↓' : '↕'}</span>
                       </a>
                     )}
                   </th>
                 ))}
-                <th>{labels.actions}</th>
+                <th scope="col" className="@max-3xl:sr-only">{labels.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -545,12 +592,15 @@ function WorkspaceMembersPage() {
                   (members.currentRole === 'owner' || members.currentRole === 'admin' || !isSelf)
                 const showRoleForm =
                   members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
+                const subject = `${member.email} (#${member.id}) · ${workspace}`
                 const showRemoveForm =
-                  members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                  members.canDelete && !isSelf && member.role !== 'owner' && (member.role !== 'admin' || members.canTransfer)
+                const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
-                  <tr key={member.id}>
+                  <tr key={subject}>
                     {columns.map((column) => (
-                      <td key={column.key}>
+                      <td key={column.key} className={column.key === 'email' ? 'font-semibold' : column.key === 'role' ? '@3xl:whitespace-nowrap' : undefined}>
+                        <span aria-hidden="true" className={stackedLabelClass}>{column.label}: </span>
                         {column.key === 'id' ? member.id
                           : column.key === 'email' ? member.email
                             : column.key === 'role' ? roleLabel(member.role)
@@ -567,7 +617,7 @@ function WorkspaceMembersPage() {
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (
-                                  <span key={name} className={badgeVariants({ variant: 'secondary' })}>
+                                  <span key={name} className={badgeVariants({ variant: 'secondary', className: 'max-w-full whitespace-normal' })}>
                                     {name}
                                   </span>
                                 ))}
@@ -575,64 +625,55 @@ function WorkspaceMembersPage() {
                             )}
                           </p>
                         ) : null}
-                        {showRoleForm ? (
-                          <form onSubmit={(event) => void onRoleSubmit(event, member)}
-                            data-webmcp-tool="member-role-update-v1"
-                            data-webmcp-id={member.shortId}>
-                            <label htmlFor={`role-${member.id}`} className="block text-sm font-medium">
-                              {labels.adminStatus}
-                            </label>
-                            {/* Native select required by the member-role-update-v1 WebMCP form contract. */}
-                            <select id={`role-${member.id}`} name="role" defaultValue={member.role === 'admin' ? 'admin' : 'member'} className="mt-1 min-h-11 w-full rounded-sm border border-input bg-surface px-3 py-2 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50">
-                              <option value="admin">{labels.admin}</option>
-                              <option value="member">{labels.member}</option>
-                            </select>
-                            <fieldset className="mt-3">
-                              <legend className="text-sm">{labels.adminChangeConsequence}</legend>
-                              <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
-                                <Checkbox name="confirm_role" value="yes" required />
-                                <span>{labels.adminChangeConfirm}</span>
-                              </label>
-                              <button type="submit" data-webmcp-control="" className={buttonVariants({ variant: 'default', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
-                                {labels.changeRole}
-                              </button>
-                            </fieldset>
-                          </form>
-                        ) : null}
-                        {showRemoveForm ? (
-                          <form onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
-                            data-webmcp-tool="member-remove-v1"
-                            data-webmcp-id={member.shortId}>
-                            <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
-                              {labels.removeConsequence}
-                            </p>
-                            <label
-                              htmlFor={`confirm-remove-${member.id}`}
-                              className="mt-2 flex min-h-11 items-center gap-2 text-sm"
-                            >
-                              <Checkbox
-                                id={`confirm-remove-${member.id}`}
-                                name="confirm_remove"
-                                value="yes"
-                                required
-                                aria-describedby={`remove-consequence-${member.id}`}
-                              />
-                              <span>{labels.removeConfirm}</span>
-                            </label>
-                            <button type="submit" data-webmcp-control="" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
-                              {labels.remove}
-                            </button>
-                          </form>
-                        ) : null}
-                        {members.canTransfer && member.role !== 'owner' && !isSelf ? (
-                          <a
-                            href={`${base}/settings/ownership?memberId=${member.id}`}
-                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                            data-webmcp-tool="ownership-transfer-v1"
-                            data-webmcp-id={member.shortId}
-                          >
-                            {labels.transfer}
-                          </a>
+                        {showRoleForm || showRemoveForm || showTransfer ? (
+                          <details>
+                            <summary className="min-h-11 cursor-pointer content-center font-medium underline underline-offset-4">
+                              {locale === 'es' ? 'Gestionar acceso' : 'Manage access'}<span className="sr-only"> · {member.email}</span>
+                            </summary>
+                            <div className="mt-2 flex flex-col gap-4">
+                              {showRoleForm ? (
+                                <MemberRoleForm key={member.role} member={member} labels={labels} subject={subject} onRoleSubmit={onRoleSubmit} />
+                              ) : null}
+                              {showRemoveForm ? (
+                                <form onSubmit={(event) => void onRemoveSubmit(event, member.id, false)}
+                                  data-webmcp-tool="member-remove-v1"
+                                  data-webmcp-id={member.shortId}>
+                                  <p id={`remove-consequence-${member.id}`} className="text-sm opacity-80">
+                                    {labels.removeConsequence}
+                                  </p>
+                                  <label
+                                    htmlFor={`confirm-remove-${member.id}`}
+                                    className="mt-2 flex min-h-11 items-center gap-2 text-sm"
+                                  >
+                                    <Checkbox
+                                      id={`confirm-remove-${member.id}`}
+                                      name="confirm_remove"
+                                      value="yes"
+                                      required
+                                      aria-describedby={`remove-consequence-${member.id}`}
+                                    />
+                                    <span>{labels.remove} · {subject}</span>
+                                  </label>
+                                  <button type="submit" data-webmcp-control="" aria-label={`${labels.remove} · ${subject}`} className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11 w-full sm:w-auto' })}>
+                                    {labels.remove}
+                                  </button>
+                                </form>
+                              ) : null}
+                              {showTransfer ? (
+                                <>
+                                  <p className="text-sm text-muted-foreground">{labels.transferConsequence}</p>
+                                  <a
+                                    href={`${base}/settings/ownership?memberId=${member.id}`}
+                                    className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
+                                    data-webmcp-tool="ownership-transfer-v1"
+                                    data-webmcp-id={member.shortId}
+                                  >
+                                    {labels.transfer}
+                                  </a>
+                                </>
+                              ) : null}
+                            </div>
+                          </details>
                         ) : null}
                       </div>
                     </td>

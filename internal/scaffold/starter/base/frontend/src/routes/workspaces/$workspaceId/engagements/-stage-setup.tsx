@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { getRouteApi, Link, useBlocker, useLocation } from '@tanstack/react-router'
+import { goToLogin } from '../../../../lib/auth-redirects'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import {
@@ -66,6 +67,8 @@ type SetupCopy = StageEditorCopy & {
   openRequired: string
   saveFailed: string
   stale: string
+  check: string
+  uncertain: string
   forbidden: string
   removedStage: string
   undo: string
@@ -119,7 +122,9 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     saveDisabledNames: 'Enter a name for every stage to save.',
     openRequired: 'Add at least one Open stage to save.',
     saveFailed: 'The stages could not be saved. Review them and try again.',
-    stale: 'The stages changed before saving. Reload the page and try again.',
+    stale: 'Different stages are already active. Your draft was not applied.',
+    check: 'Check saved stages',
+    uncertain: 'We couldn’t confirm whether your stages were saved. Check again before saving.',
     forbidden: 'You do not have permission to save stages.',
     removedStage: 'Removed “{name}”.',
     undo: 'Undo',
@@ -132,7 +137,7 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     backToEngagements: 'Back to engagements',
     firstStage: 'New engagements will start in {name}.',
     leaveTitle: 'Discard unsaved stage changes?',
-    leaveBody: 'Your stage edits for this flow will be lost.',
+    leaveBody: 'You’ll lose unsaved stage changes in every flow.',
     discard: 'Discard changes',
     keepEditing: 'Keep editing',
     noScriptNotice: 'JavaScript is required to edit stages here. Open Manage stages to use the native stage forms.',
@@ -184,7 +189,9 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     saveDisabledNames: 'Escribe un nombre para cada etapa antes de guardar.',
     openRequired: 'Añade al menos una etapa abierta antes de guardar.',
     saveFailed: 'No se pudieron guardar las etapas. Revísalas e inténtalo de nuevo.',
-    stale: 'Las etapas cambiaron antes de guardar. Recarga la página e inténtalo de nuevo.',
+    stale: 'Ya hay otras etapas activas. Tu borrador no se aplicó.',
+    check: 'Comprobar etapas guardadas',
+    uncertain: 'No pudimos confirmar si se guardaron las etapas. Vuelve a comprobarlo antes de guardar.',
     forbidden: 'No tienes permiso para guardar etapas.',
     removedStage: 'Se quitó «{name}».',
     undo: 'Deshacer',
@@ -197,7 +204,7 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     backToEngagements: 'Volver a gestiones',
     firstStage: 'Las nuevas gestiones empezarán en {name}.',
     leaveTitle: '¿Descartar los cambios sin guardar de las etapas?',
-    leaveBody: 'Se perderán tus cambios en las etapas de este flujo.',
+    leaveBody: 'Perderás los cambios sin guardar en todos los flujos.',
     discard: 'Descartar cambios',
     keepEditing: 'Seguir editando',
     noScriptNotice: 'Se necesita JavaScript para editar etapas aquí. Abre Gestionar etapas para usar los formularios nativos de etapas.',
@@ -294,14 +301,14 @@ function flowDisplayName(flow: FlowKey, copy: SetupCopy): string {
   return flow === 'blank' ? copy.blankName : copy.templateName[flow]
 }
 
-function readSetupState(workspaceId: number, copy: SetupCopy): { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } {
+function readSetupState(key: string, copy: SetupCopy): { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } {
   const initial: { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } = {
     activeFlow: DEFAULT_FLOW,
     drafts: createInitialDrafts(copy),
   }
   if (typeof window === 'undefined') return initial
   try {
-    const raw = window.sessionStorage.getItem(setupStorageKey(workspaceId))
+    const raw = window.sessionStorage.getItem(key)
     const { state, nextExtraStageId } = parseSetupSnapshot(raw, initial, (flow) => createBaseline(flow, copy))
     extraStageId = Math.max(extraStageId, nextExtraStageId)
     return state
@@ -310,25 +317,24 @@ function readSetupState(workspaceId: number, copy: SetupCopy): { activeFlow: Flo
   }
 }
 
-function writeSetupDrafts(workspaceId: number, activeFlow: FlowKey, drafts: Record<FlowKey, DraftEntry>): void {
+function writeSetupDrafts(key: string, activeFlow: FlowKey, drafts: Record<FlowKey, DraftEntry>): void {
   try {
-    window.sessionStorage.setItem(setupStorageKey(workspaceId), serializeSetupSnapshot(activeFlow, drafts))
+    window.sessionStorage.setItem(key, serializeSetupSnapshot(activeFlow, drafts))
   } catch {
     // Storage can be unavailable or full; drafts still live in memory.
   }
 }
 
-function clearSetupDrafts(workspaceId: number): void {
+function clearSetupDrafts(key: string): void {
   try {
-    window.sessionStorage.removeItem(setupStorageKey(workspaceId))
+    window.sessionStorage.removeItem(key)
   } catch {
     // Nothing else to clear when storage is unavailable.
   }
 }
 
-function clearSavedFlowDraft(workspaceId: number, flow: FlowKey): void {
+function clearSavedFlowDraft(key: string, flow: FlowKey): void {
   try {
-    const key = setupStorageKey(workspaceId)
     const next = removeSetupFlowDraft(window.sessionStorage.getItem(key), flow)
     if (next === null) window.sessionStorage.removeItem(key)
     else window.sessionStorage.setItem(key, next)
@@ -339,14 +345,23 @@ function clearSavedFlowDraft(workspaceId: number, flow: FlowKey): void {
 
 type StageSetupContext = Extract<EngagementStagesLoadResult, { status: 'ok' }>
 
-export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCreate }: {
+type StageSetupProps = {
   workspaceId: number
   locale: Locale
   canReadStages: boolean
   onSaved: () => void
   onCreate: () => void
-}) {
-  const [restored] = useState(() => readSetupState(workspaceId, SETUP_COPY[locale]))
+}
+
+export function StageSetup(props: StageSetupProps) {
+  const actorId = getRouteApi('__root__').useLoaderData()?.shell?.user.id
+  if (!actorId) return null
+  const draftKey = setupStorageKey(props.workspaceId, actorId)
+  return <StageSetupEditor key={draftKey} draftKey={draftKey} {...props} />
+}
+
+function StageSetupEditor({ workspaceId, locale, canReadStages, onSaved, onCreate, draftKey }: StageSetupProps & { draftKey: string }) {
+  const [restored] = useState(() => readSetupState(draftKey, SETUP_COPY[locale]))
   const [loaded, setLoaded] = useState<StageSetupContext | null>(null)
   const copy = applyWorkspaceTerms(SETUP_COPY[locale], locale, loaded?.status === 'ok' ? loaded.context.label : '', loaded?.status === 'ok' ? loaded.context.labelPlural : '')
   const [loadFailed, setLoadFailed] = useState(false)
@@ -357,14 +372,17 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const [savedStages, setSavedStages] = useState<StageEditorStage[]>([])
   const [busy, setBusy] = useState(false)
   const savingRef = useRef(false)
+  const signingIn = useRef(false)
   const [notice, setNotice] = useState<{ text: string; variant?: 'default' | 'success' | 'warning' } | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [saveErrorRetryable, setSaveErrorRetryable] = useState(false)
+  const [recovery, setRecovery] = useState<'unknown' | 'stale' | null>(null)
   const [undoRemoved, setUndoRemoved] = useState<{ flow: FlowKey; stage: StageEditorStage; index: number } | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const editorRef = useRef<StageEditorHandle>(null)
-  const engagementStagesPage = settingsPageById.engagementStages
+  const permissions = getRouteApi('__root__').useLoaderData()?.shell?.currentWorkspace?.permissions
+  const path = useLocation({ select: (location) => location.pathname.replace(/\/$/, '') })
+  const engagementStagesPage = path.endsWith('/settings/engagement-stages') ? null : settingsPageById.engagementStages
 
   const activeEntry = drafts[activeFlow]
   const activeStages = activeEntry.stages
@@ -392,6 +410,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   useEffect(() => {
     if (!unsavedChanges) return
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (signingIn.current) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -402,16 +421,16 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   useEffect(() => {
     if (saved || !canReadStages) return
     if (!anyDraftChanges) {
-      clearSetupDrafts(workspaceId)
+      clearSetupDrafts(draftKey)
       return
     }
-    writeSetupDrafts(workspaceId, activeFlow, drafts)
-  }, [activeFlow, anyDraftChanges, canReadStages, drafts, saved, workspaceId])
+    writeSetupDrafts(draftKey, activeFlow, drafts)
+  }, [activeFlow, anyDraftChanges, canReadStages, drafts, saved, draftKey])
 
   useEffect(() => {
-    if (!saveError) return
+    if (!saveError && !recovery) return
     document.getElementById('stage-setup-save-error')?.focus()
-  }, [saveError])
+  }, [saveError, recovery])
 
   useEffect(() => {
     const copyForLocale = SETUP_COPY[locale]
@@ -438,7 +457,8 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
       if (result.status === 'ok') {
         setLoaded(result)
       } else if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements`)}`
+        signingIn.current = true
+        goToLogin(window.location.pathname + window.location.search)
       } else {
         setLoadFailed(true)
       }
@@ -455,8 +475,8 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const openCount = activeStages.filter((stage) => stage.kind === 'open').length
   const groupErrors: Partial<Record<StageKind, string>> = openCount === 0 ? { open: copy.openRequired } : {}
   const hasRowErrors = Object.keys(rowErrors).length > 0
-  const canSaveDraft = activeStages.length > 0 && !hasRowErrors && openCount > 0
-  const disabledReason = !canSaveDraft
+  const canSaveDraft = !recovery && activeStages.length > 0 && !hasRowErrors && openCount > 0
+  const disabledReason = !recovery && !canSaveDraft
     ? [openCount === 0 ? copy.openRequired : null, hasRowErrors ? copy.saveDisabledNames : null].filter(Boolean).join(' ')
     : ''
 
@@ -484,7 +504,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         },
       }
     })
-    if (saveError) setSaveError(null)
+    if (saveError && loaded?.context.canCreate) setSaveError(null)
   }
 
   function moveStage(move: StageMove) {
@@ -553,7 +573,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   }
 
   async function save() {
-    if (savingRef.current || busy || saved) return
+    if (savingRef.current || busy || saved || recovery === 'stale') return
     const entry = drafts[activeFlow]
     const trimmed = entry.stages.map((stage) => ({ ...stage, name: stage.name.trim() }))
     const invalid = trimmed.length === 0
@@ -565,16 +585,53 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
     }
     if (!loaded || !loaded.csrf || !loaded.context.canCreate) {
       setSaveError(copy.forbidden)
-      setSaveErrorRetryable(false)
       return
     }
+    function finishSave(stages: StageSetupContext['context']['stages']) {
+      const active = stages.filter((stage) => !stage.archived)
+      clearSavedFlowDraft(draftKey, activeFlow)
+      setSavedStages(active.length ? active.map((stage) => ({ ...stage, id: String(stage.id) })) : trimmed)
+      setSaved(true)
+      setNotice({ text: copy.savedNotice, variant: 'success' })
+      onSaved()
+    }
+
+    async function verifySave() {
+      const fresh = await loadEngagementStages({ data: { workspaceId } }).catch(() => null)
+      if (fresh?.status === 'signed-out') {
+        signingIn.current = true
+        goToLogin(window.location.pathname + window.location.search)
+        return
+      }
+      if (fresh?.status !== 'ok') {
+        setRecovery('unknown')
+        return
+      }
+      setLoaded(fresh)
+      const active = fresh.context.stages.filter((stage) => !stage.archived)
+      if (!active.length) {
+        setRecovery(null)
+        setSaveError(fresh.context.canCreate ? copy.saveFailed : copy.forbidden)
+        return
+      }
+      if (active.length !== trimmed.length || active.some((stage, i) =>
+        stage.name !== trimmed[i].name || stage.kind !== trimmed[i].kind)) {
+        setRecovery('stale')
+        return
+      }
+      finishSave(active)
+    }
+
     savingRef.current = true
     setBusy(true)
     setSaveError(null)
-    setSaveErrorRetryable(false)
     setNotice(null)
     setUndoRemoved(null)
     try {
+      if (recovery === 'unknown') {
+        await verifySave()
+        return
+      }
       const outcome = await createEngagementStageConfiguration({
         data: {
           workspaceId,
@@ -583,34 +640,26 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         },
       })
       const result = outcome.result
-      if ((outcome.status === 200 || outcome.status === 201) && result !== null && result.saved) {
-        const serverStages: StageEditorStage[] = result.stages.map((stage) => ({
-          id: String(stage.id),
-          name: stage.name,
-          kind: stage.kind,
-          archived: stage.archived,
-        }))
-        clearSavedFlowDraft(workspaceId, activeFlow)
-        setSavedStages(serverStages.length > 0 ? serverStages : trimmed)
-        setSaved(true)
-        setNotice({ text: copy.savedNotice, variant: 'success' })
-        onSaved()
+      if ((outcome.status === 200 || outcome.status === 201) && result?.saved) {
+        finishSave(result.stages)
         return
       }
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements`)}`
+        signingIn.current = true
+        goToLogin(window.location.pathname + window.location.search)
         return
       }
-      const code = outcome.problem?.code
-      setSaveError(
-        outcome.status === 403 ? copy.forbidden
-        : code === 'engagement-stages-stale' ? copy.stale
-        : copy.saveFailed,
-      )
-      setSaveErrorRetryable(outcome.status !== 403)
+      if (outcome.status === 403) {
+        setSaveError(copy.forbidden)
+        return
+      }
+      if (outcome.status >= 400 && outcome.status < 500 && outcome.status !== 409 && outcome.problem?.code !== 'engagement-stages-stale') {
+        setSaveError(copy.saveFailed)
+        return
+      }
+      await verifySave()
     } catch {
-      setSaveError(copy.saveFailed)
-      setSaveErrorRetryable(true)
+      await verifySave()
     } finally {
       savingRef.current = false
       setBusy(false)
@@ -618,13 +667,13 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   }
 
   function discardChanges() {
-    clearSetupDrafts(workspaceId)
+    clearSetupDrafts(draftKey)
     setDrafts(createInitialDrafts(copy))
     setActiveFlow(DEFAULT_FLOW)
     setUndoRemoved(null)
     setNotice(null)
     setSaveError(null)
-    setSaveErrorRetryable(false)
+    setRecovery(null)
     setConfirmDiscard(false)
     if (blocker.status === 'blocked') blocker.proceed()
   }
@@ -636,6 +685,11 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
     if (firstStageId) editorRef.current?.focusStageName(firstStageId)
   }
 
+  const workspaceExit = (
+    <Link to="/workspaces/$workspaceId" params={{ workspaceId: String(workspaceId) }} className="underline underline-offset-2">
+      {locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace'}
+    </Link>
+  )
   const noscriptFallback = (
     <noscript>
       <p className="text-sm text-muted-foreground">
@@ -661,6 +715,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
       <section className="rounded-md border border-border bg-card p-6 text-card-foreground">
         <h2 className="text-lg font-semibold">{copy.noPermissionTitle}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{copy.noPermissionBody}</p>
+        {workspaceExit}
         {noscriptFallback}
       </section>
     )
@@ -684,11 +739,12 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
     )
   }
 
-  if (!loaded.context.canCreate) {
+  if (!loaded.context.canCreate && !saved && !recovery && !saveError) {
     return (
       <section className="rounded-md border border-border bg-card p-6 text-card-foreground">
         <h2 className="text-lg font-semibold">{copy.noPermissionTitle}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{copy.noPermissionBody}</p>
+        {workspaceExit}
       </section>
     )
   }
@@ -715,11 +771,13 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         </div>
         <StageSequence stages={savedStages} labels={copy} ariaLabel={copy.title} />
         {firstOpen ? (
-          <p className="text-sm font-medium">{formatStageCopy(copy.firstStage, { name: firstName })}</p>
+          <p className="text-sm font-medium [overflow-wrap:anywhere]">{formatStageCopy(copy.firstStage, { name: firstName })}</p>
         ) : null}
         {notice ? <StageEditorNotice variant={notice.variant ?? 'success'}>{notice.text}</StageEditorNotice> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" className="min-h-11" onClick={onCreate}>{copy.create}</Button>
+          {permissions?.includes('engagements:create') ? (
+            <Button type="button" className="min-h-11" onClick={onCreate}>{copy.create}</Button>
+          ) : null}
           {engagementStagesPage ? (
             <SettingsLink
               workspaceId={String(workspaceId)}
@@ -729,13 +787,13 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
               {copy.manageStages}
             </SettingsLink>
           ) : null}
-          <Link
+          {!permissions?.includes('engagements:read') ? workspaceExit : !path.endsWith('/engagements') ? <Link
             className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
             to="/workspaces/$workspaceId/engagements"
             params={{ workspaceId: String(workspaceId) }}
           >
             {copy.backToEngagements}
-          </Link>
+          </Link> : null}
         </div>
       </section>
     )
@@ -752,15 +810,22 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         </StageEditorNotice>
       ) : null}
       {notice ? <StageEditorNotice variant={notice.variant ?? 'default'}>{notice.text}</StageEditorNotice> : null}
-      {saveError ? (
+      {saveError || recovery ? (
         <StageEditorNotice
           id="stage-setup-save-error"
           variant="destructive"
-          action={saveErrorRetryable ? (
-            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void save()}>{copy.retry}</Button>
+          action={recovery === 'unknown' ? (
+            <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void save()}>{copy.check}</Button>
           ) : undefined}
         >
-          {saveError}
+          {recovery === 'unknown' ? copy.uncertain : recovery === 'stale' ? copy.stale : saveError}
+          {recovery === 'stale' ? (
+            <StageSequence
+              stages={loaded.context.stages.filter((stage) => !stage.archived).map((stage) => ({ ...stage, id: String(stage.id) }))}
+              labels={copy}
+              ariaLabel={copy.manageStages}
+            />
+          ) : null}
         </StageEditorNotice>
       ) : null}
     </>
@@ -820,7 +885,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
                     type="button"
                     variant={isDefault ? 'default' : 'outline'}
                     className="min-h-11 w-full sm:w-auto"
-                    disabled={busy}
+                    disabled={busy || recovery === 'unknown'}
                     aria-pressed={isActive}
                     onClick={() => selectFlow(template.id)}
                   >
@@ -840,7 +905,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
             type="button"
             variant="outline"
             className="min-h-11 w-full sm:w-auto"
-            disabled={busy}
+            disabled={busy || recovery === 'unknown'}
             aria-pressed={activeFlow === 'blank'}
             onClick={() => selectFlow('blank')}
           >
@@ -862,7 +927,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
           stages={activeStages}
           archivedStages={archivedStages}
           labels={copy}
-          locked={busy}
+          locked={busy || recovery === 'unknown'}
           busy={busy}
           rowErrors={rowErrors}
           groupErrors={groupErrors}
@@ -877,7 +942,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
               saveLabel={copy.save}
               savingLabel={copy.saving}
               saving={busy}
-              locked={busy}
+              locked={busy || recovery === 'unknown'}
               canSave={canSaveDraft}
               disabledReason={disabledReason}
               onSave={() => {
@@ -893,7 +958,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
                   variant="outline"
                   className="min-h-11"
                   onClick={restoreTemplate}
-                  disabled={!activeDirty || busy}
+                  disabled={!activeDirty || busy || recovery === 'unknown'}
                 >
                   <RotateCcw size={14} aria-hidden="true" />
                   {copy.restoreTemplate}

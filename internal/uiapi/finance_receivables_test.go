@@ -14,6 +14,24 @@ import (
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
 
+func TestReceivableOutstanding(t *testing.T) {
+	for _, tc := range []struct {
+		currency string
+		balance  int64
+		unknown  bool
+		want     string
+	}{
+		{"USD", 345, false, "USD 3.45"},
+		{"EUR", 0, false, "EUR 0.00"},
+		{"USD", 0, true, ""},
+	} {
+		row := receivableJSON(finance.Receivable{AmountMinor: 1234, Currency: tc.currency, OutstandingMinor: tc.balance, ReconciliationRequired: tc.unknown}, "en")
+		if row.Outstanding != tc.want || row.Amount != tc.currency+" 12.34" {
+			t.Errorf("unexpected amounts for %+v: %+v", tc, row)
+		}
+	}
+}
+
 func TestReceivableRESTMoneyAndCSRF(t *testing.T) {
 	ctx := context.Background()
 	auth, db := testIdentity(t)

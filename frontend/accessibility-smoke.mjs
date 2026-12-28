@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { launch, signIn } from './browser-smoke.mjs'
+import { launch, signIn, waitForSignIn } from './browser-smoke.mjs'
 import { guardOrigin } from './accessibility-origin-guard.mjs'
 
 const { A11Y_BASE_URL: base, A11Y_EMAIL: email, A11Y_PASSWORD: password, A11Y_LOCALE: locale = 'en' } = process.env
@@ -49,8 +49,9 @@ try {
     if (!nodes.some((node) => node.role?.value === role && node.name?.value === name)) throw new Error(`login accessibility tree lacks ${role} named ${name}`)
   }
   await session.detach()
+  const loginSubmit = await waitForSignIn(page, 120000)
   await page.focus('#email')
-  for (const selector of ['#password', 'button[aria-pressed]', 'form:has(#email) button[type="submit"]']) {
+  for (const selector of ['#password', 'button[aria-pressed]', loginSubmit]) {
     await page.keyboard.press('Tab')
     await page.waitForFunction((selector) => document.activeElement?.matches(selector), selector, { timeout: 5000 })
   }

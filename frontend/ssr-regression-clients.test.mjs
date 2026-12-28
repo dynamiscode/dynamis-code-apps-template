@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
@@ -11,6 +12,7 @@ import {
   go,
   member,
   owner,
+  password,
   run,
   seedBinary,
   setupHarness,
@@ -76,6 +78,353 @@ after(async () => {
   await teardownHarness()
 })
 
+test('engagement draft survives session expiry without replaying creation', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = run(seedBinary, [dbPath, 'workspace']).trim()
+    const now = new Date().toISOString()
+    withDb(dbPath, db => {
+      const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagements:create', 'engagement_stages:read']
+      runSql(db, "UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'", JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", workspace)
+      runSql(db, "INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Known client', 1, ?, ?, (SELECT id FROM users WHERE email = ?))", workspace, now, now, owner)
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      const home = `${origin}/workspaces/${workspace}/engagements`
+      const path = `/workspaces/${workspace}/engagements/new?q=Known&page=1`
+      await go(page, origin + path + '&unknown=drop')
+      const name = page.locator('#engagement-name')
+      await name.fill('Recovered work')
+      await page.getByText('Advanced', { exact: true }).click()
+      await page.locator('#engagement-notes').fill('Private notes')
+      const create = page.getByRole('button', { name: 'Create engagement' })
+      async function resumeAs(email) {
+        if (app !== 'root') {
+          await page.locator('#engagement-stage').click()
+          await page.getByRole('option', { name: 'Open', exact: true }).click()
+        }
+        await page.locator('#engagement-client').click()
+        await page.getByRole('option', { name: 'Known client' }).click()
+        await expireAndLogin(email, create)
+      }
+      async function expireAndLogin(email, submit) {
+        await context.clearCookies({ name: 'session' })
+        await submit.click()
+        await page.waitForURL(url => url.pathname === '/login').catch(async error => {
+          assert.fail(`${error.message} ${await page.getByRole('alert').allTextContents()}`)
+        })
+        assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
+        await waitForSignIn(page)
+        await page.locator('#email').fill(email)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+        await page.getByRole('button', { name: 'Cancel' }).first().waitFor()
+      }
+      await resumeAs(member)
+      assert.equal(await name.inputValue(), '')
+      await name.fill('Member work')
+      await resumeAs(owner)
+      await waitVisible(page, page.getByText(/Draft restored/))
+      assert.equal(await name.inputValue(), 'Recovered work')
+      assert.equal(await page.locator('#engagement-notes').inputValue(), 'Private notes')
+      if (app === 'root') {
+        await page.locator('#engagement-client').click()
+        await waitVisible(page, page.getByRole('option', { name: 'Known client' }))
+      }
+      await page.getByRole('button', { name: 'New client' }).press('Enter')
+      const child = page.locator(app === 'root' ? 'input[name="display_name"]' : '#engagement-quick-client')
+      await child.fill('Replacement')
+      const createClient = page.getByRole('button', { name: 'Create client', exact: true })
+      await expireAndLogin(owner, createClient)
+      await waitVisible(page, child)
+      assert.equal(await child.inputValue(), 'Replacement')
+      await createClient.click()
+      await child.waitFor({ state: 'hidden' })
+      await page.reload()
+      await waitVisible(page, page.getByText(/Draft restored/))
+      assert.equal(await child.isVisible(), false)
+      assert.equal(await name.inputValue(), 'Recovered work')
+      const count = () => withDb(dbPath, db => db.prepare("SELECT count(*) AS n FROM engagements WHERE workspace_id = ? AND name = 'Recovered work'").get(workspace).n)
+      assert.equal(count(), 0)
+      await create.click()
+      await page.waitForURL(home)
+      assert.equal(count(), 1)
+      assert.equal(withDb(dbPath, db => db.prepare("SELECT c.display_name FROM engagements e JOIN clients c ON c.id = e.client_id WHERE e.workspace_id = ? AND e.name = 'Recovered work'").get(workspace)?.display_name), 'Replacement')
+      await go(page, origin + path)
+      assert.equal(await name.inputValue(), '')
+      await name.fill('Another draft')
+      await resumeAs(member)
+      await waitVisible(page, page.getByText(/Draft restored/))
+      assert.equal(await name.inputValue(), 'Member work')
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      await page.getByText('Discard changes', { exact: true }).click()
+      await page.waitForURL(home)
+      await go(page, origin + path)
+      assert.equal(await name.inputValue(), '')
+      const actor = withDb(dbPath, db => db.prepare('SELECT id FROM users WHERE email = ?').get(member).id)
+      const bareKey = `engagement-draft:${actor}:/workspaces/${workspace}/engagements/new`
+      await page.evaluate(key => sessionStorage.setItem(key, JSON.stringify({ name: 'Bare draft', notes: '', clientId: '', stageId: '' })), bareKey)
+      await go(page, `${home}/new?q=${encodeURIComponent('🌱'.repeat(175))}`)
+      assert.equal(await name.inputValue(), '')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('engagement draft works without client creation or engagement read access', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const id = db.prepare('SELECT workspace_id FROM workspace_members JOIN users ON users.id = user_id WHERE email = ?').get(member).workspace_id
+      runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:create"}]' WHERE workspace_id = ? AND id = 'browser-member'`, id)
+      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", id)
+      return id
+    })
+    const [context, page] = await openTab(origin, member)
+    try {
+      const home = `${origin}/workspaces/${workspace}`
+      const create = `${home}/engagements/new`
+      const picker = page.locator('#engagement-client')
+      await go(page, create)
+      const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+      await waitVisible(page, breadcrumb.getByText('Engagements', { exact: true }))
+      assert.equal(await breadcrumb.getByRole('link', { name: 'Engagements' }).count(), 0)
+      if (app === 'root') await picker.click()
+      await waitVisible(page, page.getByText('No clients are available. Ask a workspace administrator to add a client.'))
+      assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      await page.waitForURL(home)
+
+      const now = new Date().toISOString()
+      const client = withDb(dbPath, db => insertId(db, "INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Existing client', 1, ?, ?, (SELECT id FROM users WHERE email = ?)) RETURNING id", workspace, now, now, owner))
+      await go(page, create)
+      await page.locator('#engagement-name').fill('Restricted work')
+      await picker.click()
+      await waitVisible(page, page.getByRole('option', { name: 'Existing client' }))
+      assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
+      await page.getByRole('option', { name: 'Existing client' }).click()
+      if (app !== 'root') {
+        await page.locator('#engagement-stage').click()
+        await page.getByRole('option', { name: 'Open', exact: true }).click()
+      }
+      await page.getByRole('button', { name: 'Create engagement' }).click()
+      await page.waitForURL(home)
+      assert.equal(withDb(dbPath, db => db.prepare("SELECT client_id FROM engagements WHERE workspace_id = ? AND name = 'Restricted work'").get(workspace)?.client_id), client)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+function seedEngagementList(dbPath) {
+  return withDb(dbPath, db => {
+    const { id, user } = db.prepare('SELECT workspace_id AS id, wm.user_id AS user FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
+    const stage = insertId(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id", id)
+    const at = new Date().toISOString()
+    const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Existing client', 1, ?, ?) RETURNING id", id, user, at, at)
+    runSql(db, "INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Existing work', '')", id, client, stage)
+    return id
+  })
+}
+
+test('engagement draft returns to its filtered list panel once after login', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = seedEngagementList(dbPath)
+    const [context, page] = await openTab(origin, owner, { width: 1280 })
+    try {
+      const path = `/workspaces/${workspace}/engagements?q=Existing&sort=name&direction=desc`
+      await go(page, origin + path + '&unknown=drop')
+      await waitHydrated(page)
+      const name = page.locator('#engagement-name')
+      async function expireAndReturn(action) {
+        await context.clearCookies({ name: 'session' })
+        await action.click()
+        await signInAndReturn()
+        await name.waitFor()
+      }
+      async function signInAndReturn() {
+        await page.waitForURL(url => url.pathname === '/login')
+        assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
+        await waitForSignIn(page)
+        await page.locator('#email').fill(owner)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+      }
+      const open = page.getByRole('link', { name: 'Create engagement' }).first()
+      await expireAndReturn(open)
+      await name.fill('Panel draft')
+      if (app === 'root') await page.locator('#engagement-client').click()
+      await page.getByRole('button', { name: 'New client' }).press('Enter')
+      const child = page.locator(app === 'root' ? 'input[name="display_name"]' : '#engagement-quick-client')
+      await child.fill('Panel client')
+      await expireAndReturn(page.getByRole('button', { name: 'Create client', exact: true }))
+      await child.waitFor()
+      assert.equal(await child.inputValue(), 'Panel client')
+      assert.equal(await name.inputValue(), 'Panel draft')
+      await page.reload()
+      await waitHydrated(page)
+      assert.equal(await name.count(), 0)
+      await go(page, `${origin}/workspaces/${workspace}/engagements/new`)
+      await waitHydrated(page)
+      assert.equal(await name.inputValue(), '')
+      await page.evaluate(path => sessionStorage.setItem('engagement-panel-return', `engagement-draft:999999:${path}`), path)
+      await go(page, origin + path)
+      await waitHydrated(page)
+      await page.waitForFunction(() => !sessionStorage.getItem('engagement-panel-return'))
+      assert.equal(await name.count(), 0)
+      await open.click()
+      await child.waitFor()
+      assert.equal(await name.inputValue(), 'Panel draft')
+
+      await page.reload()
+      await waitHydrated(page)
+      await page.evaluate(() => {
+        const write = Storage.prototype.setItem
+        Storage.prototype.setItem = function (key, value) {
+          if (key === 'engagement-panel-return') throw new DOMException('Storage unavailable', 'QuotaExceededError')
+          write.call(this, key, value)
+        }
+      })
+      await context.clearCookies({ name: 'session' })
+      await open.click()
+      await page.getByRole('dialog').getByRole('link', { name: 'Sign in' }).click()
+      await signInAndReturn()
+      await waitHydrated(page)
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      await open.click()
+      await child.waitFor()
+      assert.equal(await name.inputValue(), 'Panel draft')
+      assert.equal(await child.inputValue(), 'Panel client')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('engagement draft survives panel dismissal until discarded', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  const inline = app !== 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = seedEngagementList(dbPath)
+    const [context, page] = await openTab(origin, owner, { width: 1280 })
+    try {
+      await go(page, `${origin}/workspaces/${workspace}/engagements/new`)
+      const parent = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Engagements' })
+      assert.equal(await parent.getAttribute('href'), `/workspaces/${workspace}/engagements`)
+      await go(page, `${origin}/workspaces/${workspace}/engagements?q=Draft`)
+      const list = page.url()
+      await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')
+      await page.waitForURL(url => !url.searchParams.has('q'))
+      await waitHydrated(page)
+      const existing = page.getByRole('link', { name: 'Existing work' })
+      await waitVisible(page, existing)
+      await page.getByRole('link', { name: 'Create engagement' }).first().click()
+      const name = page.locator('#engagement-name')
+      await name.fill('Draft')
+      const client = page.locator(inline ? '#engagement-quick-client' : 'input[name="display_name"]')
+      async function startClient() {
+        if (!inline) await page.locator('#engagement-client').click()
+        await page.getByRole('button', { name: 'New client' }).press('Enter')
+        await client.fill('Draft client')
+      }
+      await startClient()
+      const both = 'Discard the client and engagement drafts?'
+      const engagementOnly = 'Discard the engagement draft?'
+      const confirmation = title => page.getByRole('alertdialog', { name: title, exact: true })
+      await page.evaluate(() => history.back())
+      await page.locator('button:focus').filter({ hasText: 'Keep editing' }).waitFor({ timeout: 5000 })
+      assert.ok(await confirmation(both).isVisible())
+      await page.keyboard.press('Enter')
+      await page.locator(inline ? '#engagement-name:focus' : 'input[name="display_name"]:focus').waitFor({ timeout: 4000 })
+      assert.equal(await client.inputValue(), 'Draft client')
+      if (!inline) {
+        await page.keyboard.press('Escape')
+        await confirmation('Discard the client draft?').getByText('Discard changes').click()
+        await client.waitFor({ state: 'hidden' })
+      }
+      assert.equal(await name.inputValue(), 'Draft')
+      assert.ok(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))))
+      for (const dismiss of [
+        () => page.getByRole('button', { name: 'Cancel' }).click(),
+        () => page.keyboard.press('Escape'),
+        () => page.getByRole('button', { name: 'Close', exact: true }).click(),
+        () => page.mouse.click(10, 200),
+      ]) {
+        await dismiss()
+        await confirmation(inline ? both : engagementOnly).getByText('Keep editing').click({ timeout: 4000 })
+        assert.equal(await name.inputValue(), 'Draft')
+        await page.locator('#engagement-name:focus').waitFor({ timeout: 4000 })
+      }
+      async function discardOnBack(title) {
+        await page.evaluate(() => history.back())
+        await confirmation(title).getByText('Discard changes').click()
+        await name.waitFor({ state: 'hidden' })
+        await page.waitForURL(list, { timeout: 5000 })
+        await existing.waitFor({ state: 'hidden' })
+      }
+      await discardOnBack(inline ? both : engagementOnly)
+      if (!inline) {
+        await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')
+        await waitVisible(page, existing)
+        await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
+        await name.fill('Discard both drafts')
+        await startClient()
+        await discardOnBack(both)
+        await client.waitFor({ state: 'hidden' })
+      }
+      await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
+      await name.fill('Draft saved')
+      await startClient()
+      const isClientSave = request => request.postData()?.includes('displayName')
+      const release = Promise.withResolvers()
+      const holdClient = async route => {
+        if (!isClientSave(route.request())) return route.fallback()
+        await release.promise
+        await route.continue()
+      }
+      await page.route('**/*', holdClient)
+      try {
+        await Promise.all([
+          page.waitForRequest(isClientSave, { timeout: 5000 }),
+          page.getByRole('button', { name: 'Create client' }).press('Enter'),
+        ])
+        await page.keyboard.press('Escape')
+        // Discard on Back left the unfiltered list one step ahead.
+        await Promise.all([
+          page.waitForURL(url => !url.searchParams.has('q'), { timeout: 5000 }),
+          page.evaluate(() => history.forward()),
+        ])
+        await page.waitForURL(list, { timeout: 5000 })
+        assert.ok(await client.isVisible())
+        assert.ok(await client.isDisabled())
+        assert.equal(await page.getByRole('alertdialog').count(), 0)
+      } finally {
+        release.resolve()
+        await page.unroute('**/*', holdClient)
+      }
+      await client.waitFor({ state: 'hidden', timeout: 5000 })
+      assert.equal(await name.inputValue(), 'Draft saved')
+      if (inline) {
+        await page.locator('#engagement-stage').click()
+        await page.getByRole('option', { name: 'Open', exact: true }).click()
+      }
+      await page.getByRole('button', { name: 'Create engagement' }).press('Enter')
+      await name.waitFor({ state: 'hidden', timeout: 5000 })
+      await page.getByRole('link', { name: 'Draft saved' }).waitFor({ timeout: 5000 })
+      assert.equal(await existing.count(), 0)
+      assert.equal(page.url(), list)
+    } finally {
+      await context.close()
+    }
+  })
+})
+
 test('SSR client context journey', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => db.prepare(`SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id)
@@ -89,7 +438,10 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Closed work', '') RETURNING id`, workspace, clientID, wonStage)
       runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, 'Call about renewal', '2030-01-02', ?, 1)`, workspace, nextActionEngagement, ownerID)
       const entryID = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Consultation', 60) RETURNING id`, workspace)
+      insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Training', 60) RETURNING id`, workspace)
       const resourceID = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room A') RETURNING id`, workspace)
+      const roomB = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room B') RETURNING id`, workspace)
+      runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, 3, '09:00', '17:00')`, roomB)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'booked', ?)`, workspace, resourceID, entryID, nextActionEngagement)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2020-01-02T10:00:00.000000000Z', '2020-01-02T11:00:00.000000000Z', 'done', ?)`, workspace, resourceID, entryID, nextActionEngagement)
       return { clientID }
@@ -110,6 +462,51 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await page.locator('a[href*="booking="]').click()
       await wait(page, `location.pathname.endsWith('/scheduling') && location.search.includes('booking=')`, 'booking link did not open the schedule entry')
       await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
+      await waitHydrated(page)
+      const bookRoom = name => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) }).getByRole('button', { name: 'Book', exact: true })
+      const dialog = page.getByRole('dialog')
+      const start = dialog.locator('input[name="start"]')
+      await bookRoom('Room A').click()
+      const item = dialog.getByRole('combobox', { name: 'Item' })
+      assert.match(await item.innerText(), /Consultation/)
+      await item.click()
+      await page.getByRole('option', { name: 'Training' }).click()
+      await dialog.getByText('Advanced', { exact: true }).click()
+      const engagement = dialog.getByRole('combobox', { name: 'Engagement' })
+      await engagement.fill('Open')
+      const option = page.getByRole('option').filter({ hasText: 'Open' }).first()
+      const selected = await option.innerText()
+      await option.click()
+      await start.fill('2030-01-02T10:00')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      await bookRoom('Room B').click()
+      assert.equal(await start.inputValue(), '')
+      await start.fill('2030-01-02T11:00')
+      await dialog.getByRole('button', { name: 'Book', exact: true }).click()
+      await dialog.waitFor({ state: 'hidden' })
+      await bookRoom('Room B').click()
+      assert.equal(await start.inputValue(), '')
+      await page.keyboard.press('Escape')
+      const resume = page.getByRole('button', { name: 'Resume booking' })
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await resume.click()
+      await start.waitFor()
+      await page.mouse.click(10, 200)
+      await dialog.waitFor({ state: 'hidden' })
+      await resume.click()
+      assert.match(await item.innerText(), /Training/)
+      assert.equal(await engagement.inputValue(), selected)
+      assert.equal(await start.inputValue(), '2030-01-02T10:00')
+      await dialog.getByRole('button', { name: 'Book', exact: true }).click()
+      await dialog.getByRole('alert').waitFor()
+      await dialog.getByText('Cancel', { exact: true }).click()
+      await resume.click()
+      assert.equal(await start.inputValue(), '2030-01-02T10:00')
+      await dialog.getByRole('button', { name: 'Discard draft' }).click()
+      await bookRoom('Room A').click()
+      assert.equal(await start.inputValue(), '')
+      await page.keyboard.press('Escape')
       await page.getByRole('link', { name: 'Back to client bookings', exact: true }).click()
       await wait(page, `location.pathname.includes('/clients/') && location.search.includes('bookings=all') && document.body.innerText.includes('Client bookings')`, 'booking back link lost client context')
       await page.getByRole('link', { name: 'Back to clients', exact: true }).click()
@@ -173,9 +570,92 @@ test('staff reservation review focuses its heading and supports keyboard confirm
   }, true)
 })
 
+test('SSR customer invitation and booking discovery', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  const grantsOnly = app !== 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    for (const [locale, width, drop] of [['en', 360, false], ['es', 1280, false], ['en', 360, true], ['es', 1280, true]]) {
+      const email = `customer-${locale}-${drop}@example.com`
+      const code = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
+      const workspace = withDb(dbPath, db => {
+        const { id, workspace } = db.prepare('SELECT u.id, wm.workspace_id AS workspace FROM users u JOIN workspace_members wm ON wm.user_id = u.id WHERE u.email = ?').get(owner)
+        const now = timestampWithNanoseconds(new Date())
+        const expires = timestampWithNanoseconds(new Date(Date.now() + 86_400_000))
+        runSql(db, 'INSERT INTO users (email, password_hash, email_verified_at, created_at, locale) SELECT ?, password_hash, ?, ?, ? FROM users WHERE email = ?', email, now, now, locale, owner)
+        const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Invited client', ?, 1, ?, ?) RETURNING id", workspace, id, email, now, now)
+        runSql(db, "INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'In person', ?, ?)", createHash('sha256').update(code).digest('hex'), workspace, client, email, id, now, expires)
+        if (!grantsOnly) {
+          const resource = insertId(db, "INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room') RETURNING id", workspace)
+          const entry = insertId(db, "INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Customer class', 60) RETURNING id", workspace)
+          const booking = insertId(db, "INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id", workspace, resource, entry, expires, timestampWithNanoseconds(new Date(Date.now() + 90_000_000)))
+          runSql(db, 'INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)', booking, workspace)
+          runSql(db, "INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')", workspace, booking, client)
+        }
+        return workspace
+      })
+      const [context, page] = await openTab(origin, email, { width })
+      try {
+        let leaked = false
+        page.on('request', request => { if (request.url().includes(code)) leaked = true })
+        const bookings = page.locator('a[href="/my-bookings"]')
+        await waitVisible(page, '#workspace-empty-heading')
+        assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
+        await page.getByRole('link', { name: locale === 'es' ? 'Introducir código de invitación' : 'Enter invitation code' }).click()
+        const input = page.locator('#invitation-code')
+        await input.waitFor({ timeout: 60000 })
+        await waitHydrated(page)
+        await input.fill('invalid')
+        await input.press('Enter')
+        await waitVisible(page, '[role="alert"]:focus')
+        for (const cancel of [true, false]) {
+          await input.fill(code)
+          await input.press('Enter')
+          await waitVisible(page, '#customer-grant-review-heading:focus')
+          assert.ok(!(await bodyText(page)).includes(code))
+          await assertNoOverflow(page, 'customer review overflow')
+          if (cancel) {
+            await page.getByRole('button', { name: /^Cancel(ar)?$/ }).click()
+            await waitVisible(page, '#invitation-code:focus')
+            assert.ok(!(await input.inputValue()))
+          }
+        }
+        if (drop) {
+          await page.route('**/*', async route => {
+            if (route.request().method() !== 'POST' || !route.request().postData()?.includes(code)) return route.continue()
+            assert.ok((await route.fetch()).ok())
+            await route.abort()
+          })
+        }
+        await page.getByRole('button', { name: /Accept customer access|Aceptar acceso de cliente/ }).click()
+        if (drop) {
+          await page.getByRole('heading', { name: locale === 'es' ? 'No pudimos confirmar el acceso' : 'We couldn’t confirm access' }).waitFor({ timeout: 10000 })
+          assert.ok(!(await bodyText(page)).includes(code))
+          await assertNoOverflow(page, 'customer access recovery overflow')
+        }
+        await waitVisible(page, '[role="status"] h2:focus')
+        assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
+        if (!grantsOnly) {
+          await bookings.click()
+          await page.getByRole('listitem').filter({ hasText: 'Customer class' }).filter({ hasText: locale === 'es' ? 'Confirmada' : 'Confirmed' }).waitFor({ timeout: 60000 })
+        }
+        assert.ok(!leaked)
+        const staff = await page.goto(`${origin}/workspaces/${workspace}/clients`)
+        if (grantsOnly) {
+          await page.getByRole('heading', { name: /Clients are not available|Los clientes no están disponibles/ }).waitFor()
+        } else {
+          assert.equal(staff.status(), 404)
+        }
+        assert.ok(!(await bodyText(page)).includes('Invited client'))
+      } finally {
+        await context.close()
+      }
+    }
+  }, false, { capabilities: 'Core,Identity,Agent,Clients,CustomerGrants' })
+})
+
 test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, dbPath) => {
-    const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
+    const { workspace, clientID, bookingA, bookingB, bookingC, customerEmail } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
       const now = new Date()
@@ -185,12 +665,18 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       let daysUntilMonday = (8 - now.getUTCDay()) % 7
       if (daysUntilMonday === 0) daysUntilMonday = 7
       const startA = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday, 9, 0, 0)
-      let bookingA, bookingB
-      for (const start of [startA, startA + 3_600_000]) {
+      let bookingA, bookingB, bookingC
+      for (const start of [startA, startA + 3_600_000, startA + 7_200_000]) {
         const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resourceID, entryID, timestampWithNanoseconds(new Date(start)), timestampWithNanoseconds(new Date(start + 3_600_000)))
         runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
         if (bookingA === undefined) bookingA = booking
-        else bookingB = booking
+        else if (bookingB === undefined) bookingB = booking
+        else {
+          bookingC = booking
+          const other = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Other customer', 'other@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, timestampWithNanoseconds(now), timestampWithNanoseconds(now))
+          runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 1 WHERE booking_id = ?', booking)
+          runSql(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')`, workspace, booking, other)
+        }
       }
       const customerEmail = 'courtesy-browser@example.com'
       const nowStamp = timestampWithNanoseconds(now)
@@ -198,7 +684,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Courtesy Client', ?, 1, ?, ?) RETURNING id`, workspace, ownerID, customerEmail, nowStamp, nowStamp)
       const customerID = insertId(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, ?, ? FROM users WHERE email = ? RETURNING id`, customerEmail, nowStamp, nowStamp, owner)
       runSql(db, `INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at, accepted_at, user_id) VALUES ('browser-seed-token-hash', ?, ?, ?, ?, 'Identity checked in person', ?, ?, ?, ?)`, workspace, clientID, customerEmail, ownerID, nowStamp, timestampWithNanoseconds(new Date(now.getTime() + 86_400_000)), nowStamp, customerID)
-      return { workspace, clientID, bookingA, bookingB, customerEmail }
+      return { workspace, clientID, bookingA, bookingB, bookingC, customerEmail }
     })
     const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844, javaScript: true })
@@ -221,9 +707,75 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       assert.match(reservationReview, /Synthetic session/)
       assert.match(reservationReview, /Complimentary session: Yes/)
       assert.match(await customerPage.locator('#courtesy-heading + p').innerText(), /Available/)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      await customerPage.getByRole('link', { name: 'Back to sessions' }).click()
+      const firstSession = customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)}`)
+      await waitVisible(customerPage, `#session-${encodeKey('scheduling_booking', bookingA)}:focus`)
+      assert.equal(await firstSession.getByRole('checkbox').isChecked(), true)
+      assert.equal(await customerPage.getByRole('checkbox', { checked: true }).count(), 1)
+      await firstSession.getByRole('button', { name: 'Reserve a place' }).click()
+      await waitHydrated(customerPage)
+      const confirmReserve = customerPage.getByRole('button', { name: 'Confirm reservation', exact: true })
+      const reservationCount = () => withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM scheduling_group_reservations WHERE client_id = ? AND booking_id = ?').get(clientID, bookingA).count)
+      async function interruptReservation(afterWrite) {
+        let interrupted
+        const intercept = async route => {
+          const request = route.request()
+          if (request.method() !== 'POST' || !request.postData()?.includes('idempotencyKey')) return route.continue()
+          interrupted = request
+          if (afterWrite) assert.ok((await route.fetch()).ok())
+          await route.abort()
+        }
+        await customerPage.route('**/*', intercept)
+        await confirmReserve.click()
+        await customerPage.getByRole('alert').filter({ hasText: 'Check your reservations' }).waitFor({ timeout: 10000 })
+        await customerPage.unroute('**/*', intercept)
+        const key = new URL(customerPage.url()).searchParams.get('idempotencyKey')
+        assert.ok(key && interrupted.postData().includes(key))
+        return key
+      }
+      await interruptReservation(true)
+      assert.equal(reservationCount(), 1)
+      assert.equal(await confirmReserve.count(), 0)
       await wait(customerPage, `document.body.innerText.includes('Reserved') && document.body.innerText.includes('View source session')`, 'customer reservation missing')
       await assertNoOverflow(customerPage, 'customer bookings overflowed at 390px')
+      await customerPage.setViewportSize({ width: 320, height: 800 })
+      const reserved = customerPage.getByRole('region', { name: 'Your reservations' })
+      const upcoming = customerPage.getByRole('region', { name: 'Available sessions' })
+      assert.match(await reserved.innerText(), /Status: Confirmed/)
+      await reserved.locator('summary').press('Enter')
+      assert.equal(await reserved.getByRole('radio').count(), 1)
+      assert.equal(await upcoming.getByRole('button').count(), 1)
+      await upcoming.getByText('Full', { exact: true }).waitFor({ timeout: 5000 })
+      await reserved.getByRole('button', { name: 'Show check-in code' }).click()
+      await waitVisible(customerPage, 'textarea[readonly]')
+      await assertNoOverflow(customerPage, 'check-in overflowed at 320px')
+      assert.doesNotMatch(await reserved.innerText(), /\d{4}-\d\d-\d\dT/)
+      await reserved.getByRole('radio').press('Space')
+      await reserved.getByRole('button', { name: 'Review change' }).press('Enter')
+      await waitVisible(customerPage, '#review-heading')
+      await waitHydrated(customerPage)
+      const review = customerPage.getByRole('region', { name: 'Review session change' })
+      assert.match(await review.innerText(), /9:00:00 AM[\s\S]*11:00:00 AM/)
+      assert.equal(await review.getByRole('button', { name: 'Confirm session change', exact: true }).count(), 1)
+      await wait(customerPage, "document.activeElement.matches('[aria-labelledby=review-heading]')", 'review did not receive focus')
+      await review.getByRole('link', { name: 'Back to sessions' }).press('Enter')
+      await wait(customerPage, `document.activeElement.id === 'session-${encodeKey('scheduling_booking', bookingA)}'`, 'session did not regain focus')
+      const selected = reserved.getByRole('radio', { checked: true })
+      assert.equal(await selected.inputValue({ timeout: 3000 }), encodeKey('scheduling_booking', bookingB))
+      const full = await upcoming.getByRole('listitem').filter({ hasText: 'Full' }).getAttribute('id')
+      const move = new URL(customerPage.url()).searchParams
+      move.set('operation', 'move')
+      move.set('targetBookingId', full.slice('session-'.length))
+      const reserve = new URLSearchParams({ workspace: move.get('workspace'), operation: 'reserve', booking: move.get('targetBookingId') })
+      for (const params of [move, reserve]) {
+        for (const suffix of ['', `&error=unknown&idempotencyKey=${crypto.randomUUID()}`]) {
+          await go(customerPage, `${bookingsURL}?${params}${suffix}`)
+          const unavailable = customerPage.locator('[aria-labelledby="review-heading"]')
+          assert.match(await unavailable.innerText(), /selection is no longer available/)
+          assert.equal(await unavailable.getByRole('button').count(), 0)
+        }
+      }
+      await customerPage.setViewportSize({ width: 390, height: 844 })
       await go(ownerPage, clientPath)
       await waitVisible(ownerPage, '#courtesy-heading')
       await wait(ownerPage, `document.body.innerText.includes('Reserved') && !!document.querySelector('a[href*="groupSession="]')`, 'staff reserved state or source link missing')
@@ -232,13 +784,18 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('heading', { name: 'Review cancellation', exact: true }).waitFor()
       await waitHydrated(customerPage)
       assert.match(await customerPage.getByRole('region', { name: 'Review cancellation' }).innerText(), /Synthetic session/)
-      await customerPage.getByRole('button', { name: 'Confirm Cancel reservation', exact: true }).click()
-      await wait(customerPage, `document.body.innerText.includes('Available') && document.querySelector('[role="status"]')?.innerText.includes('Status: cancelled')`, 'cancellation did not release courtesy')
+      await customerPage.getByRole('button', { name: 'Confirm cancellation', exact: true }).click()
+      await wait(customerPage, `document.body.innerText.includes('Available') && document.querySelector('[role="status"]')?.innerText.includes('Status: Cancelled')`, 'cancellation did not release courtesy')
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} input[name="courtesy"]`).click()
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} button:has-text("Reserve a place")`).click()
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
       await waitHydrated(customerPage)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      const retryKey = await interruptReservation(false)
+      assert.equal(reservationCount(), 1)
+      await Promise.all([
+        customerPage.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes(retryKey), { timeout: 10000 }),
+        confirmReserve.click(),
+      ])
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second reservation missing')
       await go(ownerPage, sessionPath(bookingA))
       await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && document.body.innerText.includes('Reserved')`, 'roster reservation state missing')
@@ -286,9 +843,26 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} input[name="courtesy"]`).click()
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} button:has-text("Reserve a place")`).click()
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
-      await waitHydrated(customerPage)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      const retry = new URL(customerPage.url())
+      const key = crypto.randomUUID()
+      retry.searchParams.set('error', 'unknown')
+      retry.searchParams.set('idempotencyKey', key)
+      await go(customerPage, retry.href)
+      await Promise.all([
+        customerPage.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes(key), { timeout: 10000 }),
+        confirmReserve.click(),
+      ])
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
+      withDb(dbPath, db => runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 2 WHERE booking_id = ?', bookingC))
+      await go(customerPage, bookingsURL)
+      const second = reserved.locator(`#session-${encodeKey('scheduling_booking', bookingB)}`)
+      await second.locator('summary').click()
+      await second.getByRole('radio').check()
+      await second.getByRole('button', { name: 'Review change' }).click()
+      await review.getByRole('link', { name: 'Back to sessions' }).click()
+      assert.equal(await second.getByRole('radio', { checked: true }).inputValue(), encodeKey('scheduling_booking', bookingC))
+      assert.equal(await reserved.locator('details[open]').count(), 1)
+      assert.equal(await reserved.locator('input:checked').count(), 1)
       await go(ownerPage, sessionPath(bookingB))
       await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Attended')`, 'session B roster missing')
       await ownerPage.getByRole('button', { name: 'Review absence' }).click()
@@ -303,6 +877,12 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await assertNoOverflow(ownerPage, 'session detail overflowed at 390px')
       await go(customerPage, bookingsURL)
       await wait(customerPage, `document.body.innerText.includes('Used')`, 'customer used state missing')
+      withDb(dbPath, db => runSql(db, 'UPDATE scheduling_bookings SET starts_at = ?, ends_at = ? WHERE id = ?', timestampWithNanoseconds(new Date(Date.now() - 7_200_000)), timestampWithNanoseconds(new Date(Date.now() - 3_600_000)), bookingC))
+      await go(customerPage, `${bookingsURL}?${reserve}&error=unknown&idempotencyKey=${crypto.randomUUID()}`)
+      const staleReview = customerPage.getByRole('region', { name: 'Review reservation' })
+      assert.equal(await staleReview.getByRole('button').count(), 0)
+      await staleReview.getByRole('link', { name: 'Back to sessions' }).click()
+      await waitVisible(customerPage, '#sessions-heading:focus')
     } finally {
       await ownerContext.close()
       await customerContext.close()
@@ -326,6 +906,47 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
     try {
       await go(ownerPage, detailURL)
       await wait(ownerPage, `document.body.innerText.includes('Not tracked')`, 'untracked inventory state missing')
+      const writes = []
+      let failRead = false
+      const lockedFields = []
+      await ownerPage.route(`${origin}/**`, async route => {
+        const request = route.request()
+        if (request.headers()['x-tsr-serverfn']) {
+          if (request.method() === 'POST' && request.postData()?.includes('effectiveOn')) {
+            lockedFields.push(await ownerPage.locator('section[aria-labelledby="catalog-stock-title"] form :disabled:not(button)').count())
+          }
+          if (request.method() === 'POST' && request.postData()?.includes('operationKey')) {
+            const body = request.postData()
+            writes.push(createHash('sha256').update(body).digest('hex'))
+            if (writes.length % 3 === 1) {
+              const response = await route.fetch()
+              assert.ok(response.ok())
+              return route.abort()
+            }
+            failRead = writes.length % 3 === 0
+          } else if (request.method() === 'GET' && failRead) {
+            failRead = false
+            return route.abort()
+          }
+        }
+        return route.fallback()
+      })
+      async function recoverWrite() {
+        const stock = ownerPage.locator('section[aria-labelledby="catalog-stock-title"]')
+        const retry = stock.getByRole('button', { name: 'Retry same request' })
+        await retry.waitFor()
+        await stock.locator('summary').click()
+        await stock.locator('summary').click()
+        const role = value => withDb(dbPath, db => runSql(db, 'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=(SELECT id FROM users WHERE email=?)', value, workspace, owner))
+        role('member')
+        await retry.click()
+        await stock.getByText('Permission denied. The original result is still unknown.').waitFor()
+        role('owner')
+        assert.equal(await stock.locator('input:enabled, button:enabled:has-text("Cancel")').count(), 0)
+        await retry.click()
+        await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('may be out of date')`, 'missing saved status or stale count warning')
+        await ownerPage.getByRole('button', { name: 'Refresh stock' }).click()
+      }
       await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
       await ownerPage.keyboard.press('Enter')
       await ownerPage.locator(`input[name="unit"]`).fill('pieces')
@@ -334,6 +955,7 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.locator(`input[name="effectiveOn"]`).fill('2026-01-02')
       await ownerPage.locator(`button:has-text("Enable tracking")`).focus()
       await ownerPage.keyboard.press('Enter')
+      await recoverWrite()
       await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('Available quantity: 5 pieces')`, 'opening stock was not saved')
       await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
       await ownerPage.keyboard.press('Enter')
@@ -344,12 +966,18 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.keyboard.press('Enter')
       await wait(ownerPage, `document.body.innerText.includes('Stock cannot be negative') && document.querySelector('input[name="quantity"]')?.value === '-10'`, 'invalid adjustment did not preserve draft')
       await ownerPage.locator(`input[name="quantity"]`).fill('-3')
+      assert.equal(await ownerPage.locator('input[name="effectiveOn"]').inputValue(), '2026-01-03')
+      assert.equal(await ownerPage.locator('textarea[name="reason"]').inputValue(), 'Damaged stock')
       await ownerPage.locator(`textarea[name="reason"]`).fill('Damaged stock')
       await ownerPage.locator(`button:has-text("Review again")`).click()
       await wait(ownerPage, `document.body.innerText.includes('Resulting stock') && document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'adjustment review did not show result')
       await ownerPage.locator(`button:has-text("Confirm adjustment")`).click()
+      await recoverWrite()
       await wait(ownerPage, `document.body.innerText.includes('Available quantity: 2 pieces') && document.body.innerText.includes('Low stock') && document.body.innerText.includes('Damaged stock')`, 'confirmed inventory adjustment missing')
       await assertNoOverflow(ownerPage, 'inventory detail overflowed at 390px')
+      assert.deepEqual(writes, [writes[0], writes[0], writes[0], writes[3], writes[3], writes[3]])
+      assert.deepEqual(lockedFields, [4, 4, 4, 3, 3, 0, 0, 0])
+      assert.deepEqual(withDb(dbPath, db => db.prepare('SELECT quantity FROM inventory_movements WHERE workspace_id=? ORDER BY id').all(workspace).map(row => row.quantity)), [5, -3])
       await go(readerPage, detailURL)
       await wait(readerPage, `document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'read-only user cannot see stock history')
       const readerText = await bodyText(readerPage)
@@ -389,22 +1017,75 @@ async function inventorySaleReceiptJourney(app, options = {}) {
       await page.locator('button[value="sale-start"]').click()
       const salePanel = page.locator('section[aria-label="Record sale"]')
       await waitVisible(page, salePanel.locator('input[name="quantity"]'), 'sale form unavailable')
+      assert.equal(await salePanel.locator('[name="supportReference"]').count(), 0)
       await salePanel.locator('input[name="quantity"]').fill('1')
       await salePanel.locator('input[name="agreedPrice"]').fill('5.00')
       await salePanel.locator('input[name="effectiveOn"]').fill(today)
       await salePanel.locator('input[name="reason"]').fill('Browser sale')
-      await salePanel.locator('input[name="recordReceipt"]').check()
+      const paid = salePanel.locator('input[name="recordReceipt"][value="1"]')
+      const unpaid = salePanel.locator('input[name="recordReceipt"][value="0"]')
+      const amount = salePanel.locator('[name="agreedPrice"]')
+      const variant = salePanel.locator('[name="priceId"]')
+      const original = await variant.inputValue()
+      assert.match(await variant.locator('option:checked').innerText(), /^Fixed /)
+      const manualOption = { label: `Manual price EUR — ${'Custom'.repeat(14)}` }
+      const refresh = salePanel.getByRole('button', { name: 'Refresh options' })
+      withDb(dbPath, db => runSql(db, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES (?,'manual',NULL,'EUR',?,'')`, entryID, 'Custom'.repeat(14)))
+      await refresh.click()
+      await variant.selectOption(manualOption)
+      assert.equal(await amount.inputValue(), '')
+      await amount.fill('12')
+      await paid.check()
+      await waitVisible(page, salePanel.getByText('No active accounts in this currency.', { exact: false }), 'missing account recovery')
+      await assertNoOverflow(page, 'long sale variant overflowed')
+      await refresh.click()
+      await waitVisible(page, amount, 'sale refresh failed')
+      assert.equal(await amount.inputValue(), '12')
+      await variant.selectOption(original)
+      assert.equal(await amount.inputValue(), '5.00')
       await salePanel.locator('select[name="accountId"]').selectOption({ label: 'Cash (USD)' })
       await salePanel.locator('select[name="paymentMethod"]').selectOption({ label: 'cash' })
       await salePanel.locator('input[name="supportReference"]').fill('POS-1')
+      await amount.fill('0.00')
+      assert.equal(await salePanel.locator('[name="supportReference"]').count(), 0)
+      await amount.fill('5.00')
+      await unpaid.check()
+      await salePanel.locator('button[value="sale-review"]').click()
+      await waitVisible(page, page.locator('button[value="sale-edit"]'), 'unpaid review unavailable')
+      assert.doesNotMatch(await bodyText(page), /POS-1|Support reference/)
+      await page.locator('button[value="sale-edit"]').click()
+      await variant.selectOption(manualOption)
+      assert.equal(await amount.inputValue(), '')
+      withDb(dbPath, db => runSql(db, `DELETE FROM catalog_prices WHERE entry_id=? AND mode='manual'`, entryID))
+      await refresh.click()
+      await waitVisible(page, variant, 'missing price recovery unavailable')
+      assert.equal(await amount.isDisabled(), true)
+      await variant.selectOption(original)
+      await paid.check()
+      await page.locator('button[value="sale-start"]').click()
+      assert.equal(await salePanel.locator('input[name="supportReference"]').inputValue(), 'POS-1')
       await salePanel.locator('button[value="sale-review"]').click()
       await wait(page, `document.body.innerText.includes('Review sale') && document.body.innerText.includes('FIFO inventory cost') && document.body.innerText.includes('Gross margin') && document.body.innerText.includes('Resulting stock')`, 'sale review unavailable')
       const review = await bodyText(page)
       for (const expected of ['5.00 USD', '2.00 USD', '3.00 USD', '9 units', 'Cash (USD)', 'POS-1', 'not proof of bank settlement']) assert.ok(review.includes(expected), `sale review missing ${expected}`)
+      const delaySale = async route => {
+        if (!route.request().postData()?.includes('operationKey')) return route.fallback()
+        const response = await route.fetch()
+        await page.locator('section[aria-label="Review sale"]').getByRole('button', { name: 'Close' }).click()
+        await route.fulfill({ response })
+      }
+      await page.route('**/*', delaySale)
       await page.locator('button[value="sale-confirm"]').click()
+      await wait(page, `document.body.innerText.includes('Available quantity: 9 units')`, 'hidden sale did not refresh stock')
+      await page.unroute('**/*', delaySale)
+      const saleLauncher = page.locator('button[value="sale-start"]')
+      assert.match(await saleLauncher.innerText(), /View result/)
+      await saleLauncher.click()
       await wait(page, `document.body.innerText.includes('Sale recorded') && document.body.innerText.includes('Sale and immediate receipt recorded')`, 'sale receipt was not recorded')
       const success = await bodyText(page)
       for (const expected of ['View account receipt', 'not bank settlement evidence', 'View stock movement']) assert.ok(success.includes(expected), `sale success missing ${expected}`)
+      await page.locator('section[aria-label="Sale recorded"]').getByRole('button', { name: 'Close' }).click()
+      assert.equal(await saleLauncher.innerText(), 'Record sale')
       await go(page, detailURL)
       await wait(page, `document.body.innerText.includes('Available quantity: 9 units') && document.body.innerText.includes('Receipt: 5.00 USD') && document.body.innerText.includes('Gross margin: 3.00 USD')`, 'sale receipt history missing')
       assert.ok((await bodyText(page)).includes('View account movement'), 'sale history did not link the account movement')
@@ -468,11 +1149,75 @@ test('SSR inventory sale receipt journey generated Finance+Inventory', { timeout
   await inventorySaleReceiptJourney('generated-finance', { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' })
 })
 
+async function verifyInterruptedReview(page, panel, flow, quantity, today) {
+  const disabled = panel.locator('#quantity:disabled, #effectiveOn:disabled')
+  let locked
+  const interrupt = async route => {
+    if (!route.request().postData()?.includes('effectiveOn')) return route.fallback()
+    locked = await disabled.count()
+    await route.abort()
+  }
+  await page.route('**/*', interrupt)
+  try {
+    await panel.locator(`button[value="${flow}-review"]`).click()
+    await waitVisible(page, panel.getByRole('alert'), 'interrupted review did not restore editing')
+    assert.equal(locked, 2)
+    assert.equal(await disabled.count(), 0)
+    assert.equal(await panel.locator('#quantity').inputValue(), quantity)
+    assert.equal(await panel.locator('#effectiveOn').inputValue(), today)
+  } finally {
+    await page.unroute('**/*', interrupt)
+  }
+}
+
+async function verifyLostStockConfirmation(page, dbPath, workspace, flow) {
+  const requests = []
+  const intercept = async route => {
+    const body = route.request().postData()
+    if (!body?.includes('operationKey')) return route.fallback()
+    requests.push(createHash('sha256').update(body).digest('hex'))
+    if (requests.length > 1) return route.continue()
+    await route.fetch()
+    await route.abort()
+  }
+  const role = value => withDb(dbPath, db => runSql(db, 'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=(SELECT id FROM users WHERE email=?)', value, workspace, owner))
+  const effects = () => withDb(dbPath, db => flow === 'purchase'
+    ? db.prepare('SELECT COUNT(*) AS count FROM finance_payables WHERE workspace_id=?').get(workspace).count
+    : db.prepare('SELECT SUM(amount_minor) AS amount FROM inventory_consumption_amounts WHERE workspace_id=?').get(workspace).amount)
+  const expected = flow === 'purchase' ? 1 : 1000
+  await page.route('**/*', intercept)
+  try {
+    await page.locator(`button[value="${flow}-confirm"]`).click()
+    const retry = page.getByRole('button', { name: 'Retry same request' })
+    await waitVisible(page, retry, 'lost confirmation must allow retry')
+    assert.equal(effects(), expected)
+    const panel = page.locator('section[aria-label]').filter({ has: retry }).last()
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('button', { name: `Resume ${flow}` }).click()
+    role('member')
+    await retry.click()
+    await waitVisible(page, panel.getByRole('alert').filter({ hasText: 'permission' }), 'permission loss must keep verification pending')
+    role('owner')
+    await retry.click()
+    await retry.waitFor({ state: 'hidden' })
+    assert.equal(requests.length, 3)
+    assert.equal(new Set(requests).size, 1)
+    assert.equal(effects(), expected)
+  } finally {
+    role('owner')
+    await page.unroute('**/*', intercept)
+  }
+}
+
 async function inventoryPurchaseConsumptionJourney(app, options = {}) {
   await appFixture(app, false, async (origin, dbPath) => {
     const { workspace, entryKey, today } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const entryID = insertId(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Synthetic supplies') RETURNING id`, workspace)
+      const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
+      const accountID = insertId(db, `INSERT INTO finance_accounts(workspace_id,name,currency,opening_amount_minor,opening_on,opening_reference,created_by,created_at,archived,revision,operation_key) VALUES (?,'Cash','USD',1000,'2020-01-01','Opening',?,'2020-01-01T00:00:00Z',FALSE,1,'browser-account') RETURNING id`, workspace, ownerID)
+      runSql(db, `INSERT INTO finance_account_movements(workspace_id,account_id,amount_minor,effective_on,source_type,source_id,created_by,created_at,operation_key) VALUES (?,?,1000,'2020-01-01','opening','',?,'2020-01-01T00:00:00Z','browser-account')`, workspace, accountID, ownerID)
+      runSql(db, `INSERT INTO finance_account_revisions(workspace_id,account_id,revision,name,archived,operation_key,created_by,created_at) VALUES (?,?,1,'Cash',FALSE,'browser-account',?,'2020-01-01T00:00:00Z')`, workspace, accountID, ownerID)
       runSql(db, `INSERT INTO catalog_prices(entry_id,mode,amount,currency,variant,eligibility) VALUES (?,'fixed','5.00','USD','Default','')`, entryID)
       runSql(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Supplies')`, workspace)
       runSql(db, `UPDATE workspace_roles SET grants='[{"Permission":"workspace:read"},{"Permission":"catalog_entries:read"},{"Permission":"inventory:read"}]' WHERE workspace_id=? AND id='browser-member'`, workspace)
@@ -511,9 +1256,30 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       await purchasePanel.locator('#reference').fill('PO-1')
       await purchasePanel.locator('#categoryId').selectOption({ label: 'Supplies' })
       await purchasePanel.locator('#dueOn').fill(today)
+      assert.ok(await purchasePanel.getByRole('radio', { name: 'Pay later' }).isChecked())
+      assert.equal(await purchasePanel.locator('#accountId, #paymentMethod').count(), 0)
+      assert.equal(await purchasePanel.locator('#purchase-precision').innerText(), 'Maximum decimal places: 2')
+      await purchasePanel.getByRole('radio', { name: 'Pay now' }).check()
+      assert.equal(await purchasePanel.locator('#dueOn').count(), 0)
+      await purchasePanel.locator('#accountId').selectOption({ label: 'Cash (USD)' })
+      await purchasePanel.locator('#paymentMethod').selectOption({ label: 'cash' })
+      await purchasePanel.getByRole('radio', { name: 'Pay later' }).check()
+      assert.equal(await purchasePanel.locator('#dueOn').inputValue(), today)
+      await page.locator('button[value="purchase-start"]').click()
+      await waitVisible(page, purchasePanel.locator('#quantity'), 'purchase form disappeared')
+      assert.equal(await purchasePanel.locator('#reference').inputValue(), 'PO-1')
+      await page.locator('button[value="consumption-start"]').click()
+      await page.locator('section[aria-label="Record or correct consumption"] #reason').fill('Test')
+      await page.getByRole('button', { name: 'Discard draft' }).click()
+      assert.equal(await page.locator('button[value="consumption-start"]').innerText(), 'Record or correct consumption')
+      await page.getByRole('button', { name: 'Resume purchase' }).click()
+      assert.equal(await purchasePanel.locator('#quantity').inputValue(), '3')
+      await verifyInterruptedReview(page, purchasePanel, 'purchase', '3', today)
       await purchasePanel.locator('button[value="purchase-review"]').click()
       await wait(page, `document.body.innerText.includes('Review purchase') && document.body.innerText.includes('This creates a supplier bill and adds a FIFO stock lot.') && document.body.innerText.includes('3 units') && document.body.innerText.includes('15.00 USD')`, 'purchase review missing')
-      await page.locator('button[value="purchase-confirm"]').click()
+      await page.getByRole('region', { name: 'Review purchase' }).getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('button', { name: 'Resume purchase' }).click()
+      await verifyLostStockConfirmation(page, dbPath, workspace, 'purchase')
       await wait(page, `document.body.innerText.includes('Purchase recorded') && document.body.innerText.includes('The purchase and stock lot were recorded.')`, 'purchase was not recorded')
       await page.getByRole('region', { name: 'Purchase recorded' }).getByRole('link', { name: 'View supplier bill' }).click()
       await wait(page, `document.body.innerText.includes('Supplier bill') && document.body.innerText.includes('15.00 USD') && document.body.innerText.includes('Record payment')`, 'purchase supplier bill missing')
@@ -525,13 +1291,17 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       const consumptionPanel = page.locator('section[aria-label="Record or correct consumption"]')
       await waitVisible(page, consumptionPanel.locator('#quantity'), 'consumption form unavailable')
       await consumptionPanel.locator('#quantity').fill('2')
+      await consumptionPanel.getByRole('button', { name: 'Close' }).click()
+      await page.getByRole('button', { name: 'Resume consumption' }).click()
+      assert.equal(await consumptionPanel.locator('#quantity').inputValue(), '2')
       await consumptionPanel.locator('#effectiveOn').fill(today)
       await consumptionPanel.locator('#reason').fill('Job use')
       await consumptionPanel.locator('#categoryId').selectOption({ label: 'Supplies' })
       await consumptionPanel.locator('select[name="classification"]').selectOption('variable')
+      await verifyInterruptedReview(page, consumptionPanel, 'consumption', '2', today)
       await consumptionPanel.locator('button[value="consumption-review"]').click()
       await wait(page, `document.body.innerText.includes('Review consumption') && document.body.innerText.includes('FIFO expense') && document.body.innerText.includes('10.00 USD') && document.body.innerText.includes('1 units')`, 'consumption review missing')
-      await page.locator('button[value="consumption-confirm"]').click()
+      await verifyLostStockConfirmation(page, dbPath, workspace, 'consumption')
       await wait(page, `document.body.innerText.includes('Stock consumption recorded') && document.body.innerText.includes('The consumption and classified expense were recorded.')`, 'consumption was not recorded')
       await go(page, detailURL)
       await wait(page, `document.body.innerText.includes('Available quantity: 1 units') && document.body.innerText.includes('Consumption history') && document.body.innerText.includes('Job use') && document.body.innerText.includes('Variable') && document.body.innerText.includes('10.00 USD')`, 'consumption history missing')
@@ -542,9 +1312,29 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       await waitVisible(page, correctionPanel.locator('#quantity'), 'consumption correction form unavailable')
       const originalOption = await correctionPanel.locator('select[name="consumptionId"] option:not([value=""])').first().getAttribute('value')
       assert.ok(originalOption, 'consumption original missing')
-      await correctionPanel.locator('select[name="consumptionId"]').selectOption(originalOption)
+      const action = correctionPanel.locator('select[name="consumptionId"]')
+      const classification = correctionPanel.locator('select[name="classification"]')
+      await correctionPanel.locator('#quantity').fill('1')
+      await correctionPanel.locator('#categoryId').selectOption({ label: 'Supplies' })
+      await classification.selectOption('fixed')
+      await correctionPanel.locator('#effectiveOn').fill('2024-01-01')
+      await correctionPanel.locator('#reason').fill('Another use')
+      await action.selectOption(originalOption)
+      assert.equal(await correctionPanel.locator('#quantity, #categoryId, [name="classification"]').count(), 0)
+      assert.match(await correctionPanel.innerText(), /Original consumption[\s\S]*Job use[\s\S]*returns 2 units to stock and reverses the original expense/)
+      assert.equal(await correctionPanel.locator('#effectiveOn').inputValue(), '')
+      assert.equal(await correctionPanel.locator('#reason').inputValue(), '')
       await correctionPanel.locator('#effectiveOn').fill(today)
       await correctionPanel.locator('#reason').fill('Corrected use')
+      await action.selectOption('')
+      assert.equal(await correctionPanel.locator('#quantity').inputValue(), '1')
+      assert.equal(await correctionPanel.locator('#categoryId option:checked').innerText(), 'Supplies')
+      assert.equal(await classification.inputValue(), 'fixed')
+      assert.equal(await correctionPanel.locator('#effectiveOn').inputValue(), '2024-01-01')
+      assert.equal(await correctionPanel.locator('#reason').inputValue(), 'Another use')
+      await action.selectOption(originalOption)
+      assert.equal(await correctionPanel.locator('#effectiveOn').inputValue(), today)
+      assert.equal(await correctionPanel.locator('#reason').inputValue(), 'Corrected use')
       await correctionPanel.locator('button[value="consumption-review"]').click()
       await wait(page, `document.body.innerText.includes('Review consumption') && document.body.innerText.includes('Original consumption') && document.body.innerText.includes('Original expense to reverse') && document.body.innerText.includes('10.00 USD')`, 'consumption correction review missing')
       await page.locator('button[value="consumption-confirm"]').click()
@@ -558,6 +1348,41 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       assert.ok(!readerText.includes('Record purchase') && !readerText.includes('Record or correct consumption') && !readerText.includes('Record sale'), 'reader saw inventory mutation controls')
       await assertNoOverflow(readerPage, 'read-only inventory view overflowed at 390px')
       await assertNoOverflow(page, 'inventory purchase and consumption journey overflowed at 390px')
+
+      // Same-day consumption locks earlier FIFO costs, so buy a different item.
+      const secondItem = withDb(dbPath, db => {
+        const id = insertId(db, `INSERT INTO catalog_entries(workspace_id,name) VALUES (?,'Replacement supplies') RETURNING id`, workspace)
+        runSql(db, `INSERT INTO inventory_stock(workspace_id,entry_id,unit,threshold,opening_on,revision) VALUES (?,?,'units',NULL,'2020-01-01',1)`, workspace, id)
+        return encodeKey('catalog_entry', id)
+      })
+      await go(page, `${origin}/workspaces/${workspace}/catalog?entry=${secondItem}`)
+      await page.locator('button[value="purchase-start"]').click()
+      await purchasePanel.locator('#supplierId').selectOption({ label: 'Stock supplier' })
+      await purchasePanel.locator('#quantity').fill('3')
+      await purchasePanel.locator('#unitCost').fill('1.23')
+      await purchasePanel.locator('#currency').selectOption('USD')
+      await purchasePanel.locator('#effectiveOn').fill(today)
+      await purchasePanel.locator('#categoryId').selectOption({ label: 'Supplies' })
+      await purchasePanel.locator('#dueOn').fill(today)
+      await purchasePanel.locator('button[value="purchase-review"]').click()
+      const preview = page.getByRole('region', { name: 'Review purchase' })
+      await waitVisible(page, preview.getByText('Due date', { exact: true }), 'credit review missing')
+      assert.equal(await preview.getByText('Account', { exact: true }).count(), 0)
+      await preview.getByRole('button', { name: 'Edit draft' }).click()
+      await purchasePanel.getByRole('radio', { name: 'Pay now' }).check()
+      await purchasePanel.locator('#accountId').selectOption({ label: 'Cash (USD)' })
+      await purchasePanel.locator('#paymentMethod').selectOption({ label: 'cash' })
+      await purchasePanel.getByRole('radio', { name: 'Pay later' }).check()
+      await purchasePanel.getByRole('radio', { name: 'Pay now' }).check()
+      await purchasePanel.locator('button[value="purchase-review"]').click()
+      await waitVisible(page, preview.getByText('Account', { exact: true }), 'immediate review missing')
+      assert.equal(await preview.getByText('Due date', { exact: true }).count(), 0)
+      assert.ok((await preview.innerText()).includes('3.69 USD'))
+      await preview.getByRole('button', { name: 'Confirm purchase' }).click()
+      await page.getByRole('region', { name: 'Purchase recorded' }).getByRole('link', { name: 'View account movement' }).click()
+      await wait(page, `location.hash.startsWith('#movement-') && document.getElementById(location.hash.slice(1))?.innerText.includes('3.69')`, 'purchase link did not open the 3.69 debit')
+      assert.equal(withDb(dbPath, db => db.prepare('SELECT SUM(amount_minor) AS balance FROM finance_account_movements WHERE workspace_id=?').get(workspace).balance), 631)
+      assert.equal(withDb(dbPath, db => db.prepare('SELECT SUM(amount_minor) AS count FROM finance_payable_payments WHERE workspace_id=?').get(workspace).count), 369)
     } finally {
       await context.close()
       await readerContext.close()
@@ -922,6 +1747,49 @@ test('generated action recovery respects system, light, and dark themes', { time
   }, true)
 })
 
+test('Home opens the selected booking on the schedule', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const firstStart = new Date(Date.now() + 48 * 3_600_000)
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Studio') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Home appointment', 60) RETURNING id`, workspace)
+      runSql(db, "UPDATE workspaces SET time_zone = 'UTC' WHERE id = ?", workspace)
+      const now = firstStart.getTime()
+      for (const hour of [0, 2]) {
+        runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'booked')`, workspace, resource, entry, timestampWithNanoseconds(new Date(now + hour * 3_600_000)), timestampWithNanoseconds(new Date(now + (hour + 1) * 3_600_000)))
+      }
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    try {
+      await go(page, `${origin}/workspaces/${workspace}`)
+      const next = page.locator('section[aria-labelledby="home-next-up"] a[href*="booking="]')
+      await waitVisible(page, next)
+      const home = page.url()
+      const target = new URL(await next.getAttribute('href'), origin)
+      await next.press('Enter')
+      await page.waitForURL(target.href)
+      const selected = page.locator('li[aria-current="true"][id^="booking-"]')
+      await waitVisible(page, selected)
+      assert.equal(await selected.getAttribute('id'), `booking-${target.searchParams.get('booking')}`)
+      assert.match(await selected.innerText(), /Studio/)
+      assert.ok((await selected.innerText()).includes(firstStart.toISOString().slice(0, 16).replace('T', ' ')))
+      await assertNoOverflow(page, 'selected booking overflowed on mobile')
+      await page.goBack()
+      await page.waitForURL(home)
+      await waitVisible(page, next)
+      target.searchParams.set('booking', '00000000-0000-4000-8000-000000000001')
+      await go(page, target.href)
+      await waitVisible(page, page.getByText('This booking is no longer available on the schedule.', { exact: true }))
+      assert.equal(await selected.count(), 0)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
@@ -1193,6 +2061,8 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, dbPath) => {
       const fixture = JSON.parse(run(seedBinary, [dbPath, 'offering']))
       const [visitorContext, visitor] = await contextPage(390, 844)
+      const custom = 'Custom Program ' + 'Extended'.repeat(12)
+      withDb(dbPath, db => runSql(db, "UPDATE catalog_entries SET name = ? WHERE name = 'Custom Program'", custom))
       const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
       try {
         await visitor.route('**/*', async route => {
@@ -1217,39 +2087,87 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
         assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
         await assertNoOverflow(visitor, 'offering list overflowed narrow viewport')
+        const evidence = process.env.INTAKE_EVIDENCE
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-choices.png`), fullPage: true })
 
-        const ask = visitor.locator('li').filter({ hasText: 'Initial Consultation' }).getByRole('link', { name: 'Ask about this' })
+        await waitVisible(visitor, visitor.getByRole('link', { name: 'Ask about Initial Consultation — Standard' }))
+        const ask = visitor.getByRole('link', { name: `Ask about ${custom} — Flexible` })
         await ask.focus()
         await visitor.keyboard.press('Enter')
         await waitVisible(visitor, visitor.locator('#name'))
         await waitVisible(visitor, visitor.locator('#name'))
         const selectionText = await bodyText(visitor)
-        for (const expected of ['Initial Consultation', 'Standard: 125.00 USD', 'New clients', 'This request is not a purchase.']) {
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-form.png`), fullPage: true })
+        for (const expected of [custom, 'Flexible: Price on request', 'Assessment required', 'This request is not a purchase.']) {
           assert.ok(selectionText.includes(expected), `selected offering missing ${expected}`)
         }
         await visitor.locator('#name').fill('Browser Visitor')
         await visitor.locator('#email').fill('not-an-email')
         await visitor.locator('#notes').fill('Keep this draft')
         await visitor.locator('#consent').click()
+        await visitor.getByText('Change offering', { exact: true }).click()
+        await assertNoOverflow(visitor, 'offering picker overflowed narrow viewport')
+        if (evidence) await visitor.locator('details').screenshot({ path: join(evidence, `${app}-picker.png`) })
+        const standard = visitor.getByRole('radio', { name: /Initial Consultation.*Standard/ })
+        await standard.focus()
+        await visitor.keyboard.press('Space')
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
+        assert.equal(await visitor.locator('#consent').getAttribute('aria-checked'), 'false')
+        assert.equal(await visitor.locator('#email').inputValue(), 'not-an-email')
+        await visitor.locator('#consent').click()
         await visitor.locator('form button[type="submit"]').click()
         await waitVisible(visitor, visitor.locator('[role="alert"]:not([data-ui-sdk-announcer])').first())
         await wait(visitor, `document.querySelector('#name')?.value === 'Browser Visitor' && document.querySelector('#notes')?.value === 'Keep this draft'`, 'intake draft not preserved')
-        assert.ok((await bodyText(visitor)).includes('Initial Consultation'), 'selected offering was lost after validation failure')
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
         await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('#phone').fill('+12025550123')
+        const revised = 'I agree to be contacted about this consultation by phone or email.'
+        await waitVisible(visitor, visitor.getByText(fixture.consent, { exact: true }))
+        withDb(dbPath, db => runSql(db, 'UPDATE public_intake_links SET consent_text = ? WHERE consent_text = ?', revised, fixture.consent))
         await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText('The consent statement changed. Review it and agree again.'))
+        const consent = visitor.getByRole('checkbox', { name: revised })
+        await waitVisible(visitor, consent)
+        assert.equal(await consent.isChecked(), false)
+        assert.equal(await visitor.locator('#name').inputValue(), 'Browser Visitor')
+        assert.equal(await visitor.locator('#phone').inputValue(), '+12025550123')
+        assert.equal(await visitor.locator('#email').inputValue(), 'visitor@example.test')
+        assert.equal(await visitor.locator('#notes').inputValue(), 'Keep this draft')
+        assert.equal(withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM clients').get().count), 0)
+        await assertNoOverflow(visitor, 'revised consent overflowed narrow viewport')
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-consent.png`), fullPage: true })
+        await consent.press('Space')
+        const loseResponse = async route => {
+          assert.ok((await route.fetch()).ok())
+          await route.abort()
+        }
+        await visitor.route('**/*', loseResponse, { times: 1 })
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText(/We couldn't confirm/))
+        assert.equal(withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM clients').get().count), 1)
+        assert.equal(await visitor.getByText('Change offering', { exact: true }).count(), 0)
+        assert.equal(await visitor.locator('#email').isEditable(), false)
+        assert.equal(await consent.isDisabled(), true)
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-retry.png`), fullPage: true })
+        await visitor.getByRole('button', { name: 'Retry same request' }).click()
         await wait(visitor, `document.body.innerText.includes('Thank you')`, 'intake submit failed')
         const successText = await bodyText(visitor)
         for (const hidden of ['Initial Consultation', '125.00', 'visitor@example.test', owner]) {
           assert.ok(!successText.includes(hidden), `confirmation disclosed ${hidden}`)
         }
         const created = withDb(dbPath, db => ({
-          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text FROM clients WHERE email = ?`).get('visitor@example.test'),
+          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text, intake_consent_version FROM clients WHERE email = ?`).get('visitor@example.test'),
+          clients: db.prepare('SELECT COUNT(*) AS count FROM clients').get().count,
+          snapshots: db.prepare('SELECT COUNT(*) AS count FROM intake_offering_requests').get().count,
           request: db.prepare(`SELECT offering_name, price_amount, price_currency, price_variant, price_eligibility, recorded_at FROM intake_offering_requests`).get(),
         }))
         assert.equal(created.client.display_name, 'Browser Visitor')
+        assert.equal(created.snapshots, 1)
         assert.equal(created.client.possible_duplicate, 0)
         assert.ok(created.client.intake_consented_at)
-        assert.equal(created.client.intake_consent_text, fixture.consent)
+        assert.equal(created.clients, 1)
+        assert.equal(created.client.intake_consent_text, revised)
+        assert.equal(created.client.intake_consent_version, createHash('sha256').update(revised).digest('hex'))
         assert.equal(created.request.offering_name, 'Initial Consultation')
         assert.equal(created.request.price_amount, '125.00')
         assert.equal(created.request.price_currency, 'USD')
@@ -1272,14 +2190,31 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         assert.equal(duplicate.flag, 1)
         assert.equal(duplicate.clients, 2)
         assert.equal(duplicate.snapshots, 2)
+        assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
 
         await go(visitor, `${origin}/intake/${fixture.intake}?entry=general`)
         await waitVisible(visitor, visitor.locator('#name'))
+        await waitHydrated(visitor)
+        await visitor.locator('#name').fill('General draft')
+        await visitor.getByText('Choose an offering', { exact: true }).click()
+        await visitor.getByRole('radio', { name: /Initial Consultation.*Standard/ }).click()
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
+        await visitor.getByRole('radio', { name: 'No offering' }).click()
+        await waitVisible(visitor, visitor.getByText('Choose an offering', { exact: true }))
+        assert.equal(await visitor.locator('#name').inputValue(), 'General draft')
+        await visitor.locator('#email').fill('general@example.test')
+        await visitor.locator('#consent').click()
+        await visitor.route('**/*', loseResponse, { times: 1 })
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText(/Contact the organization before sending again/))
+        assert.equal(await visitor.locator('form button[type="submit"], details').count(), 0)
+        assert.equal(await visitor.locator('#name').isEditable(), false)
+        assert.equal(withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM clients').get().count), 3)
         await go(visitor, `${origin}/intake?entry=${fixture.draftEntry}&price=${fixture.draftPrice}#${fixture.intake}`)
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
         await go(visitor, `${origin}/intake?entry=${fixture.archivedEntry}&price=${fixture.archivedPrice}#${fixture.intake}`)
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
-        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 3)
 
         await go(page, `${origin}/workspaces/${fixture.workspace}/settings/intake`)
         await waitVisible(page, page.getByRole('heading', { name: 'Public offerings' }))
@@ -1302,7 +2237,7 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         await waitVisible(visitor, visitor.getByText('This offering or form is no longer available. Copy your draft and contact the organization.', { exact: false }))
         await wait(visitor, `document.querySelector('#name')?.value === 'Draft Custom' && document.querySelector('#notes')?.value === 'Keep custom draft'`, 'unavailable draft not preserved')
         assert.equal(await visitor.locator('form button[type="submit"]').count(), 0)
-        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 2)
+        assert.equal(withDb(dbPath, db => db.prepare(`SELECT COUNT(*) AS count FROM clients`).get().count), 3)
         await unpublish('Initial Consultation')
         await go(visitor, `${origin}/intake#${fixture.intake}`)
         await waitVisible(visitor, visitor.locator('#name'))
@@ -1423,6 +2358,17 @@ test(`SSR client email dispatch history, access and preference draft retention $
     try {
       await go(ownerPage, clientPath)
       await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
+      if (app === 'generated-full') {
+        const attest = ownerPage.getByRole('button', { name: 'Record staff attestation' })
+        await attest.click()
+        await waitVisible(ownerPage, ownerPage.getByRole('alert').filter({ hasText: 'Verification could not be completed' }))
+        await ownerPage.locator('#email-attestation-evidence').fill('Checked identity in person')
+        await attest.click()
+        await wait(ownerPage, `document.body.innerText.includes('Email verified by staff attestation.')`, 'attestation retry failed')
+        await go(readerPage, clientPath)
+        await waitVisible(readerPage, readerPage.getByText('Email verified by staff attestation.'))
+        assert.equal(await readerPage.locator('#email-attestation-evidence').count(), 0)
+      }
       const historyLink = ownerPage.getByRole('link', { name: 'View email delivery history' })
       await historyLink.focus()
       await ownerPage.keyboard.press('Enter')
@@ -1494,13 +2440,46 @@ test('JavaScript session move review, draft retention, confirmation and read-onl
       const client = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Move Client', 1, ?, ?) RETURNING id`, workspace, ownerID, stamp, stamp)
       const reservation = insertId(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed') RETURNING id`, workspace, session, client)
       runSql(db, `UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'`, `[{"Permission":"workspace:read"},{"Permission":"scheduling_resources:read"},{"Permission":"bookings:read"},{"Permission":"working_hours:read"}]`, workspace)
+      for (let day = 1; day <= 21; day++) {
+        const date = '2020-01-' + String(day).padStart(2, '0')
+        const past = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resource, entry, date + 'T10:00:00.000000000Z', date + 'T11:00:00.000000000Z')
+        runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 3)`, past, workspace)
+        runSql(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')`, workspace, past, client)
+      }
       return { workspace, resource, session, reservation, client }
     })
     const sessionURL = `${origin}/workspaces/${fixture.workspace}/scheduling?groupSession=${encodeKey('scheduling_booking', fixture.session)}`
     const [ownerContext, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
     try {
+      const clientURL = `${origin}/workspaces/${fixture.workspace}/clients/${encodeKey('client', fixture.client)}?bookings=all&list=q%3DMove%26page%3D2&period=past&booking_page=2`
+      await go(page, clientURL)
+      await page.locator('a[href*="groupSession="]').filter({ hasText: 'Move Room' }).click({ timeout: 15000 })
+      assert.equal(new URL(page.url()).searchParams.get('client'), encodeKey('client', fixture.client))
+      await page.reload()
+      await page.locator('#group-client-search').fill('Move')
+      await page.locator('#group-client-search').press('Enter')
+      await page.waitForURL(/groupClientSearch=Move/)
+      const back = page.getByRole('link', { name: 'Back to client bookings' })
+      assert.equal(new URL(await back.getAttribute('href'), origin).href, clientURL)
+      await back.click()
+      const returned = new URL(page.url())
+      assert.equal(returned.pathname, new URL(clientURL).pathname)
+      for (const [name, value] of new URL(clientURL).searchParams) assert.equal(returned.searchParams.get(name), value)
+      const missing = new URL(sessionURL)
+      missing.searchParams.set('groupSession', 'missing')
+      missing.searchParams.set('client', encodeKey('client', fixture.client))
+      await go(page, missing.href)
+      await waitVisible(page, back)
+      assert.equal(await page.locator('#group-client-search').count(), 0)
+      missing.searchParams.set('client', '..')
+      await go(page, missing.href)
+      assert.equal(await back.count(), 0)
+      missing.searchParams.set('client', encodeKey('client', fixture.client + 1))
+      await go(page, missing.href)
+      assert.equal(await back.count(), 0)
       await go(page, sessionURL)
+      await waitVisible(page, page.getByRole('link', { name: 'Back to schedule' }))
       await waitVisible(page, page.locator('#group-session-move-title'))
       await waitVisible(page, page.getByRole('button', { name: 'Review session move' }))
       await wait(page, `(() => { const b = document.querySelector('#group-session-move-title')?.parentElement?.querySelector('button[type="submit"]'); return !!b && Object.keys(b).some(k => k.startsWith('__reactProps')); })()`, 'session move form did not hydrate', 15000)
@@ -1542,8 +2521,10 @@ test('JavaScript session move review, draft retention, confirmation and read-onl
       await wait(page, `document.body.innerText.includes('14:00')`, 'saved session time was not shown')
       await assertNoOverflow(page, 'session move detail overflowed the narrow viewport')
 
-      await go(readerPage, sessionURL)
+      await go(readerPage, sessionURL + '&client=' + encodeKey('client', fixture.client))
       await wait(readerPage, `document.body.innerText.includes('Move Room')`, 'read-only session detail unavailable')
+      assert.equal(await readerPage.getByRole('link', { name: 'Back to client bookings' }).count(), 0)
+      assert.doesNotMatch(await bodyText(readerPage), /Move Client/)
       assert.equal(await readerPage.locator('#group-session-move-title').count(), 0, 'read-only member saw move controls')
       assert.equal(await readerPage.getByRole('button', { name: 'Review session move' }).count(), 0, 'read-only member saw move review')
       await assertNoOverflow(readerPage, 'read-only session overflowed the narrow viewport')

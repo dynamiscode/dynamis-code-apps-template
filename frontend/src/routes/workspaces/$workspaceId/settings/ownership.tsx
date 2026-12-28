@@ -414,6 +414,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.propose}>
           <p>{labels.proposeExplanation.replace('{{.email}}', selectedMember.email)}</p>
           <form
+            method="post"
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
@@ -448,6 +449,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
+            method="post"
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
@@ -468,6 +470,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             {labels.expires.replace('{{.time}}', formatTime(locale, pending.expiresAt))}
           </p>
           <form
+            method="post"
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >
@@ -486,6 +489,7 @@ function OwnershipContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
         <section className={panelVariants({ className: 'mt-4 min-w-0' })} aria-label={labels.leave}>
           <p>{labels.leaveExplanation}</p>
           <form
+            method="post"
             className="mt-4 flex flex-col gap-4"
             onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
           >

@@ -70,7 +70,7 @@ export function ReviewApplyShell({
       <h2 id={titleId} className={headingSectionClass}>{title}</h2>
       {children}
       {staleAlert}
-      <form onSubmit={(event) => { event.preventDefault(); onSubmit() }} aria-busy={submitting} className={formClassName}>
+      <form method="post" onSubmit={(event) => { event.preventDefault(); onSubmit() }} aria-busy={submitting} className={formClassName}>
         {hiddenInputs}
         <input type="hidden" name="reviewToken" value={reviewToken} onChange={(event) => onReviewTokenChange(event.target.value)} />
         {buttonsClassName ? <div className={buttonsClassName}>{buttons}</div> : buttons}

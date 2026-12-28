@@ -61,6 +61,7 @@ type nextBookingService interface {
 }
 
 type nextBookingJSON struct {
+	ID              string `json:"id"`
 	Title           string `json:"title"`
 	StartInput      string `json:"startInput"`
 	EndLabel        string `json:"endLabel"`
@@ -97,6 +98,7 @@ func (h *Handler) schedulingNextBooking(w http.ResponseWriter, r *http.Request) 
 	var result *nextBookingJSON
 	if booking != nil {
 		result = &nextBookingJSON{
+			ID:    booking.ID.String(),
 			Title: booking.EntryName, StartInput: booking.Start.Format("2006-01-02T15:04"),
 			EndLabel: booking.End.Format("15:04"), ResourceName: booking.ResourceName,
 			EngagementLabel: booking.EngagementLabel,

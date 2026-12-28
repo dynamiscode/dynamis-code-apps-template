@@ -1,6 +1,15 @@
 import { useState, type ReactNode } from 'react'
 
-type RecordSummary = { href: string; name: string; context: string; value: string; voided?: boolean }
+type RecordSummary = {
+  href: string
+  name: string
+  context: string
+  value: string
+  voided?: boolean
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>
+  selection?: ReactNode
+  actions?: ReactNode
+}
 
 export function RecordViews({ locale, records, children }: {
   locale: string
@@ -15,18 +24,20 @@ export function RecordViews({ locale, records, children }: {
         <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}
           className="min-h-11 text-sm font-medium underline underline-offset-4">
           {expanded ? (es ? 'Volver a lista compacta' : 'Back to compact list')
-            : (es ? 'Tabla completa, selección y acciones' : 'Full table, selection and actions')}
+            : (es ? 'Tabla completa' : 'Full table')}
         </button>
         {!expanded && <ul className="divide-y divide-border border-y border-border">
           {records.map(record => (
-            <li key={record.href} className="odd:bg-muted">
-              <a href={record.href} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-3 hover:bg-accent">
+            <li key={record.href} className="flex items-start odd:bg-muted">
+              {record.selection && <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">{record.selection}</label>}
+              <a href={record.href} onClick={record.onClick} className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-3 hover:bg-accent">
                 <span className="min-w-0 flex-auto basis-32 wrap-anywhere">
                   <strong className="block font-semibold">{record.name}</strong>
                   <span className="block text-sm text-muted-foreground">{record.context}</span>
                 </span>
                 <span className={'ml-auto max-w-full wrap-anywhere text-right text-sm font-semibold tabular-nums ' + (record.voided ? 'line-through' : '')}>{record.value}</span>
               </a>
+              {record.actions}
             </li>
           ))}
         </ul>}

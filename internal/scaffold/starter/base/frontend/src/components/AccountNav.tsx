@@ -3,6 +3,7 @@ import { createLabels, useLabels } from '../lib/locale'
 import { navHeadingClass, navListClass, navMenuLinkClass } from '../lib/table-classes'
 import { ArrowLeft, Bell, Languages, LayoutGrid, Monitor, ShieldCheck, Sparkles } from 'lucide-react'
 import { cn } from '../lib/utils'
+import { SectionMenu } from './SectionMenu'
 
 const rootApi = getRouteApi('__root__')
 
@@ -39,11 +40,12 @@ const NAV = [
 
 export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () => void; variant?: 'sidebar' | 'compact' }) {
   const labels = useLabels(LABELS)
-  const pathname = useLocation({ select: (location) => location.pathname })
+  const pathname = useLocation({ select: (location) => location.pathname }).replace(/\/$/, '')
   const compact = variant === 'compact'
   const shell = rootApi.useLoaderData()?.shell
   const hasAI = shell?.workspaces?.some((workspace) => workspace.features?.includes('ai')) ?? false
   const navItems = NAV.filter((item) => !item.requiresAI || hasAI)
+  const current = navItems.find(item => pathname === item.to || (!item.exact && pathname.startsWith(item.to + '/')))
   const backHref = shell?.currentWorkspace ? `/workspaces/${shell.currentWorkspace.id}` : null
   const backLink = backHref ? (
     <Link
@@ -55,26 +57,25 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
       <ArrowLeft size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />{labels.backToWorkspace}
     </Link>
   ) : null
+  // Previous layout, superseded by the section menu below.
   // Compact (<lg) row: same active booleans (overview exact), visual
   // active only — aria-current stays sidebar-only so an open mobile
   // drawer never shows two currents (see SettingsNav compact).
-  return (
+  const navigation = (
     <nav aria-label={labels.nav} className={compact ? undefined : 'p-3'}>
       {backLink}
       {!compact && <h2 className={navHeadingClass}>{labels.nav}</h2>}
-      <ul className={compact ? 'flex list-none gap-1 overflow-x-auto p-0' : cn('w-full list-none p-0', navListClass)}>
+      <ul className={cn('w-full list-none p-0', navListClass)}>
         {navItems.map((item) => {
-          const active = item.exact
-            ? pathname === item.to
-            : pathname === item.to || pathname.startsWith(`${item.to}/`)
+          const active = item === current
           return (
             <li key={item.to}>
               <Link
                 to={item.to}
                 activeOptions={{ exact: item.exact }}
                 onClick={onSelect}
-                aria-current={!compact && active ? 'page' : undefined}
-                className={cn(navMenuLinkClass, 'gap-2', compact && 'shrink-0 whitespace-nowrap', active && 'bg-accent font-semibold text-accent-foreground')}
+                aria-current={active ? 'page' : undefined}
+                className={cn(navMenuLinkClass, 'gap-2', active && 'bg-accent font-semibold text-accent-foreground')}
               >
                 <item.icon size={compact ? 16 : 18} strokeWidth={2} aria-hidden="true" className="shrink-0" />
                 {labels[item.key]}
@@ -84,5 +85,11 @@ export function AccountNav({ onSelect, variant = 'sidebar' }: { onSelect?: () =>
         })}
       </ul>
     </nav>
+  )
+  if (!compact) return navigation
+  return (
+    <SectionMenu key={pathname} title={labels.nav} current={current && labels[current.key]}>
+      {navigation}
+    </SectionMenu>
   )
 }

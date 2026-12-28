@@ -27,33 +27,40 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     link('finance/obligations', 'Pending', 'Pendientes', read, ['vencimientos', 'due dates']),
     link('transactions', 'Transactions', 'Movimientos', tx && (can('transactions:read') || can('transactions:create')), ['transacciones']),
   ].filter(item => item.visible)
-  const more = [
-    link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt', 'cartera', 'cobranza', 'collections']),
-    link('finance/payables', 'Payables', 'Por pagar', bills, ['abono', 'factura', 'payment']),
-    link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank', 'tesorería', 'transferencias', 'treasury']),
-    link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement', 'cupo', 'credit limit']),
-    link('finance/debts', 'Debts and loans', 'Deudas y préstamos', read),
-    link('finance/expected-expenses', 'Expected expenses', 'Gastos previstos', bills),
-    link(
-      'finance/suppliers',
-      'Suppliers',
-      'Proveedores',
-      finance && (can('suppliers:read') || can('suppliers:create')),
-    ),
-    link('finance/closing', 'Cash closing', 'Cierre de caja', read),
-    link('finance/position', 'Financial position', 'Situación financiera', read),
-    link('finance/comparison', 'Comparison', 'Comparación', read),
-    link(
-      'finance/reports',
-      'Reports',
-      'Informes',
-      read ||
-        (finance &&
-          can('currencies:read') &&
-          ((bills && can('suppliers:read') && can('expense_categories:read')) ||
-            (can('inventory:read') && can('catalog_entries:read') && can('prices:read')))),
-    ),
-  ].filter((item) => item.visible)
+  const groups = [
+    { title: t('Collections and payments', 'Cobros y pagos'), links: [
+      link('finance/receivables', 'Receivables', 'Por cobrar', read, ['abono', 'recibo', 'receipt', 'cartera', 'cobranza', 'collections']),
+      link('finance/payables', 'Payables', 'Por pagar', bills, ['abono', 'factura', 'payment']),
+      link('finance/expected-expenses', 'Expected expenses', 'Gastos previstos', bills),
+      link(
+        'finance/suppliers',
+        'Suppliers',
+        'Proveedores',
+        finance && (can('suppliers:read') || can('suppliers:create')),
+      ),
+    ] },
+    { title: t('Balances and debt', 'Saldos y deudas'), links: [
+      link('finance/accounts', 'Accounts', 'Cuentas', read || (finance && can('finance_accounts:create')), ['caja', 'banco', 'cash', 'bank', 'tesorería', 'transferencias', 'treasury']),
+      link('finance/cards', 'Cards', 'Tarjetas', read && ['owner', 'admin'].includes(workspace.role), ['extracto', 'statement', 'cupo', 'credit limit']),
+      link('finance/debts', 'Debts and loans', 'Deudas y préstamos', read),
+      link('finance/closing', 'Cash closing', 'Cierre de caja', read),
+    ] },
+    { title: t('Analysis', 'Análisis'), links: [
+      link('finance/position', 'Financial position', 'Situación financiera', read),
+      link('finance/comparison', 'Comparison', 'Comparación', read),
+      link(
+        'finance/reports',
+        'Reports',
+        'Informes',
+        read ||
+          (finance &&
+            can('currencies:read') &&
+            ((bills && can('suppliers:read') && can('expense_categories:read')) ||
+              (can('inventory:read') && can('catalog_entries:read') && can('prices:read')))),
+      ),
+    ] },
+  ].map(group => ({ ...group, links: group.links.filter(item => item.visible) })).filter(group => group.links.length)
+  const more = groups.flatMap(group => group.links)
   const settlements = [
     link('finance/obligations?kind=receivables', 'Collect a payment', 'Cobrar a un cliente',
       read && tx && ['finance_accounts:update', 'transactions:create', 'transactions:read', 'payment_methods:read', 'currencies:read'].every(can),
@@ -87,7 +94,7 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
       category: t('Configure Money', 'Configurar Dinero'), keywords: [t('Configure Money', 'Configurar Dinero')] }))
   const tasks: ReturnType<typeof link>[] = [...tabs.slice(1), ...more, ...actions, ...settlements]
   if (tx && can('transactions:read')) tasks.push(link('finance', 'Export to Excel', 'Exportar a Excel', true))
-  return { tabs, settlements, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
+  return { tabs, settlements, groups, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
 }
 
 export function useMoneyRecords(workspace: ShellWorkspace | null, locale: string, search: string) {
@@ -174,23 +181,38 @@ export function ActivityNavigation({
   locale,
   pathname,
   money,
-  onSearch,
 }: {
   title: string
   items: { href: string; label: string }[]
   locale: string
   pathname: string
   money?: ReturnType<typeof moneyLinks>
-  onSearch?: () => void
 }) {
   const es = locale === 'es'
-  const pending = /\/finance\/(obligations|receivables|payables|expected-expenses|debts|suppliers|settlements)(\/|$)/.test(pathname)
-  const current = money
-    ? items.find(item => item.href === pathname)
-      ?? (pending ? items.find(item => item.href.endsWith('/obligations')) : undefined)
-      ?? items[0]
-    : items.find(({ href }, index) => pathname === href || (index > 0 && pathname.startsWith(href + '/')))
+  const section = money?.more.find(item => pathname === item.href || pathname.startsWith(item.href + '/'))
+  const current = section ?? items.find(({ href }, index) =>
+    pathname === href || (index > 0 && pathname.startsWith(href + '/')))
+  const directory = section?.label ?? (pathname.includes('/finance/settlements/')
+    ? (es ? 'Liquidación' : 'Settlement')
+    : (es ? 'Explorar Dinero' : 'Explore Money'))
   const menu = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const header = document.querySelector('header')
+    const nav = menu.current
+    if (!header || !nav) return
+    const style = document.documentElement.style
+    const observer = new ResizeObserver(() => {
+      style.setProperty('--activity-header-height', header.offsetHeight + 'px')
+      style.setProperty('--activity-nav-height', nav.offsetHeight + 'px')
+    })
+    observer.observe(header)
+    observer.observe(nav)
+    return () => {
+      observer.disconnect()
+      style.removeProperty('--activity-header-height')
+      style.removeProperty('--activity-nav-height')
+    }
+  }, [])
   useEffect(() => {
     const close = (event: Event) => {
       menu.current?.querySelectorAll('details[open]').forEach(detail => {
@@ -208,7 +230,7 @@ export function ActivityNavigation({
     <a
       key={item.href}
       href={item.href}
-      aria-current={current === item ? 'page' : undefined}
+      aria-current={current === item ? (pathname === item.href ? 'page' : 'location') : undefined}
       className={
         'activity-link ' + (item === current ? 'chosen' : '')
       }
@@ -219,9 +241,11 @@ export function ActivityNavigation({
       {item.label}
     </a>
   )
-  const showRecord = money && (money.actions.length || money.settlements.length) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
-  const dropdown = (label: string, entries: { href: string; label: string }[]) => (
-    <details name="money-menu" className="relative" onKeyDown={event => {
+  const showRecord = money && (money.actions.length > 0 || money.settlements.length > 0) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
+  const dropdown = (label: string, groups: ReturnType<typeof moneyLinks>['groups']) => (
+    <details name="money-menu" onToggle={event => {
+      if (event.currentTarget.open) event.currentTarget.querySelector('.section-links')?.scrollTo(0, 0)
+    }} onKeyDown={event => {
       if (event.key === 'Escape') {
         event.currentTarget.open = false
         event.currentTarget.querySelector('summary')?.focus()
@@ -230,25 +254,30 @@ export function ActivityNavigation({
       <summary className="activity-link cursor-pointer">
         {label} ▾
       </summary>
-      <div className="absolute left-0 top-full max-h-money-menu w-64 max-w-overlay overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop">
-        {entries.map(render)}
+      <div className="section-links absolute left-0 top-full grid w-full max-w-3xl sm:grid-cols-3 overflow-y-auto rounded-md border border-border bg-background p-1 shadow-pop">
+        {groups.map(group => (
+          <div key={group.title}>
+            <p className="px-2 pt-2 font-semibold text-muted-foreground">{group.title}</p>
+            {group.links.map(render)}
+          </div>
+        ))}
       </div>
     </details>
   )
   return (
     <nav
       ref={menu}
-      className="activity-navigation sticky top-0 z-20 bg-background sm:top-(--topbar-h) print:hidden"
+      className="activity-navigation sticky top-0 z-20 bg-background sm:top-(--activity-offset) print:hidden"
       aria-label={title}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border py-1 text-sm font-medium">
-        <div className="mr-auto flex flex-wrap">
-          {money ? items.map(render) : dropdown(title + ' / ' + (current?.label ?? (es ? 'Detalle' : 'Details')), items)}
-        </div>
-        {(onSearch || showRecord) && <div className="ml-auto flex items-center gap-3">
-          {onSearch && <button type="button" className="min-h-11 underline" onClick={onSearch}>{es ? 'Buscar' : 'Search'}</button>}
-          {showRecord ? <RecordMoney money={money} es={es} /> : null}
-        </div>}
+        <div className="flex flex-wrap">{items.map(render)}</div>
+        {money && (money.groups.length > 0 || showRecord) && (
+          <div className="flex grow items-center gap-2">
+            {money.groups.length > 0 && dropdown(directory, money.groups)}
+            {showRecord && <div className="ml-auto"><RecordMoney money={money} es={es} /></div>}
+          </div>
+        )}
       </div>
     </nav>
   )

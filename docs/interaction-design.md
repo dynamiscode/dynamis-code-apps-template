@@ -2,6 +2,197 @@
 
 Apply these decisions to new and existing workflows, from public links to administration. This is a standalone template standard. It requires no installed skill. A route is an address, not a requirement for a separate screen.
 
+## Navigation contract for fixes and new features
+
+Before changing a route, list its user outcome, allowed roles, feature flags,
+workspace, entry points, parent, completion and return. Check every consumer of
+the shared control. Include deep links, mobile menus, search results, empty
+states, notifications and any old address that users may have saved.
+
+| Decision | Rule | Reject the change when |
+|---|---|---|
+| New domain | Give a recurring, independent area of work one workspace entry. Group by user goal. | A database entity or permission alone creates a sidebar link. |
+| Activity | Show frequent peer views directly. Group secondary destinations by purpose under a named control. | Search, hover, an unlabeled icon or prior data is the only way in. |
+| Configuration | Put defaults and access rules in Settings. Link to relevant settings from the task. | A user must visit configuration for routine work. |
+| Object action | Put the primary verb beside its object. Keep advanced operations reachable on touch. | Multiple controls perform the same action in one toolbar. |
+| Orientation | Name the workspace, activity and object where needed. Mark the exact page as current and distinguish a parent location. | A parent claims to be the current page or a closed menu hides the active activity. |
+| Scope | State the affected workspace, period, filters, selection and count when they affect the result. Name both workspaces for delegated changes. | Users cannot distinguish this page, selected rows and all matches before a bulk operation. |
+| Access | Derive links and search from the same feature and permission facts. Keep server authorization independent. | A restricted user sees private suggestions or loses their only permitted task. |
+| Return | Restore validated filters, sort, page, selection, focus and scroll within the same workspace. Provide a named fallback on direct entry. | Back loses work or switching workspaces carries record IDs, selections or drafts across boundaries. |
+
+For each changed journey, start at Home and repeat from a direct link. Exercise
+an authorized and restricted role, keyboard and touch, narrow and desktop widths,
+both locales, long names, no records, failure, retry and success where applicable.
+Check that the next action remains visible with menus closed and reachable with
+menus open. Remove redundant instructions before reducing text or hit areas.
+
+Record evidence for discovery, orientation, scope, completion and return.
+For each dimension give 0 for observed failure, 1 for partial success and 2
+for demonstrated success across applicable cases. Mark missing evidence pending.
+Publish a total only when all five dimensions have evidence. An access leak,
+lost data or unreachable task blocks acceptance regardless of score. Ask an
+independent reviewer to reproduce the weakest case, fix it in the shared owner,
+add a regression check and repeat on the final revision.
+
+## Regression cases for shared controls
+
+Choose the row that matches the change. Reproduce the failure at the boundary
+where state changes. Assert what the user can see or do after that transition.
+
+| Control | Exercise | Expected result |
+|---|---|---|
+| Navigation menu | Expand a group on a narrow screen and tap a destination once. Repeat with keyboard and Escape. | The first tap navigates. Escape closes the open group and restores focus to its trigger. |
+| View switcher | Filter a list, open a peer view, interrupt loading and retry. | Retry is keyboard reachable. The requested view and supported filters survive recovery. |
+| Selection toolbar | Select records, change the filter, then switch workspace. | The count describes the actual targets. No selection survives the workspace change. |
+| Record lookup | Enter a draft, interrupt a lookup and retry it. | Other inputs survive. A late result cannot replace a newer choice. |
+| Confirmation | Open the dialog at short viewport height and tab to the final action. | The action stays visible and identifies the effect even when the heading scrolls away. |
+
+## Responsive lists and reports
+
+Choose by the decision a reader makes. Apply the same rules to the main app
+and generated apps. Inventory affected consumers and starter templates first.
+
+- **Read or act on one record.** At narrow widths stack labelled values under
+  the row identity. Keep the primary action and selected fields readable without
+  horizontal scrolling. For reports reuse `ResponsiveTable` and `ResponsiveRow`
+  where available. Drive both layouts from the same ordered columns, keep the
+  row header fixed in the selection and omit column controls for empty sections.
+- **Compare across two axes.** Name the comparison that requires alignment.
+  Keep semantic row and column headers, units and totals. If comparison is
+  secondary, offer the reversible “Compare in table” toggle on narrow screens.
+  Confine horizontal scrolling to the matrix and support keyboard and touch.
+- **Preserve scope.** Keep the applied period, filters, currency groups and
+  selection clear when switching layouts. Distinguish page totals from all
+  matches. Follow a source link, then cancel or save and verify return to the
+  originating list or report with its validated state and focus restored.
+- **Sort where supported.** Show the active field and direction in both layouts.
+  Verify ascending and descending order across page boundaries and preserve
+  the sort when switching layouts or returning from a record.
+
+From the repository root run `node scripts/table-browser-fixture.mjs` once.
+Use the printed origin and synthetic accounts for all checks, then stop with Ctrl-C.
+For each affected app, [record rendered evidence](ux-review.md) separately.
+Exercise the generated output when a starter consumer changes. Compare narrow
+and desktop views with long labels, empty sections and populated rows. Check
+column changes, comparison, exact amounts, actions and return. Mark untested
+paths pending.
+
+## Location and return
+
+- Use the active route and its authorized data for the current record.
+  If the name is unavailable, use a localized object type. Never turn a
+  URL parameter into visible text. Check direct entry, failed loads and
+  a switch between records. Only link to parents the app actually serves.
+- Keep the workspace name and active activity visible after the header
+  wraps. Check both languages at 320px, 640×320 and desktop. Scroll down
+  and reopen each menu after reaching its last item. Verify the first
+  choice is visible, Escape returns focus and no sticky control covers
+  the focused item. Test actual browser zoom separately from reflow.
+- Use one page title. Give each group a distinct purpose. Keep return
+  links reachable by keyboard and restore focus to the initiating action.
+  Test both the main app and the smallest starter that supports the route.
+
+## Actions in compact lists
+
+For a new list or a change to an existing list, trace one real record at
+360px and desktop from discovery through completion and return.
+
+- Put the record link and its actions beside each other. Keep checkboxes,
+  menu triggers and other controls outside links. A person should be able
+  to open a file, inspect versions or download it without switching layouts.
+- Derive actions once per record from the same permissions in every layout.
+  Keep destructive actions under a named disclosure when they distract from
+  reading. Identify the subject and effect again before confirmation. Avoid
+  repeating the full warning in every collapsed row.
+- Name the available actions beside the record summary, before long
+  histories. For example, “Correct or cancel receivable” becomes
+  “Correct receivable” after a payment. Check the expanded controls
+  against the same permissions and record state as the label.
+- Start a confirmation from a record below the fold during review.
+  The choice must be visible and keyboard reachable immediately. If
+  other controls become unavailable, use the shared dialog. Focus the
+  safe action first. Dismiss with Escape and with Cancel in separate
+  runs. Both must return focus to the initiating control without
+  writing or losing the user's position. After a successful move,
+  identify the destination even if filters hide the moved record.
+- Test with two similar records. Open the first menu, close it and open the
+  second. Check visible focus, the accessible name and the exact target.
+  After sorting or filtering, an open action must never move to a different
+  record. WebMCP must reject hidden targets, including closed disclosures.
+- Preserve the selected identifiers across layout changes. Show scope and
+  count beside bulk actions. Test changing page and filtering separately.
+  When the set changes, explain what remains selected before a write.
+- If Clear removes the focused toolbar, return focus to Select or the
+  first visible enabled row checkbox in that list. Never move focus on a
+  background refresh or override a choice the user has already made.
+  With the keyboard, select a real row, clear it, check the count and
+  select again without tabbing through the page. Repeat in both layouts.
+- Check the actual generated route. A shared-looking template may expose
+  different actions, columns or data. Keep dependencies within the enabled
+  capability set and cover the smallest supported profile.
+- Keep wrapping, viewport limits and keyboard access in the shared
+  confirmation component. Test it without route styles using a long
+  translated name and a short viewport. Tab in both directions. Each
+  focused action must be visible without manual scrolling.
+
+## Forms with sensitive fields
+
+Set `method="post"` in the rendered HTML of both the app and starter.
+Never send credentials, verification codes or other sensitive fields by GET.
+A submit handler cannot prevent native submission before hydration. Preserve
+existing native POST actions. If sign-in requires JavaScript, keep its submit
+button disabled until the handler is ready.
+
+Interactive sign-in tests wait for the visible, enabled submit button
+in the email form. React internals cannot tell a user when to proceed.
+Keep the pre-hydration test separate so it can submit before readiness.
+
+Check the rendered form with scripts delayed or blocked, including Enter.
+After hydration, verify retry and return to the intended page. Use synthetic
+data and keep sensitive values out of URLs, logs and test evidence.
+
+## Forms that change with a choice
+
+Apply these checks to new forms and fixes in both the app and its starter.
+
+- Keep the subject and required decision visible. For a short set of
+  mutually exclusive choices, use one labelled radio group. Reveal only
+  fields needed by the chosen path. See [Microsoft Fluent radio groups](https://fluent2.microsoft.design/components/web/react/core/radiogroup/usage)
+  and [IBM Carbon forms](https://www.carbondesignsystem.com/building-blocks/core/patterns/forms).
+- Keep inactive values in the local draft for switching back. Exclude
+  them from validation, review and submission. Changing the choice after
+  review requires a fresh preview. Check both directions with filled fields.
+- Use the shared field components where possible. Apply `NATIVE_FIELD_CLASS`
+  to standalone native text inputs and selects that need the standard form
+  treatment. `FIELD_CLASS` only sizes controls. Check empty, focused, invalid
+  and disabled states in both themes. Avoid double borders on composed fields.
+- Lock the reviewed values while saving. After a lost response, keep the
+  original request and identifier for verification. A later access denial
+  cannot establish whether the earlier write committed. After confirmed
+  success, retry a failed read without submitting the change again.
+- Test with the response dropped after commit. Close, reopen, lose access,
+  restore access and verify the actual record and every related effect once.
+  State whether drafts survive route changes, reload and workspace switches.
+- Change the draft owner while the editor remains mounted. Replace every
+  field before the next owner can see or store it. Start with a fully
+  populated draft and switch to empty, partial and unavailable storage.
+  Return to the first owner and verify its original values. Test discard
+  and save separately.
+
+## Settings with multiple editors
+
+- Name the fields each save owns. In AI settings, configuration saves
+  connection, access, modes and budgets together. Provider and model
+  management actions have their own writes. Save skills owns skill choices.
+  Confirm and save exceptions owns eligible actions and member grants.
+- Keep drafts local to the workspace across section changes and Back.
+  Saving or refreshing one editor must preserve every other draft. Guard
+  exits and reloads while any editor has changes. Disable discard during
+  a pending write. Test Stay and Discard with two edited sections.
+- Show error counts on affected sections. Select the first invalid section
+  before focusing its visible error or control. Verify keyboard access and
+  narrow layouts in both languages.
+
 ## Choose by task
 
 | Need | First choice | Escalate when |

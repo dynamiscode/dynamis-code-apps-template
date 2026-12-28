@@ -6,6 +6,7 @@ import { cn } from '../lib/utils'
 import { focusRingClass } from './ui/class-names'
 import { activeSettings, factsFromWorkspace, scopeTarget, visiblePages, visibleScopeGroups } from '../settings/facts'
 import { SettingsIcon } from '../settings/icons'
+import { SectionMenu } from './SectionMenu'
 import { SettingsLink } from '../settings/SettingsLink'
 import type { SettingsScopeMeta } from '../settings/types'
 
@@ -69,7 +70,7 @@ export function SettingsNav({ workspaceId, onSelect, variant = 'sidebar' }: { wo
 
   const renderScope = (scope: SettingsScopeMeta) => {
     const danger = scope.id === 'danger'
-    const headingId = `settings-nav-${scope.id}`
+    const headingId = `settings-nav-${variant}-${scope.id}`
     const noteId = `${headingId}-note`
     const pages = pagesByScope.get(scope.id) ?? []
     const hubTarget = scope.path ? scopeTarget(scope.id, facts) : null
@@ -120,6 +121,7 @@ export function SettingsNav({ workspaceId, onSelect, variant = 'sidebar' }: { wo
     )
   }
 
+  // Previous layout, superseded by the grouped section menu below.
   // Compact (<lg) row above content: same links/active booleans, flat
   // (no scope headings, so no duplicate heading ids with the sidebar
   // copy). aria-current stays sidebar-only — on mobile the drawer
@@ -127,35 +129,15 @@ export function SettingsNav({ workspaceId, onSelect, variant = 'sidebar' }: { wo
   // copies would duplicate aria-current; compact carries visual
   // active styling only.
   if (variant === 'compact') {
+    const scope = orderedScopes.find(item => item.id === active.scope)
     return (
-      <nav aria-label={labels.settingsNav}>
-        <ul className="flex list-none gap-1 overflow-x-auto p-0">
-          <li className="shrink-0">{backToWorkspace()}</li>
-          <li>
-            <SettingsLink
-              workspaceId={workspaceId}
-              path="/workspaces/$workspaceId/settings"
-              activeOptions={{ exact: true }}
-              className={cn(linkClass(pathname === settingsHref), 'shrink-0 whitespace-nowrap')}
-            >
-              <Settings size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />{labels.settings}
-            </SettingsLink>
-          </li>
-          {orderedScopes.flatMap((scope) => (pagesByScope.get(scope.id) ?? []).map((page) => (
-            <li key={page.id}>
-              <SettingsLink
-                workspaceId={workspaceId}
-                path={page.path}
-                activeOptions={{ exact: true }}
-                className={cn(linkClass(active.page?.id === page.id, scope.id === 'danger'), 'shrink-0 whitespace-nowrap')}
-              >
-                <SettingsIcon iconKey={page.icon ?? page.id} size={16} />
-                {page.label[locale]}
-              </SettingsLink>
-            </li>
-          )))}
-        </ul>
-      </nav>
+      <SectionMenu key={pathname} title={labels.settings} current={(active.page ?? scope)?.label[locale]}>
+        <nav aria-label={labels.settingsNav}>
+          {backToWorkspace()}
+          {overview()}
+          {orderedScopes.map(renderScope)}
+        </nav>
+      </SectionMenu>
     )
   }
 

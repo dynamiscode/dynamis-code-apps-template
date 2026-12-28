@@ -21,13 +21,15 @@ export type CommandDestination = { label: string; href: string; icon?: LucideIco
 
 const LABELS = createLabels({
   title: 'Command palette',
-  placeholder: 'Go to…',
+  placeholder: 'Find a page, task or setting',
+  search: 'Search',
   empty: 'No destinations match.',
   close: 'Close command palette',
   open: 'Open command palette',
 }, {
   title: 'Paleta de comandos',
-  placeholder: 'Ir a…',
+  placeholder: 'Buscar página, tarea o ajuste',
+  search: 'Buscar',
   empty: 'Ningún destino coincide.',
   close: 'Cerrar paleta de comandos',
   open: 'Abrir paleta de comandos',
@@ -87,12 +89,13 @@ export function CommandPalette({ destinations, locale, triggerRef }: { destinati
         variant="ghost"
         size="sm"
         className="min-h-11 gap-2"
-        aria-label={labels.open}
-        aria-keyshortcuts="Meta+K"
+        aria-label={`${labels.search} · ${labels.open}`}
+        aria-keyshortcuts="Meta+K Control+K"
         onClick={() => setOpen(true)}
       >
         <Search size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-        <span aria-hidden="true"><Kbd>⌘K</Kbd></span>
+        <span className="hidden lg:inline">{labels.search}</span>
+        <span className="hidden xl:inline" aria-hidden="true"><Kbd>⌘K</Kbd></span>
       </Button>
       <Dialog
         open={open}

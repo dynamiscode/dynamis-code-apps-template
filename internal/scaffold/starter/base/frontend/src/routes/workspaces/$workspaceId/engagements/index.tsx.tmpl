@@ -1,3 +1,4 @@
+import { RecordViews } from '../../../../components/RecordViews'
 import { Table } from '../../../../components/ui/table'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../../components/FilterCondition'
@@ -6,11 +7,13 @@ import { badgeVariants } from '../../../../components/ui/badge'
 import { Select } from '../../../../components/ui/select'
 import { Input as ShadcnInput, InputClear, InputGroup } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { Dialog } from '../../../../components/ui/dialog'
 import { loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import { NewEngagementContent } from './new'
+import { loginReturnTo, safeReturnTo } from '../../../../lib/auth-redirects'
+import { loginForPanel, usePanelReturn } from './-engagement-draft'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
@@ -55,6 +58,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     name: 'Name',
     client: 'Client',
     create: 'Create engagement', close: 'Close', loading: 'Loading…', loadFailed: 'Unable to load the form. Try again.', retry: 'Try again',
+    sessionExpired: 'Your session expired. Reopen the form after signing in.',
+    signIn: 'Sign in',
     manageStages: 'Manage stages',
     addOpenStage: 'Add an open stage',
     addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
@@ -74,7 +79,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectStage: 'Select an open stage',
     bulkConfirm: 'I confirm this stage move.',
     bulkMoveSelected: 'Move selected',
-    bulkSelected: '{count} selected',
+    bulkSelected: '{count} selected on this page',
     bulkRequiresJs: 'JavaScript is required to select and move engagements.',
     bulkSelectRow: 'Select {name}',
     invalidMove: 'This stage move is not valid. Review the selection and try again.',
@@ -112,6 +117,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     name: 'Nombre',
     client: 'Cliente',
     create: 'Crear gestión', close: 'Cerrar', loading: 'Cargando…', loadFailed: 'No se pudo cargar el formulario. Vuelve a intentarlo.', retry: 'Volver a intentar',
+    sessionExpired: 'Tu sesión caducó. Vuelve a abrir el formulario después de iniciar sesión.',
+    signIn: 'Iniciar sesión',
     manageStages: 'Gestionar etapas',
     addOpenStage: 'Añadir una etapa abierta',
     addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
@@ -131,7 +138,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     selectStage: 'Selecciona una etapa abierta',
     bulkConfirm: 'Confirmo este cambio de etapa.',
     bulkMoveSelected: 'Mover seleccionadas',
-    bulkSelected: '{count} seleccionados',
+    bulkSelected: '{count} seleccionados en esta página',
     bulkRequiresJs: 'Se necesita JavaScript para seleccionar y mover gestiones.',
     bulkSelectRow: 'Seleccionar {name}',
     invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
@@ -194,7 +201,9 @@ function sortHref(path: string, search: EngagementsSearch, key: string): string 
   return hrefFor(path, search, { sort: key, direction: descending ? 'desc' : 'asc', page: 1 })
 }
 
-function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
+function NewEngagementDialog({ workspaceId, panelKey, panelTarget, labels, onClose, onCreated }: {
+  panelKey: string | null
+  panelTarget: string
   workspaceId: number
   labels: Record<string, string>
   onClose: () => void
@@ -204,6 +213,7 @@ function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
+  const cancelRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     let active = true
@@ -211,18 +221,23 @@ function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
     void loadNewEngagement({ data: { workspaceId } }).then((result) => {
       if (!active) return
       if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`
+        if (!loginForPanel(panelKey, panelTarget)) setData(result)
       } else setData(result)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [workspaceId, attempt])
+  }, [workspaceId, attempt, panelKey, panelTarget])
 
   return (
-    <Dialog open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
-      {failed ? (
+    <Dialog open onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+      {data?.status === 'signed-out' ? (
+        <div role="alert">
+          <p>{labels.sessionExpired}</p>
+          <a className={buttonVariants({ className: 'mt-4 min-h-11' })} href={loginReturnTo(safeReturnTo(panelTarget))}>{labels.signIn}</a>
+        </div>
+      ) : failed ? (
         <div role="alert"><p>{labels.loadFailed}</p><button type="button" onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</button></div>
       ) : data ? (
-        <NewEngagementContent data={data} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} onBusyChange={setBusy} />
+        <NewEngagementContent data={data} panelTarget={panelTarget} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} cancelRef={cancelRef} onBusyChange={setBusy} />
       ) : <p role="status">{labels.loading}</p>}
     </Dialog>
   )
@@ -237,7 +252,12 @@ function WorkspaceEngagementsPage() {
   const [selected, setSelected] = useState<string[]>([])
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
+  const okContext = data.status === 'ok' ? data.engagements : null
+  const panelTarget = okContext ? hrefFor(`/workspaces/${okContext.workspaceId}/engagements`, search, {}) : ''
+  const panelAllowed = Boolean(okContext?.canCreate && okContext.stages.some(stage => !stage.archived && stage.kind === 'open'))
+  const { open: createOpen, setOpen: setCreateOpen, key: panelKey } = usePanelReturn(
+    rootData?.shell?.user.id, okContext?.workspaceId ?? 0, panelTarget, panelAllowed,
+  )
   const [setupSaved, setSetupSaved] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterFields, setFilterFields] = useState<('stage' | 'assignee')[]>([])
@@ -289,6 +309,18 @@ function WorkspaceEngagementsPage() {
   const itemAssignee = (id: string) =>
     context.members.find((m) => m.id === id)?.email ?? labels.unassigned
   const movable = context.engagements.filter((e) => e.canUpdate)
+  const engagementSelection = (engagement: typeof movable[number]) => engagement.canUpdate ? (
+    <Checkbox
+      checked={selected.includes(engagement.id)}
+      disabled={moveBusy}
+      onChange={(event) =>
+        setSelected((prev) => event.target.checked
+          ? [...prev, engagement.id]
+          : prev.filter((id) => id !== engagement.id))
+      }
+      aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
+    />
+  ) : null
   const activeStages = context.stages.filter((s) => !s.archived)
   const openStages = activeStages.filter((s) => s.kind === 'open')
   const needsOpenStage = openStages.length === 0
@@ -585,6 +617,12 @@ function WorkspaceEngagementsPage() {
               ) : null}
               {context.selectable ? <noscript><p>{labels.bulkRequiresJs}</p></noscript> : null}
 
+              <RecordViews locale={locale} records={context.engagements.map(item => ({
+                href: pagePath + '/' + item.id, name: item.name,
+                context: [item.clientName, itemAssignee(item.assigneeId)].filter(Boolean).join(' · '),
+                value: itemStage(item.stageId),
+                selection: context.selectable && engagementSelection(item),
+              }))}>
               <div className="overflow-x-auto rounded-sm">
                 <Table aria-label={labels.title}>
                   <thead>
@@ -626,23 +664,7 @@ function WorkspaceEngagementsPage() {
                   <tbody>
                     {context.engagements.map((engagement) => (
                       <tr key={engagement.id}>
-                        {context.selectable ? (
-                          <td>
-                            {engagement.canUpdate ? (
-                              <Checkbox
-                                checked={selected.includes(engagement.id)}
-                                onChange={(event) =>
-                                  setSelected((prev) =>
-                                    event.target.checked
-                                      ? [...prev, engagement.id]
-                                      : prev.filter((id) => id !== engagement.id),
-                                  )
-                                }
-                                aria-label={labels.bulkSelectRow.replace('{name}', engagement.name)}
-                              />
-                            ) : null}
-                          </td>
-                        ) : null}
+                        {context.selectable && <td>{engagementSelection(engagement)}</td>}
                         <td>
                           <a className="underline underline-offset-4" href={`${pagePath}/${engagement.id}`}>
                             {engagement.name}
@@ -665,6 +687,7 @@ function WorkspaceEngagementsPage() {
                   </tbody>
                 </Table>
               </div>
+              </RecordViews>
             </>
           )}
 
@@ -695,8 +718,8 @@ function WorkspaceEngagementsPage() {
           ) : null}
         </>
       )}
-      {createOpen ? (
-        <NewEngagementDialog workspaceId={workspaceId} labels={labels} onClose={() => setCreateOpen(false)} onCreated={() => { setSetupSaved(false); setCreateOpen(false); void router.invalidate() }} />
+      {createOpen && context.canCreate ? (
+        <NewEngagementDialog workspaceId={workspaceId} panelKey={panelKey} panelTarget={panelTarget} labels={labels} onClose={() => setCreateOpen(false)} onCreated={() => { setSetupSaved(false); setCreateOpen(false); void router.invalidate() }} />
       ) : null}
     </div>
   )

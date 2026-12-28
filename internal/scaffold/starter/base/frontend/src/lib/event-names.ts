@@ -1,0 +1,37 @@
+const eventNames = new Map<string, { en: string; es: string }>([
+  ['webhooks_list', { en: 'View webhooks', es: 'Consultar webhooks' }],
+  ['webhook_deliveries_list', { en: 'View delivery history', es: 'Consultar historial de entregas' }],
+  ['workspace_audit_list', { en: 'View audit history', es: 'Consultar historial de auditoría' }],
+  ['client.created', { en: 'Create client', es: 'Crear cliente' }],
+  ['client.updated', { en: 'Update client', es: 'Actualizar cliente' }],
+  ['engagement.created', { en: 'Create engagement', es: 'Crear gestión' }],
+  ['engagement.assignee_updated', { en: 'Change assignee', es: 'Cambiar responsable' }],
+  ['file.uploaded', { en: 'Upload file', es: 'Subir archivo' }],
+  ['invitation.created', { en: 'Create invitation', es: 'Crear invitación' }],
+  ['workspace.member.added', { en: 'Add member', es: 'Agregar miembro' }],
+  ['workspace.member.removed', { en: 'Remove member', es: 'Eliminar miembro' }],
+  ['workspace.member.role_changed', { en: 'Change member role', es: 'Cambiar rol del miembro' }],
+  ['workspace.member.roles_changed', { en: 'Change member roles', es: 'Cambiar roles del miembro' }],
+  ['workspace.member.denied', { en: 'Member change denied', es: 'Cambio de miembro denegado' }],
+  ['invitation.create', { en: 'Create invitation', es: 'Crear invitación' }],
+  ['invitation.resend', { en: 'Resend invitation', es: 'Reenviar invitación' }],
+  ['invitation.revoke', { en: 'Revoke invitation', es: 'Revocar invitación' }],
+  ['invitation.resent', { en: 'Resend invitation', es: 'Reenviar invitación' }],
+  ['invitation.revoked', { en: 'Revoke invitation', es: 'Revocar invitación' }],
+  ['invitation.accepted', { en: 'Accept invitation', es: 'Aceptar invitación' }],
+  ['invitation.expired', { en: 'Invitation expired', es: 'Invitación vencida' }],
+  ['managed_workspace_invitation.created', { en: 'Managed workspace invitation created', es: 'Invitación a espacio administrado creada' }],
+  ['managed_workspace_invitation.resent', { en: 'Managed workspace invitation resent', es: 'Invitación a espacio administrado reenviada' }],
+  ['managed_workspace_invitation.accepted', { en: 'Managed workspace invitation accepted', es: 'Invitación a espacio administrado aceptada' }],
+  ['managed_workspace_invitation.declined', { en: 'Managed workspace invitation declined', es: 'Invitación a espacio administrado rechazada' }],
+  ['managed_workspace_invitation.expired', { en: 'Managed workspace invitation expired', es: 'Invitación a espacio administrado vencida' }],
+  ['managed_workspace_invitation.revoked', { en: 'Managed workspace invitation revoked', es: 'Invitación a espacio administrado revocada' }],
+  ['managed_workspace_invitation.delivery_submitted', { en: 'Managed workspace invitation sent for delivery', es: 'Invitación a espacio administrado enviada para entrega' }],
+  ['managed_workspace_invitation.delivery_failed', { en: 'Managed workspace invitation delivery failed', es: 'Invitación a espacio administrado con error de envío' }],
+  ['session.created', { en: 'Start session', es: 'Iniciar sesión' }],
+  ['transactions.entry.created', { en: 'Record transaction', es: 'Registrar movimiento' }],
+])
+
+export function eventName(code: string, locale: 'en' | 'es') {
+  return eventNames.get(code)?.[locale]
+}

@@ -1,3 +1,4 @@
+import { EventCell, EventName, eventTableClass } from '../../../../components/EventCell'
 import { defineSettingsPage } from '../../../../settings/types'
 import { createFileRoute, Link, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../lib/route-boundaries'
@@ -185,7 +186,7 @@ function AuditHistoryView({ data, workspaceId, columns: initialColumns }: { data
       id: 'event',
       header: labels.event,
       accessorFn: (event) => event.eventType,
-      cell: ({ row }) => <code>{row.original.eventType}</code>,
+      cell: ({ row }) => <EventName code={row.original.eventType} locale={locale} visibleAction={auditColumns.some(column => column.id === 'action') ? auditOperation(row.original) : undefined} />,
     },
     actor: {
       id: 'actor',
@@ -295,13 +296,8 @@ function AuditHistoryView({ data, workspaceId, columns: initialColumns }: { data
               onColumnsChange={setColumns}
             />
           </div> : null}
-          <div
-            className="max-w-full overflow-x-auto"
-            role="region"
-            tabIndex={0}
-            aria-label={labels.title}
-          >
-            <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass}`}>
+          <div className="@container">
+            <table className={`${eventTableClass} w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass}`}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>
@@ -318,12 +314,9 @@ function AuditHistoryView({ data, workspaceId, columns: initialColumns }: { data
                   return (
                     <tr key={`${event.createdAt}-${event.eventType}-${index}`}>
                       {row.getAllCells().map((cell) => (
-                        <td
-                          key={cell.id}
-                          className={cell.column.id === 'time' ? 'min-w-40' : 'min-w-32 max-w-64 whitespace-normal wrap-anywhere'}
-                        >
+                        <EventCell key={cell.id} field={cell.column.id} label={cell.column.columnDef.header as string}>
                           <table.FlexRender cell={cell} />
-                        </td>
+                        </EventCell>
                       ))}
                     </tr>
                   )

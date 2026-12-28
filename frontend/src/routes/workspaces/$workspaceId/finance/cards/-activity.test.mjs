@@ -3,12 +3,14 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 let search, data
+const useParams = () => ({ workspaceId: '1', cardId: '2' })
 mock.module('@tanstack/react-router', () => ({
+  useParams,
   createFileRoute: () => options => ({
     options,
     useSearch: () => search,
     useLoaderData: () => ({ status: 'ok', csrf: 'test', data }),
-    useParams: () => ({ workspaceId: '1', cardId: '2' }),
+    useParams,
   }),
   useNavigate: () => () => {},
   useRouter: () => ({}),

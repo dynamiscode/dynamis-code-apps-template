@@ -555,7 +555,7 @@ function ClientDetailPage() {
                   {bookingResult.data.bookings.map((booking) => (
                     <li key={booking.id} className="flex flex-col gap-2">
                       <a className="block break-words underline underline-offset-2" href={booking.status === 'group'
-                        ? `${base}/scheduling?groupSession=${encodeURIComponent(booking.id)}`
+                        ? `${base}/scheduling?${bookingParams({ groupSession: booking.id, client: clientId, period: search.bookings ? search.period : 'upcoming', page: String(search.bookings ? search.booking_page : 1) })}`
                         : `${base}/scheduling?${new URLSearchParams({
                           client: clientId, ...(search.list ? { list: search.list } : {}),
                           period: search.bookings ? search.period : 'upcoming',

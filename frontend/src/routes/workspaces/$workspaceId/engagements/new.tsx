@@ -4,9 +4,9 @@ import { Combobox } from '../../../../components/ui/combobox'
 import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useImperativeHandle, type Ref, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, Link, useBlocker, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { UserPlus } from 'lucide-react'
 import { z } from 'zod'
@@ -22,7 +22,8 @@ import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { settingsPageById } from '../../../../settings-manifest.gen'
 import { SettingsLink } from '../../../../settings/SettingsLink'
-import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { engagementEntry, useEngagementDraft } from './-engagement-draft'
 import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelClass, pageStackClass} from '../../../../lib/table-classes'
 
 
@@ -31,6 +32,7 @@ const LABELS = withCommonLabels({
   create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
   name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
   noClients: 'There are no clients yet. Create a client before creating engagements.',
+  askForClient: 'No clients are available. Ask a workspace administrator to add a client.',
   noClientMatches: 'No clients match your search.', newClient: 'New client',
   stage: 'Stage', selectStage: 'Select an open stage',
   noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
@@ -53,11 +55,13 @@ const LABELS = withCommonLabels({
   clearClient: 'Clear client', cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
   forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
-  unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
+  unsaved: 'Discard the engagement draft?', discard: 'Discard changes', keepEditing: 'Keep editing',
+  clientDraft: 'Discard the client draft?', bothDrafts: 'Discard the client and engagement drafts?',
 }, {
   create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
   name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
   noClients: 'Aún no hay clientes. Crea un cliente antes de crear gestiones.',
+  askForClient: 'No hay clientes disponibles. Pide a un administrador del espacio de trabajo que añada un cliente.',
   noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
   stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
   noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
@@ -80,7 +84,8 @@ const LABELS = withCommonLabels({
   clearClient: 'Borrar cliente', cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
-  unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+  unsaved: '¿Descartar el borrador de la gestión?', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+  clientDraft: '¿Descartar el borrador del cliente?', bothDrafts: '¿Descartar los borradores del cliente y de la gestión?',
 })
 
 
@@ -88,12 +93,11 @@ const LABELS = withCommonLabels({
 // chrome stays mounted while this route's loader/suspense settles.
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
-// page: string-only as manual (numeric input -> undefined), then positive integer.
 const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
 const newEngagementSearchSchema = z.object({
   client: textParam,
   q: textParam,
-  page: z.string().transform((value) => Number(value)).pipe(z.number().int().positive()).optional().catch(undefined).prefault(undefined),
+  page: z.union([z.string(), z.number()]).transform(Number).pipe(z.number().int().positive()).optional().catch(undefined).prefault(undefined),
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
@@ -103,12 +107,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: { client?: string; q?: string; page?: number }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`
     if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(newEngagementOptions({ workspaceId, client: deps.client, q: deps.q, page: deps.page }))
     if (result.status === 'signed-out') {
-      throwSignedOut({ returnTo })
+      throwSignedOut({ returnTo: engagementEntry(workspaceId, deps) })
     }
     return result
   },
@@ -133,16 +136,23 @@ function NewEngagementPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
+  return <NewEngagementContent key={engagementEntry(routeWorkspaceId, search)} workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
 }
 
-export function NewEngagementContent({ workspaceIdNum, loaderData, params, search, onCreated, onClose, onBusyChange }: {
+export function NewEngagementContent(props: Parameters<typeof EngagementForm>[0]) {
+  const actor = getRouteApi('__root__').useLoaderData()?.shell?.user.id
+  return <EngagementForm key={`${actor}:${props.params.workspaceId}`} {...props} />
+}
+
+function EngagementForm({ workspaceIdNum, loaderData, params, panelTarget, search, onCreated, onClose, cancelRef, onBusyChange }: {
+  panelTarget?: string
   workspaceIdNum: number
   loaderData: NewEngagementView
   params: { workspaceId: string }
   search: { client?: string; q?: string; page?: number }
   onCreated?: () => void
   onClose?: () => void
+  cancelRef?: Ref<() => void>
   onBusyChange?: (busy: boolean) => void
 }) {
   const navigate = useNavigate()
@@ -156,6 +166,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
     newEngagementOptions({ workspaceId: workspaceIdNum, client: search.client, q: search.q, page: search.page }),
   )
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  const rootData = getRouteApi('__root__').useLoaderData()
   const locale = useLocale()
   const initial = data.status === 'ok' ? data : null
   const labels = applyWorkspaceTerms(LABELS[locale], locale, initial?.context.workItemLabelSingular, initial?.context.workItemLabelPlural)
@@ -189,7 +200,10 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
-  const backHref = engagementsPath
+  const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
+  const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
+  const backHref = canRead ? engagementsPath : workspacePath
+  const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
   const serverStages = data.status === 'ok' ? data.stages : []
 
   const form = useAppForm(busyFormOptions({
@@ -202,15 +216,17 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           data: { workspaceId, csrf, body: value },
         })
         if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
+          draft.clear()
           setSubmitted(true)
           if (onCreated) { onCreated(); return }
           const engagement = outcome.result.engagement
           // Write-only creators cannot read the list, so return them home.
           await navigate(engagement.id
-            ? { to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } }
-            : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
+            ? { ignoreBlocker: true, to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } }
+            : { ignoreBlocker: true, to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
+        if (outcome.status === 401) return reauthenticate()
         if (outcome.problem) {
           applyProblem({
             problem: outcome.problem, status: outcome.status,
@@ -227,7 +243,6 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             setFieldErrors,
             fieldErrorCodes: ['engagement-invalid'],
             fallback: labels.failure, setError,
-            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`),
           })
         } else setError(labels.failure)
       } catch {
@@ -238,7 +253,22 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   // Busy spanned the whole JS submit, including the navigation after success:
   // busyKey covers the in-flight submit (helper clears it in finally); the
   // submitted latch keeps busy set until that navigation lands.
-  const busy = busyKey !== null || submitted
+  const draft = useEngagementDraft(rootData?.shell?.user.id, workspaceId, panelTarget ?? search, initial, (saved, client, stageId) => {
+    form.setFieldValue('name', saved.name)
+    form.setFieldValue('notes', saved.notes)
+    form.setFieldValue('clientId', client?.id ?? '')
+    form.setFieldValue('stageId', stageId)
+    setSelectedClient(client ?? null)
+    setFieldErrors({
+      client: saved.clientId && !client ? labels.invalidClient : undefined,
+      stage: saved.stageId && !stageId ? labels.invalidStage : undefined,
+    })
+    if (canCreateClient && saved.nested === true) setNewClientOpen(true)
+  })
+  function reauthenticate() {
+    if (!draft.resume(form.state.values)) setError(labels.failure)
+  }
+  const busy = busyKey !== null || submitted || draft.checking || draft.redirecting
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const clientId = useSelector(form.store, (state) => state.values.clientId)
   const notesValue = useSelector(form.store, (state) => state.values.notes)
@@ -246,35 +276,23 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   // first open stage), so an untouched form is clean.
   const dirty = useSelector(form.store, (state) =>
     state.values.name !== '' || state.values.clientId !== (initial?.selectedClient?.id ?? '') || state.values.stageId !== (initial?.stages[0]?.id ?? '') || state.values.notes !== '')
-  const showDirtyWarning = dirty && !busy && !submitted
-  // ROUTER-37: block client-side nav while dirty, surfacing the same discard
-  // dialog. The native beforeunload effect below stays the document-nav guard
-  // (enableBeforeUnload:false); clean/busy/submitted keeps showDirtyWarning
-  // false, so clean and post-success navigation stay free.
   const shouldBlockNav = useCallback(() => true, [])
   const blocker = useBlocker({
     shouldBlockFn: shouldBlockNav,
-    disabled: !showDirtyWarning || Boolean(onClose),
-    enableBeforeUnload: false,
+    disabled: !dirty || submitted || newClientOpen || draft.redirecting,
     withResolver: true,
   })
   useEffect(() => {
-    if (blocker.status === 'blocked') setConfirmDiscard(true)
-  }, [blocker.status])
+    if (blocker.status !== 'blocked') return
+    if (busy) blocker.reset()
+    else setConfirmDiscard(true)
+  }, [blocker, busy])
 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) { setAdvancedOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
 
-  useEffect(() => {
-    if (!showDirtyWarning) return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [showDirtyWarning])
+  useImperativeHandle(cancelRef, () => onCancel)
 
   const stageContextQuery = useQuery({
     ...engagementStagesOptions({ workspaceId }),
@@ -287,37 +305,44 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }
 
   function guardDiscard(event: MouseEvent) {
-    if (!dirty || busy) return
+    if (!dirty && !(busy || newClientOpen)) return
     event.preventDefault()
-    setConfirmDiscard(true)
+    onCancel()
   }
 
   function onCancel() {
-    if (busy) return
-    if (onClose) { onClose(); return }
+    if (busy || newClientOpen) return
     if (dirty) { setConfirmDiscard(true); return }
-    void navigate({ to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } })
+    leave()
+  }
+
+  function leave() {
+    draft.clear()
+    if (onClose) { onClose(); return }
+    void navigate({
+      to: canRead ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
+      params, ignoreBlocker: true,
+    })
   }
 
   function onDiscard(event: MouseEvent) {
+    draft.clear()
+    event.preventDefault()
     setConfirmDiscard(false)
-    if (blocker.status === 'blocked') {
-      // Proceed to the blocked destination instead of the anchor's href.
-      event.preventDefault()
-      blocker.proceed()
-    }
+    if (blocker.status === 'blocked') blocker.proceed()
+    else leave()
   }
 
   function onKeepEditing() {
     setConfirmDiscard(false)
     if (blocker.status === 'blocked') blocker.reset()
-    nameRef.current?.focus()
+    requestAnimationFrame(() => nameRef.current?.focus())
   }
 
   const searchClients = useCallback(async (query: string) => {
     const result = await loadNewEngagement({ data: { workspaceId, q: query.trim() || undefined, page: 1 } })
     if (result.status === 'signed-out') {
-      goToLogin(`${workspacePath}/engagements/new`)
+      reauthenticate()
       throw new Error('signed-out')
     }
     if (result.status === 'denied') throw new Error('new-engagement-denied')
@@ -332,7 +357,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }, [workspaceId, workspacePath, knownClients, createdClients])
 
   const stages = serverStages
-  const stageContext = stageContextQuery.data?.status === 'ok' ? stageContextQuery.data.context : null
+  const stageContext = stages.length === 0 && stageContextQuery.data?.status === 'ok' ? stageContextQuery.data.context : null
   const knownActiveStages = stageContext ? stageContext.stages.filter((stage) => !stage.archived) : null
   const openStages = knownActiveStages ? knownActiveStages.filter((stage) => stage.kind === 'open') : stages
   const noOpenStage = openStages.length === 0
@@ -344,7 +369,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
     const header = !onClose ? (
       <>
         <p>
-          <Link className="text-primary underline underline-offset-4" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
+          <a href={backHref} className="text-primary underline underline-offset-4">{backLabel}</a>
         </p>
         <div>
           <h1 className={headingPageClass}>{labels.create}</h1>
@@ -369,7 +394,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             locale={locale}
             canReadStages
             onSaved={() => { void queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId }] }) }}
-            onCreate={() => window.location.reload()}
+            onCreate={() => { void queryClient.invalidateQueries({ queryKey: ['new-engagement', { workspaceId }] }) }}
           />
         ) : (
           <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-card text-card-foreground">
@@ -396,7 +421,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       {!onClose ? (
         <>
           <p>
-            <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
+            <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{backLabel}</a>
           </p>
           <div>
             <h1 className={headingPageClass}>{labels.create}</h1>
@@ -411,12 +436,10 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
         </div>
       ) : null}
 
+      {draft.restored && <p role="status">{locale === 'es' ? 'Borrador restaurado. Revisa los datos antes de crear la gestión.' : 'Draft restored. Review the details before creating the engagement.'}</p>}
       {confirmDiscard ? (
-        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
-          <div>
-            <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
-            <p id="discard-body" className="mt-1 text-sm">{labels.unsaved}</p>
-          </div>
+        <div role="alertdialog" aria-labelledby="discard-title" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
+          <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
           <div className="flex flex-wrap gap-2">
             <a
               href={backHref}
@@ -438,7 +461,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       ) : null}
 
 
-      <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
+      <section inert={confirmDiscard} aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
         <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
@@ -494,12 +517,12 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
                       aria-describedby={fieldErrors.client ? 'engagement-client-error' : undefined}
                       triggerLabel={labels.searchClients}
                       clearLabel={labels.clearClient}
-                      emptyMessage={clientQuery.trim() ? labels.noClientMatches : labels.noClients}
+                      emptyMessage={clientQuery.trim() ? labels.noClientMatches : canCreateClient ? labels.noClients : labels.askForClient}
                       loadingMessage={labels.loading}
                       loadErrorMessage={labels.failure}
                       className={FIELD_CLASS}
                       error={Boolean(fieldErrors.client)}
-                      footer={(
+                      footer={canCreateClient && (
                         <button
                           type="button"
                           disabled={busy}
@@ -575,9 +598,13 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           </form>
         </div>
       </section>
-      <NewClientDialog
+      {canCreateClient && <NewClientDialog
         open={newClientOpen}
-        onClose={() => setNewClientOpen(false)}
+        parentDraft={{ dirty, labels, key: draft.key, on401: () => draft.resume({ ...form.state.values, nested: true }), redirecting: draft.redirecting, clear: draft.clear }}
+        onClose={() => {
+          draft.finishClient(form.state.values.clientId)
+          setNewClientOpen(false)
+        }}
         workspaceId={workspaceId}
         csrf={csrf}
         returnTo={`${engagementsPath}/new`}
@@ -590,7 +617,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           form.setFieldValue('clientId', option.id)
           setFieldErrors((current) => { const next = { ...current }; delete next.client; return next })
         }}
-      />
+      />}
     </div>
   )
 }

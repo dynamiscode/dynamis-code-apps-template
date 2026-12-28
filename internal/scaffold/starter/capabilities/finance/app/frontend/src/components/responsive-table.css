@@ -1,0 +1,29 @@
+.responsive-table { container-type: inline-size; }
+.responsive-table > button { display: none; }
+.responsive-table tbody th { overflow-wrap: anywhere; }
+.responsive-table tbody th a { display: inline-block; padding-block: .5rem; text-decoration: underline; }
+.responsive-table td.text-right { white-space: nowrap; }
+
+@media screen {
+  @container (width < 44rem) {
+    .responsive-table > button { display: inline-block; }
+    .responsive-table table[data-stack=true] {
+      display: block;
+      overflow-wrap: anywhere;
+
+      thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+      tbody, tfoot, tr, th { display: block; }
+      tr { padding: .5rem .75rem; }
+      td, th { padding: .25rem 0; white-space: normal; }
+      td { display: grid; grid-template-columns: 40% minmax(0,1fr); gap: .5rem; text-align: right; }
+      td > span[aria-hidden] { display: block; }
+      #movements & td:has(> div:empty, > div > div:only-child:empty) {
+        padding: 0;
+        > span[aria-hidden] { display: none; }
+      }
+      tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; font-weight: 600; }
+      tfoot td { display: block; }
+      tfoot td:empty { display: none; }
+    }
+  }
+}

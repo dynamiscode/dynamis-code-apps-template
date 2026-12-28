@@ -11,14 +11,19 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const starterTestsRoot = "internal/scaffold/starter/base/frontend/src";
 const starterTestFiles = collectFiles(path.join(repoRoot, starterTestsRoot), /\.test\.mjs$/);
 const serverMirrorManifest = "scripts/starter-server-mirrors.txt";
-const serverMirrors = readFileSync(path.join(repoRoot, serverMirrorManifest), "utf8")
-  .split(/\r?\n/)
-  .map((line) => line.trim())
-  .filter((line) => line && !line.startsWith("#"));
+const uxMirrorManifest = "scripts/starter-ux-mirrors.txt";
+const mirrors = [serverMirrorManifest, uxMirrorManifest].flatMap((manifest) =>
+  readFileSync(path.join(repoRoot, manifest), "utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#")),
+);
+for (const relative of mirrors) assert.doesNotMatch(relative, /\.\.|\\|^\//);
 const fixtureFiles = [
   "api/private-ui-openapi.json",
   serverMirrorManifest,
-  ...serverMirrors.flatMap((relative) => [
+  uxMirrorManifest,
+  ...mirrors.flatMap((relative) => [
     path.posix.join("frontend/src", relative),
     path.posix.join("internal/scaffold/starter/base/frontend/src", relative),
   ]),
@@ -41,7 +46,7 @@ test("passes when generated artifacts and template copies match", () => {
   try {
     const result = run(root);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /7 generated mirrors match/);
+    assert.match(result.stdout, /8 generated mirrors match/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -106,7 +111,7 @@ test("fails when the starter MCP client fixture copy drifts from the root fixtur
 test("fails when a starter server twin drifts from its root counterpart", () => {
   const root = fixture();
   try {
-    const relative = serverMirrors[0];
+    const relative = "server/assistant.ts";
     const copy = path.join(root, "internal/scaffold/starter/base/frontend/src", relative);
     const source = path.join(root, "frontend/src", relative);
     appendFileSync(copy, "\n// starter drift\n");
@@ -116,6 +121,36 @@ test("fails when a starter server twin drifts from its root counterpart", () => 
     assert.match(result.stderr, /starter server twin: internal\/scaffold\/starter\/base\/frontend\/src\/.* drifted from frontend\/src\//);
     assert.match(result.stderr, /sync the starter twin from the root file or update scripts\/starter-server-mirrors\.txt/);
     assert.notEqual(readFileSync(copy, "utf8"), readFileSync(source, "utf8"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("reports shared UX drift and missing files even when both copies disappear", () => {
+  const root = fixture();
+  try {
+    appendFileSync(path.join(root, "frontend/src/components/AccountNav.tsx"), "\n// navigation change\n");
+    rmSync(path.join(root, starterTestsRoot, "components/stage-editor.tsx"));
+    rmSync(path.join(root, starterTestsRoot, "lib/app-form.tsx"));
+    rmSync(path.join(root, "frontend/src/lib/app-form.tsx"));
+
+    const result = run(root);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /AccountNav\.tsx drifted from frontend\/src\/components\/AccountNav\.tsx/);
+    assert.ok(result.stderr.includes(`missing ${starterTestsRoot}/components/stage-editor.tsx`));
+    assert.match(result.stderr, /missing frontend\/src\/lib\/app-form\.tsx/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects traversal in the shared UX manifest", () => {
+  const root = fixture();
+  try {
+    appendFileSync(path.join(root, uxMirrorManifest), "\ncomponents/../lib/app-form.tsx\n");
+    const result = run(root);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /invalid manifest entry components\/\.\.\/lib\/app-form\.tsx/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

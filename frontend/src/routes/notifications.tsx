@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useMutation, useQueryClient, useSuspenseInfiniteQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
@@ -35,10 +35,9 @@ const LABELS = createLabels({
     managePreferences: 'Manage notification preferences',
     viewClient: 'View client',
     previous: 'Previous', next: 'Next',
-    page: 'Page', of: 'of',
+    page: 'Page', pages: 'Pages', of: 'of',
     loadMore: 'Load more', loadingMore: 'Loading…',
     unableLoadMore: 'Unable to load more notifications. Please try again.',
-    capNotice: 'Showing the 100 most recent — reload to load older.',
     notificationsNav: 'Notification filters', paginationNav: 'Notification pages',
 }, {
     eyebrow: 'Cuenta', title: 'Notificaciones',
@@ -55,10 +54,9 @@ const LABELS = createLabels({
     managePreferences: 'Administrar preferencias de notificaciones',
     viewClient: 'Ver cliente',
     previous: 'Anterior', next: 'Siguiente',
-    page: 'Página', of: 'de',
+    page: 'Página', pages: 'Páginas', of: 'de',
     loadMore: 'Cargar más', loadingMore: 'Cargando…',
     unableLoadMore: 'No se pudieron cargar más notificaciones. Inténtalo de nuevo.',
-    capNotice: 'Mostrando las 100 más recientes: recarga para cargar las anteriores.',
     notificationsNav: 'Filtros de notificaciones', paginationNav: 'Páginas de notificaciones',
   })
 
@@ -161,8 +159,7 @@ function NotificationsPage() {
   const csrf = okPages[0]?.csrf ?? ''
   // Load-more loads on the client: render it only after hydration so
   // SSR markup stays byte-identical to the links-only page.
-  const [hydrated, setHydrated] = useState(false)
-  useEffect(() => { setHydrated(true) }, [])
+  const hydrated = useHydrated()
 
   // QUERY-21: JS-enhancement mutation over the server fn (useServerFn).
   // Button stays type=button; busy derives from the mutation.
@@ -310,7 +307,6 @@ function NotificationsPage() {
           <Link to="/account" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.managePreferences}</Link>
         </EmptyState>
       ) : (
-        <>
         <ul className="divide-y divide-border border-y border-border">
           {notifications.map((notification) => (
             <li
@@ -362,22 +358,6 @@ function NotificationsPage() {
             </li>
           ))}
         </ul>
-        {hydrated && atCap && infiniteQuery.hasNextPage ? (
-          <p className="text-sm text-text-muted">{labels.capNotice}</p>
-        ) : null}
-        {hydrated && infiniteQuery.hasNextPage && !atCap ? (
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => { void onLoadMore() }}
-              disabled={infiniteQuery.isFetchingNextPage}
-            >
-              {infiniteQuery.isFetchingNextPage ? labels.loadingMore : labels.loadMore}
-            </Button>
-          </div>
-        ) : null}
-        </>
       )}
 
       {totalPages > 1 ? (
@@ -389,10 +369,14 @@ function NotificationsPage() {
           ) : (
             <span className={buttonVariants({ variant: 'outline', size: 'sm', className: 'pointer-events-none aria-disabled:opacity-50' })} aria-disabled="true">{labels.previous}</span>
           )}
-          <span aria-current="page">
-            {labels.page} {page} {labels.of} {totalPages}
+          <span role="status">
+            {page === lastLoadedPage ? `${labels.page} ${page}` : `${labels.pages} ${page}–${lastLoadedPage}`} {labels.of} {totalPages}
           </span>
-          {lastLoadedPage < totalPages ? (
+          {hydrated && infiniteQuery.hasNextPage && !atCap ? (
+            <Button type="button" variant="outline" onClick={() => void onLoadMore()} disabled={infiniteQuery.isFetchingNextPage}>
+              {infiniteQuery.isFetchingNextPage ? labels.loadingMore : labels.loadMore}
+            </Button>
+          ) : lastLoadedPage < totalPages ? (
             <Link to="/notifications" search={{ filter: search.filter, page: lastLoadedPage + 1 }} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
               {labels.next}
             </Link>

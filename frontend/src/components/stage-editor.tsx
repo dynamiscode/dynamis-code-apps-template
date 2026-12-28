@@ -29,6 +29,7 @@ export const STAGE_KINDS: readonly StageKind[] = ['open', 'won', 'lost']
 export type StageEditorHandle = {
   focusFirstInvalid: () => boolean
   focusStageName: (stageId: string) => void
+  focusMoveTrigger: (stageId: string) => void
 }
 
 export type StageEditorProps = {
@@ -272,12 +273,10 @@ export function StageEditor({
   const dragRef = useRef<DragRecord | null>(null)
   const dragging = dragView !== null
 
-  const latestRef = useRef({ stages: activeStages, labels, onMove })
-  latestRef.current = { stages: activeStages, labels, onMove }
-
   const pendingAddRef = useRef<Set<string> | null>(null)
   const pendingRemoveRef = useRef<{ id: string; neighborId: string | null; kind: StageKind } | null>(null)
   const pendingFocusRef = useRef<{ id: string; part: 'name' | 'handle' } | null>(null)
+  const moveTriggerRef = useRef<'menu' | 'handle'>('handle')
 
   const findRowControl = (stageId: string, part: 'name' | 'handle'): HTMLElement | null => {
     const root = containerRef.current
@@ -312,6 +311,14 @@ export function StageEditor({
         }
       }
       return false
+    },
+    focusMoveTrigger(stageId) {
+      const handle = findRowControl(stageId, 'handle')
+      const trigger = moveTriggerRef.current === 'handle'
+        ? handle
+        : handle?.closest('[data-stage-row]')?.querySelector<HTMLElement>('[aria-haspopup="menu"]')
+      const target = trigger && !trigger.matches(':disabled') ? trigger : findRowControl(stageId, 'name')
+      target?.focus()
     },
     focusStageName(stageId) {
       const control = findRowControl(stageId, 'name')
@@ -361,14 +368,12 @@ export function StageEditor({
     }
     setDragView(null)
     if (canceled) {
-      setAnnouncement(latestRef.current.labels.canceled)
+      setAnnouncement(labels.canceled)
       return
     }
     const changed = !sameStageOrder(drag.startStages, drag.preview)
     if (!changed || !drag.target) return
-    const source = drag.startStages.find((stage) => stage.id === drag.stageId)
-    latestRef.current.onMove(drag.target)
-    setAnnouncement(moveAnnouncement(latestRef.current.labels, drag.target, stageDisplayName(source, latestRef.current.labels), drag.preview))
+    commitMove(drag.target, 'handle')
   }
 
   useEffect(() => {
@@ -449,12 +454,15 @@ export function StageEditor({
     }
   }, [dragging])
 
-  function commitMove(move: StageMove, focus?: { id: string; part: 'name' | 'handle' }) {
+  function commitMove(move: StageMove, trigger: 'handle' | 'menu') {
     const next = applyStageMove(activeStages, move)
     if (sameStageOrder(activeStages, next)) return
-    if (focus) pendingFocusRef.current = focus
-    const source = activeStages.find((stage) => stage.id === move.stageId)
+    moveTriggerRef.current = trigger
+    if (trigger === 'handle') pendingFocusRef.current = { id: move.stageId, part: 'handle' }
     onMove(move)
+    // Settings announces success only after confirmation and persistence.
+    if (mode !== 'setup') return
+    const source = activeStages.find((stage) => stage.id === move.stageId)
     setAnnouncement(moveAnnouncement(labels, move, stageDisplayName(source, labels), next))
   }
 
@@ -525,7 +533,7 @@ export function StageEditor({
     const beforeId = direction === 1 ? (group[index + 2]?.id ?? '') : target.id
     commitMove(
       { stageId: stage.id, kind: stage.kind, beforeId, fromKind: stage.kind },
-      { id: stage.id, part: 'handle' },
+      'handle',
     )
   }
 
@@ -638,7 +646,7 @@ export function StageEditor({
                       value: `move-${targetKind}-${stage.id}`,
                       label: formatStageCopy(labels.moveTo, { group: labels.groups[targetKind] }),
                       disabled: moveDisabled,
-                      onSelect: () => commitMove({ stageId: stage.id, kind: targetKind, beforeId: '', fromKind: stage.kind }),
+                      onSelect: () => commitMove({ stageId: stage.id, kind: targetKind, beforeId: '', fromKind: stage.kind }, 'menu'),
                     })),
                   ]
                   if (onArchive) {
@@ -803,7 +811,7 @@ export function StageEditor({
                 key={stage.id}
                 className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
               >
-                <span className="min-w-0 flex-1 break-words">{stageDisplayName(stage, labels)}</span>
+                <span className="min-w-0 grow basis-40 break-words">{stageDisplayName(stage, labels)}</span>
                 <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   {typeof stage.count === 'number' ? (
                     <span className="text-xs text-muted-foreground">{formatStageCopy(labels.engagementCount, { count: stage.count })}</span>
@@ -818,7 +826,7 @@ export function StageEditor({
       ) : null}
 
       {feedback ? <div className="flex flex-col gap-2">{feedback}</div> : null}
-      <p role="status" aria-live="polite" className="min-h-5 text-xs text-muted-foreground">{liveMessage}</p>
+      <p role="status" aria-live="polite" className="min-h-5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{liveMessage}</p>
       {footer ?? null}
 
       {dragView && draggedStage ? (

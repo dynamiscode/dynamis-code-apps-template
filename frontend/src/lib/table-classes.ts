@@ -53,6 +53,14 @@ export function useTableDensity(): TableDensity {
   )
 }
 
+export const stackedTableClass =
+  'wrap-anywhere [&_td]:align-top @max-3xl:block @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:py-3'
+export const stackedLabelClass = 'hidden @max-3xl:inline text-muted-foreground'
+export const invitationTableClass =
+  `${stackedTableClass} table-fixed [&_tbody_th]:align-top @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`
+export const memberTableClass =
+  `${stackedTableClass} @3xl:[&_thead_a]:whitespace-nowrap @max-3xl:[&_thead]:block @max-3xl:[&_thead_tr]:flex @max-3xl:[&_thead_tr]:flex-wrap @max-3xl:[&_thead_th]:p-1! @max-3xl:[&_tbody_tr]:block @max-3xl:[&_td]:block @max-3xl:[&_td]:py-1!`
+
 // The horizontal scroll container is the sticky containing block.
 export const stickyTableHeadClass =
   '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted [&_thead_th]:px-4 [&_thead_th]:py-3 [&_thead_th]:font-semibold [&_thead_th]:text-muted-foreground [&_thead_th]:align-middle'
@@ -81,9 +89,9 @@ const stickyFirstColumnClass =
 // First column is selection, last column is actions; middle columns scroll between them.
 export const tableSelectionActionsClass =
   `min-w-max [&_thead_th:first-child]:w-px [&_tbody_td:first-child]:w-px [&_thead_th:last-child]:w-px [&_tbody_td:last-child]:w-px [&_thead_th:nth-child(2)]:pl-1 [&_tbody_td:nth-child(2)]:pl-1 [&_tbody_th:nth-child(2)]:pl-1 [&_thead_th:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_td:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_th:not(:first-child):not(:last-child)]:whitespace-nowrap ${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} ${stickyIdentifierAfterSelectionClass}`
-// Fixed-layout tables (colgroup widths own column sizing) only need pinned edges.
-export const tableStickyEdgesClass =
-  `${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} [&_tbody_th]:font-normal [&_tbody_th]:text-left`
+// Fixed-layout tables own identifier positioning and may omit selection.
+export const tableSelectableRowsClass = (selecting: boolean) =>
+  `${tableRowStateClass} ${selecting ? stickySelectionColumnClass : ''} [&_tbody_th]:font-normal [&_tbody_th]:text-left`
 // Tables without a selection column still pin their identifier and actions columns.
 export const tableStickyActionsClass =
   `${tableRowStateClass} ${stickyActionsColumnClass} ${stickyFirstColumnClass}`

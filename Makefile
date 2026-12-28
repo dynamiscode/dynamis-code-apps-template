@@ -25,6 +25,7 @@ doc-links:
 	node scripts/check-formal-verification.mjs
 
 test-unit: fast-tests
+	cd frontend && node --test cost-lot-form.test.mjs stock-access.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/table-browser-fixture.test.mjs
 	node --test scripts/browser-lock.test.mjs
@@ -163,7 +164,7 @@ starter-webmcp-smoke:
 	./scripts/starter-webmcp-smoke.sh
 
 accessibility-smoke:
-	cd frontend && node --test accessibility-origin-guard.test.mjs accessibility-smoke.test.mjs
+	cd frontend && node --test accessibility-origin-guard.test.mjs accessibility-smoke.test.mjs browser-smoke.test.mjs
 	./scripts/accessibility-smoke.sh
 
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression

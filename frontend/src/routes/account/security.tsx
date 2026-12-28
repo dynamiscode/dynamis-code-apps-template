@@ -407,7 +407,7 @@ function SecurityPage() {
                 {labels.passkeys}
               </h2>
 
-              <form className="mt-6" onSubmit={(event) => { event.preventDefault(); void passkeyForm.handleSubmit() }} aria-busy={busy === 'passkey-start'}>
+              <form method="post" className="mt-6" onSubmit={(event) => { event.preventDefault(); void passkeyForm.handleSubmit() }} aria-busy={busy === 'passkey-start'}>
                 <h3 className="font-semibold">{labels.addPasskey}</h3>
                 {!passkeySupported ? <p className="mt-1">{labels.passkeyUnavailable}</p> : null}
                 <passkeyForm.AppForm>
@@ -452,7 +452,7 @@ function SecurityPage() {
               </h2>
 
               {!status.totpEnabled && !enrollment ? (
-                <form className="mt-6" onSubmit={(event) => { event.preventDefault(); void totpStartForm.handleSubmit() }} aria-busy={busy === 'totp-start'}>
+                <form method="post" className="mt-6" onSubmit={(event) => { event.preventDefault(); void totpStartForm.handleSubmit() }} aria-busy={busy === 'totp-start'}>
                   <totpStartForm.AppForm>
                     <totpStartForm.AppField name="password">
                       {(field) => (
@@ -483,7 +483,7 @@ function SecurityPage() {
                   <p className="mt-2 break-all">
                     {labels.setupLink}: <code className="break-all">{enrollment.otpauthUrl}</code>
                   </p>
-                  <form className="mt-3" onSubmit={(event) => { event.preventDefault(); void totpCompleteForm.handleSubmit() }} aria-busy={busy === 'totp-complete'}>
+                  <form method="post" className="mt-3" onSubmit={(event) => { event.preventDefault(); void totpCompleteForm.handleSubmit() }} aria-busy={busy === 'totp-complete'}>
                     <totpCompleteForm.AppForm>
                       <totpCompleteForm.AppField name="code">
                         {(field) => (
@@ -522,7 +522,7 @@ function SecurityPage() {
               ) : null}
 
               {status.totpEnabled ? (
-                <form className="mt-6" onSubmit={(event) => { event.preventDefault(); void totpRemoveForm.handleSubmit() }} aria-busy={busy === 'totp-remove'}>
+                <form method="post" className="mt-6" onSubmit={(event) => { event.preventDefault(); void totpRemoveForm.handleSubmit() }} aria-busy={busy === 'totp-remove'}>
                   <totpRemoveForm.AppForm>
                     <totpRemoveForm.AppField name="password">
                       {(field) => (
@@ -600,6 +600,7 @@ function PasskeyRemoveForm({ passkey, csrf, labels, busy, locale, onRemove }: {
   })
   return (
     <form
+      method="post"
       className="mt-6 border-t border-border pt-4"
       onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       aria-busy={busy === 'passkey-remove'}

@@ -3,6 +3,14 @@ import { Route } from './index.tsx'
 
 const parse = (search) => Route.options.validateSearch.parse(search)
 
+test('restricted direct entry renders denial without requesting the engagement list', async () => {
+  const result = await Route.options.loader({
+    params: { workspaceId: '42' },
+    context: { shell: { currentWorkspace: { id: 42, permissions: [] } } },
+  })
+  expect(result).toEqual({ status: 'denied' })
+})
+
 test('engagement filter uses default ordering without a sort and preserves explicit sorting', () => {
   expect(parse({ stage: 'visible', direction: 'asc' })).toMatchObject({ stage: 'visible', sort: undefined, direction: undefined })
   expect(parse({ stage: 'hidden', direction: 'desc' })).toMatchObject({ stage: 'hidden', sort: undefined, direction: undefined })

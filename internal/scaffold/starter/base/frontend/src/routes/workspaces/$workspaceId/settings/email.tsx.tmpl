@@ -446,7 +446,7 @@ function WorkspaceEmailSettingsPage() {
       <section className={cardClass} aria-label={labels.title}>
         <div className="flex flex-col gap-2 p-5">
           {/* noValidate: pre-hydration all provider sections render, so an unselected section's native constraints (e.g. SMTP port max) would block a Resend submission before it reaches the server; the server validates provider-specific fields in both modes. */}
-          <form onSubmit={onSubmit} aria-busy={saving} noValidate>
+          <form method="post" onSubmit={onSubmit} aria-busy={saving} noValidate>
             <fieldset disabled={formDisabled}>
               <label htmlFor="email-provider" className={labelClass}>{labels.provider}</label>
               {/* Pre-hydration the SDK select's named carrier is hidden; render a real named <select> until mount, then swap to the SDK control (root number-input/checkbox precedent). */}

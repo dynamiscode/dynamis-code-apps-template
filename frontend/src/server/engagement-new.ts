@@ -107,6 +107,7 @@ export type NewEngagementOutcome = MutationOutcome<CreateNewEngagementResult, Ne
 export const createNewEngagement = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<NewEngagementOutcome> => {
+    if (!context.session) return { status: 401, result: null, problem: null }
     const outcome = await mutateAuthed<CreateNewEngagementResult>(
       context,
       {

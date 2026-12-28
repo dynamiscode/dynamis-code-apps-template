@@ -6,10 +6,59 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, assertNoOverflow, contextPage, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, member, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+for (const app of ['root', 'generated-identity']) {
+  test(`SSR managed invitations in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    const [context, page] = await contextPage(360, 880)
+    try {
+      const { workspace_id, user_id } = db.prepare("SELECT workspace_id, user_id FROM workspace_members WHERE role='owner'").get()
+      db.prepare("UPDATE users SET locale='es' WHERE id=?").run(user_id)
+      const stamp = new Date().toISOString()
+      const name = 'AdministraciónRegional'.repeat(4)
+      const { id } = db.prepare('INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id').get(name, stamp)
+      db.prepare('INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)').run(id, workspace_id, stamp)
+      const email = 'operaciones'.repeat(5) + '@administracion.example.org'
+      db.prepare(`INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)`).run(workspace_id, user_id, email, stamp, new Date(Date.now() + 86400000).toISOString())
+      await signIn(page, origin)
+      const url = `${origin}/workspaces/${workspace_id}/settings/managed-workspaces`
+      for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 880 })
+        await page.goto(url)
+        await page.getByRole('rowheader', { name: email }).waitFor()
+        await page.getByRole('heading', { name: 'Administración directa' }).waitFor()
+        await page.getByRole('link', { name }).waitFor()
+        assert.equal(await page.getByRole('link', { name: 'Aplicar un preajuste' }).count(), 1)
+        await assertNoOverflow(page, 'managed invitations')
+        const invite = page.getByRole('link', { name: 'Crear una invitación con un preajuste' })
+        const presets = page.getByRole('link', { name: 'Preajustes de administración', exact: true }).last()
+        await invite.focus()
+        await page.keyboard.press('Tab')
+        assert.ok(await presets.evaluate(link => link.matches(':focus')))
+        await page.keyboard.press('Shift+Tab')
+        assert.ok(await invite.evaluate(link => link.matches(':focus')))
+        for (const link of [invite, presets]) assert.ok((await link.boundingBox()).height >= 44)
+        await page.keyboard.press('Enter')
+        await page.waitForURL('**/presets/invitations/new')
+        await page.locator('h1:focus').waitFor()
+        const back = page.getByRole('link', { name: 'Volver a espacios administrados' })
+        assert.match(await back.getAttribute('href'), /#managed-invite$/)
+        await back.press('Enter')
+        await page.waitForURL('**#managed-invite')
+        await page.locator('#managed-invite:focus').waitFor()
+      }
+    } finally {
+      db.close()
+      await context.close()
+    }
+  }))
+}
+
 
 const stripeEvent = `{"id":"evt_synthetic","object":"event","type":"refund.updated","account":null,"livemode":false,"created":1700000000,"api_version":"2026-10-28.endive","data":{"object":{"id":"re_synthetic","object":"refund","status":"pending","amount":123,"currency":"usd","payment_intent":"pi_synthetic","charge":"ch_synthetic"}}}`
 
@@ -156,6 +205,183 @@ test('SSR generated Stripe webhook ingress', { timeout: 900_000 }, async t => {
     await new Promise(resolve => provider.server.close(resolve))
   }
 })
+
+for (const app of ['root', 'generated']) {
+  test(`SSR members keep sorting and actions visible in ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const db = new DatabaseSync(dbPath)
+      const email = 'long.team.member.with.an.extremely.long.email.address@example.com'
+      const admin = 'admin@example.com'
+      let workspace
+      try {
+        workspace = db.prepare('SELECT workspace_id FROM workspace_members WHERE role = ?').get('owner').workspace_id
+        db.prepare("UPDATE users SET email = ? WHERE email <> ?").run(email, owner)
+        const user = db.prepare('INSERT INTO users(email,password_hash,email_verified_at,created_at) SELECT ?,password_hash,email_verified_at,created_at FROM users WHERE email=? RETURNING id').get(admin, owner)
+        db.prepare("INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES(?,?,'admin','2026-01-01T00:00:00Z')").run(workspace, user.id)
+      } finally {
+        db.close()
+      }
+      const url = `${origin}/workspaces/${workspace}/settings/members`
+      const [context, page] = await contextPage(360, 812)
+      try {
+        await page.addInitScript(() => {
+          const tools = new Map()
+          Object.defineProperty(document, 'modelContext', { value: {
+            tools,
+            registerTool(tool, { signal }) {
+              tools.set(tool.name, tool)
+              signal.addEventListener('abort', () => tools.delete(tool.name))
+            },
+          } })
+        })
+        await signIn(page, origin)
+        await page.goto(url)
+        const row = address => page.locator('tbody tr').filter({ hasText: address })
+        const remove = row(email).locator('[data-webmcp-tool="member-remove-v1"]')
+        const manage = row(email).locator('summary')
+        const registered = () => page.evaluate(() => [...document.modelContext.tools.keys()].sort())
+        assert.equal(await row(owner).locator('summary').count(), 0)
+        await manage.press('Enter')
+        await remove.waitFor()
+        assert.equal(await remove.count(), 1)
+        assert.equal(await remove.locator('input[name="confirm_remove"]').count(), 1)
+        await assertNoOverflow(page, 'members overflow at 360px')
+        assert.ok(await remove.evaluate(form => form.getBoundingClientRect().right <= innerWidth))
+        const names = ['member-remove-v1', 'member-role-update-v1', 'ownership-transfer-v1']
+        await page.waitForFunction(() => document.modelContext.tools.size > 0)
+        assert.deepEqual(await registered(), names)
+        const oldId = await remove.getAttribute('data-webmcp-id')
+        await manage.press('Enter')
+        assert.deepEqual(await registered(), [])
+        await row(admin).locator('summary').press('Enter')
+        assert.deepEqual(await registered(), names)
+        const memberId = await row(admin).locator('[data-webmcp-tool="member-remove-v1"]').getAttribute('data-webmcp-id')
+        for (const name of names) {
+          const execute = id => page.evaluate(({ name, id }) => document.modelContext.tools.get(name).execute(
+            name === 'member-role-update-v1' ? { memberId: id, role: 'member' } : { memberId: id },
+          ), { name, id })
+          assert.equal((await execute(oldId)).status, 'resource-not-found')
+          assert.equal((await execute(memberId)).status, 'ready-for-user-submission')
+          assert.ok(await row(admin).locator(`[data-webmcp-tool="${name}"]`).evaluate(el => el.contains(document.activeElement)))
+        }
+        await row(admin).locator('summary').press('Enter')
+        assert.deepEqual(await registered(), [])
+        const emailSort = page.locator('th[aria-sort="ascending"] a')
+        assert.ok((await emailSort.boundingBox()).height >= 44)
+        await emailSort.click()
+        await page.locator('th[aria-sort="descending"]').waitFor()
+        await page.getByRole('button', { name: 'Columns', exact: true }).click()
+        const toggle = name => page.locator('#members-columns li').filter({ hasText: name }).getByRole('checkbox').click()
+        await toggle('Joined')
+        await page.locator('thead th').filter({ hasText: 'Joined' }).waitFor()
+        await toggle('Role')
+        await page.locator('thead th').filter({ hasText: 'Role' }).waitFor({ state: 'detached' })
+        await page.keyboard.press('Escape')
+        const headers = await page.locator('thead th:not(:last-child)').allTextContents()
+        const labels = row(email).locator('td > span[aria-hidden="true"]:first-child:visible')
+        assert.deepEqual(await labels.allTextContents(), headers.map(text => text.replace(/[↑↓↕]/g, '').trim() + ': '))
+        const table = page.locator('table')
+        await table.locator('thead a').first().evaluate(link => link.prepend('Dirección de correo electrónico de la persona invitada al espacio de trabajo '))
+        assert.ok(await table.evaluate(el => el.scrollWidth <= el.clientWidth))
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await page.reload()
+        await row(email).waitFor()
+        assert.equal(await labels.count(), 0)
+        if (app === 'root') {
+          const waitForPadding = px => page.waitForFunction(expected =>
+            getComputedStyle(document.querySelector('tbody td')).paddingTop === expected, px)
+          await waitForPadding('12px')
+          await page.evaluate(() => localStorage.setItem('dyco-density', 'compact'))
+          await page.reload()
+          await row(email).waitFor()
+          await waitForPadding('8px')
+        }
+        await page.goto(url + '?q=no-such-address')
+        assert.equal(await page.getByRole('button', { name: 'Columns' }).count(), 0)
+        await page.getByRole('link', { name: 'Clear filters' }).click()
+        await manage.waitFor()
+        assert.equal(await remove.isVisible(), false)
+        await context.clearCookies()
+        await signIn(page, origin, admin)
+        await page.goto(url)
+        await manage.press('Enter')
+        await page.waitForFunction(() => document.modelContext.tools.size > 0)
+        assert.deepEqual(await registered(), ['member-remove-v1'])
+        assert.equal(await page.locator('tbody summary').count(), 1)
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+}
+
+for (const app of ['generated-full', 'root']) {
+  test(`SSR audit and delivery history in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    try {
+      const { workspace } = db.prepare("SELECT workspace_id AS workspace FROM workspace_members WHERE role='owner'").get()
+      const settings = `${origin}/workspaces/${workspace}/settings`
+      const stamp = new Date().toISOString()
+      const hook = db.prepare(`INSERT INTO webhooks (workspace_id,name,url,secret_ciphertext,events,created_at)
+        VALUES (?,'Local history','https://history.invalid','private-marker','["client.created"]',?) RETURNING id`).get(workspace, stamp)
+      for (const code of ['workspace.member.roles_changed', 'invitation.resent', 'custom.unknown']) {
+        db.prepare(`INSERT INTO audit_events (event_type,auth_method,workspace_id,target_type,action,outcome,metadata,created_at)
+          VALUES (?,'test',?,'workspace',?,'success','{"private-marker":true}',?)`).run(code, workspace, code, stamp)
+      }
+      for (const code of ['client.created', 'custom.unknown']) {
+        const event = db.prepare('INSERT INTO webhook_events (workspace_id,event_type,created_at) VALUES (?,?,?) RETURNING id').get(workspace, code, stamp)
+        db.prepare(`INSERT INTO webhook_deliveries (webhook_id,event_id,event_type,payload,attempt_count,status,created_at,delivered_at)
+          VALUES (?,?,?,'{"private-marker":true}',1,'delivered',?,?)`).run(hook.id, event.id, code, stamp, stamp)
+      }
+      let deliveries
+      for (const [email, locale, width] of [[owner, 'en', 1440], [owner, 'es', 360], [member, 'en', 360]]) {
+        db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, email)
+        const [context, page] = await contextPage(width, 880)
+        try {
+          await signIn(page, origin, email)
+          await page.goto(`${settings}/audit`)
+          if (email === member) {
+            for (const history of ['Audit', 'Delivery']) {
+              if (history === 'Delivery') await page.goto(deliveries)
+              await page.getByText(`${history} history is not available with your current permissions.`).waitFor()
+              assert.equal(await page.locator('tbody tr').count(), 0)
+            }
+            continue
+          }
+          const es = locale === 'es'
+          const table = page.locator('table')
+          await table.getByText(es ? 'Reenviar invitación' : 'Resend invitation').waitFor()
+          await table.getByText(es ? 'Cambiar roles del miembro' : 'Change member roles').waitFor()
+          if (app === 'root' && !es) {
+            await page.locator('button[aria-label="Columns"]').click()
+            await page.locator('#audit-columns li').filter({ hasText: 'Action' }).getByRole('checkbox').click()
+            await table.locator('th').filter({ hasText: 'Action' }).waitFor({ state: 'detached' })
+            await page.keyboard.press('Escape')
+          }
+          await table.locator('code').filter({ hasText: 'invitation.resent' }).waitFor()
+          assert.match(await table.innerText(), /custom\.unknown/)
+          assert.doesNotMatch(await page.content(), /private-marker/)
+          await assertNoOverflow(page, 'audit history')
+          await page.goto(`${settings}/webhooks`)
+          const link = page.locator('a[id^="delivery-"]')
+          await link.press('Enter')
+          await page.waitForURL('**/deliveries')
+          await table.getByText(es ? 'Crear cliente' : 'Create client').waitFor()
+          deliveries = page.url()
+          assert.match(await table.innerText(), /custom\.unknown/)
+          assert.doesNotMatch(await page.content(), /private-marker/)
+          await assertNoOverflow(page, 'delivery history')
+          await page.getByText(es ? 'Volver a webhooks' : 'Back to webhooks', { exact: true }).first().press('Enter')
+          await page.waitForFunction(() => document.activeElement.id.startsWith('delivery-'))
+        } finally {
+          await context.close()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }, true))
+}
 
 test('SSR workspace export limit', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {

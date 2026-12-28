@@ -4,6 +4,7 @@ import { Input as ShadcnInput } from '../components/ui/input'
 import { buttonVariants } from '../components/ui/button'
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { z } from 'zod'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { loadShellContext } from '../server/shell'
 import { createWorkspace } from '../server/workspace-selection'
@@ -49,8 +50,8 @@ function findMember(workspaces: ShellWorkspace[], raw: string | undefined): Shel
 }
 
 export const Route = createFileRoute('/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    workspaceId: typeof search.workspaceId === 'string' ? search.workspaceId : undefined,
+  validateSearch: z.object({
+    workspaceId: z.string().optional().catch(undefined).prefault(undefined),
   }),
   loaderDeps: ({ search }) => ({ workspaceId: search.workspaceId }),
   loader: async ({ deps }) => {
@@ -141,7 +142,7 @@ function WorkspaceSelection() {
           <span className="text-sm pb-1 font-semibold">{labels.workspaceName}</span>
           <ShadcnInput
             id="workspace-name" name="name" type="text" required maxLength={120}
-            autoFocus={shell.workspaces.length === 0} value={name}
+            {{if not .CustomerGrants}}autoFocus={shell.workspaces.length === 0}{{end}} value={name}
             onChange={(event) => setName(event.target.value)}
             className="min-h-11 w-full"
           />
@@ -203,6 +204,16 @@ function WorkspaceSelection() {
           <h1 id="workspace-empty-heading" className="text-2xl font-bold">
             {labels.noWorkspace}
           </h1>
+          {{if .CustomerGrants}}
+          <nav aria-label={locale === 'es' ? 'Acceso de cliente' : 'Customer access'} className="my-4 flex flex-col items-start border-b border-border pb-3">
+            <h2 className="font-semibold">{locale === 'es' ? 'Acceso de cliente' : 'Customer access'}</h2>
+          {{if .GroupSessions}}
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/my-bookings">{locale === 'es' ? 'Mis reservas' : 'My bookings'}</a>
+          {{end}}
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/customer-grants">{locale === 'es' ? 'Introducir código de invitación' : 'Enter invitation code'}</a>
+          </nav>
+          <h2 className="font-semibold">{locale === 'es' ? 'Espacios de trabajo del personal' : 'Staff workspaces'}</h2>
+          {{end}}
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
             <a className="underline underline-offset-4" href="/workspaces/recoverable">{labels.recoverDeleted}</a>

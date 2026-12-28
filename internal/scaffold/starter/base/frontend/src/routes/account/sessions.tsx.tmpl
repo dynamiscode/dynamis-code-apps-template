@@ -1,4 +1,5 @@
 import { cardClass } from '../../components/ui/card'
+import { Dialog } from '../../components/ui/dialog'
 import { alertVariants } from '../../components/ui/alert'
 import { badgeVariants } from '../../components/ui/badge'
 import { buttonVariants } from '../../components/ui/button'
@@ -17,6 +18,10 @@ const LABELS: Record<Locale, Record<string, string>> = {
     eyebrow: 'Security', title: 'Sessions',
     description: 'Review your browser sessions. Revoke any session you do not recognize.',
     active: 'Active', expired: 'Expired', current: 'This session',
+    expiredFeedback: 'This session has expired.',
+    confirm: 'Revoke session', cancel: 'Cancel', close: 'Close',
+    endCurrent: 'You will be signed out of this browser and redirected to sign in.',
+    endOther: 'The selected browser session will end. You will stay signed in here.',
     empty: 'No browser sessions are available.',
     created: 'Created', expires: 'Expires', revoke: 'Revoke', revoking: 'Revoking…',
     revokedFeedback: 'Session revoked.', revokeUnavailable: 'This session is no longer available.',
@@ -27,6 +32,10 @@ const LABELS: Record<Locale, Record<string, string>> = {
     eyebrow: 'Seguridad', title: 'Sesiones',
     description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
     active: 'Activa', expired: 'Vencida', current: 'Esta sesión',
+    expiredFeedback: 'Esta sesión ha vencido.',
+    confirm: 'Revocar sesión', cancel: 'Cancelar', close: 'Cerrar',
+    endCurrent: 'Se cerrará tu sesión en este navegador y volverás al inicio de sesión.',
+    endOther: 'Se cerrará la sesión seleccionada. Tu sesión actual seguirá activa.',
     empty: 'No hay sesiones de navegador disponibles.',
     created: 'Creada', expires: 'Vence', revoke: 'Revocar', revoking: 'Revocando…',
     revokedFeedback: 'Sesión revocada.', revokeUnavailable: 'Esta sesión ya no está disponible.',
@@ -49,7 +58,7 @@ export const Route = createFileRoute('/account/sessions')({
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
 }
 
 function SessionsPage() {
@@ -59,9 +68,11 @@ function SessionsPage() {
   const labels = LABELS[locale]
   const router = useRouter()
   const csrf = data.csrf ?? ''
-  const now = Date.now()
+  const { currentSessionId, sessions } = data.sessions
+  const [now, setNow] = useState(Date.now)
 
   const [revokingID, setRevokingID] = useState<string | null>(null)
+  const [selected, setSelected] = useState<AccountSession | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [revoked, setRevoked] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -70,8 +81,28 @@ function SessionsPage() {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (revoked) successRef.current?.focus() }, [revoked])
 
+  useEffect(() => {
+    const next = Math.min(...sessions.map(session => Date.parse(session.expiresAt)).filter(time => time > now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(next - Date.now(), 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [sessions, now])
+
+  useEffect(() => {
+    if (!selected || Date.parse(selected.expiresAt) > now) return
+    setSelected(null)
+    setRevoked(false)
+    // Let the dialog release its focus trap before the alert takes focus.
+    requestAnimationFrame(() => setError(labels.expiredFeedback))
+  }, [selected, now, labels.expiredFeedback])
+
   async function onRevoke(session: AccountSession) {
     if (revokingID) return
+    if (Date.parse(session.expiresAt) <= Date.now()) {
+      setNow(Date.now())
+      return
+    }
+    setSelected(null)
     setError(null)
     setRevoked(false)
     setRevokingID(session.id)
@@ -95,10 +126,25 @@ function SessionsPage() {
     }
   }
 
-  const { currentSessionId, sessions } = data.sessions
+  function sessionName(session: AccountSession) {
+    const method = session.authMethod === 'oidc' ? session.oidcProviderId || labels.oidc : labels.localPassword
+    const number = sessions.findIndex(item => item.id === session.id) + 1
+    return number ? `${method} · #${number}` : method
+  }
 
   return (
     <div className="flex flex-col gap-8">
+      <Dialog open={!!selected} onClose={() => setSelected(null)} title={labels.confirm} closeLabel={labels.close}>
+        {selected && <div className="grid gap-3 [overflow-wrap:anywhere]">
+          <strong>{sessionName(selected)} · {selected.id === currentSessionId ? labels.current : labels.active}</strong>
+          <p>{labels.created}: {formatDate(locale, selected.createdAt)}<br />{labels.expires}: {formatDate(locale, selected.expiresAt)}</p>
+          <p>{selected.id === currentSessionId ? labels.endCurrent : labels.endOther}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={() => setSelected(null)}>{labels.cancel}</button>
+            <button type="button" className={buttonVariants({ variant: 'destructive' })} onClick={() => void onRevoke(selected)}>{labels.confirm}</button>
+          </div>
+        </div>}
+      </Dialog>
       <header>
         <p className="text-sm font-semibold tracking-wide uppercase opacity-70">{labels.eyebrow}</p>
         <h1 className="text-2xl font-bold">{labels.title}</h1>
@@ -123,13 +169,12 @@ function SessionsPage() {
           {sessions.map((session) => {
             const expired = new Date(session.expiresAt).getTime() <= now
             const isCurrent = session.id === currentSessionId
-            const authLabel = session.authMethod === 'oidc' ? labels.oidc : labels.localPassword
+            const authLabel = sessionName(session)
             const created = formatDate(locale, session.createdAt)
             return (
               <li key={session.id} className={`${cardClass} min-w-0 p-5`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <strong>{authLabel}</strong>
-                  {session.oidcProviderId ? <span className="opacity-70">{session.oidcProviderId}</span> : null}
+                  <strong className="[overflow-wrap:anywhere]">{authLabel}</strong>
                   {isCurrent ? <span className={badgeVariants({ variant: 'info' })}>{labels.current}</span> : null}
                   {expired ? (
                     <span className={badgeVariants({ variant: 'warning' })}>{labels.expired}</span>
@@ -157,9 +202,9 @@ function SessionsPage() {
                     data-webmcp-id={session.id}
                     type="button"
                     className={buttonVariants({ variant: 'outline', className: 'secondary self-start border-destructive text-destructive' })}
-                    disabled={revokingID === session.id}
-                    aria-label={`${labels.revoke}: ${authLabel}, ${created}`}
-                    onClick={() => void onRevoke(session)}
+                    disabled={!!revokingID}
+                    aria-label={`${labels.revoke}: ${authLabel}, ${created}${isCurrent ? ', ' + labels.current : ''}`}
+                    onClick={() => { setError(null); setSelected(session) }}
                   >
                     {revokingID === session.id ? labels.revoking : labels.revoke}
                   </button>

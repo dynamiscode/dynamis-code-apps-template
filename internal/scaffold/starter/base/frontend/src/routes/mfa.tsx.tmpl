@@ -260,7 +260,7 @@ function MFAChallenge() {
                 Authenticator app
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
-              <form className="mt-2" onSubmit={onCodeSubmit('totp', TOTP_ERROR)} aria-busy={busy === 'totp'}>
+              <form method="post" className="mt-2" onSubmit={onCodeSubmit('totp', TOTP_ERROR)} aria-busy={busy === 'totp'}>
                 <label className="flex flex-col mt-2 w-full" htmlFor="totp-code">
                   <span className="text-sm pb-1 font-semibold">Authenticator code</span>
                   <ShadcnInput
@@ -290,7 +290,7 @@ function MFAChallenge() {
                 Use a recovery code
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
-              <form className="mt-2" onSubmit={onCodeSubmit('recovery', RECOVERY_ERROR)} aria-busy={busy === 'recovery'}>
+              <form method="post" className="mt-2" onSubmit={onCodeSubmit('recovery', RECOVERY_ERROR)} aria-busy={busy === 'recovery'}>
                 <label className="flex flex-col mt-2 w-full" htmlFor="recovery-code">
                   <span className="text-sm pb-1 font-semibold">Recovery code</span>
                   <ShadcnInput

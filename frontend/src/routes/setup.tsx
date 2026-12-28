@@ -262,7 +262,7 @@ function SetupForm({ setupTokenRequired, csrf, error }: { setupTokenRequired: bo
           <span>{formError}</span>
         </Alert>
       ) : null}
-      <form onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
+      <form method="post" onSubmit={onSubmit} aria-busy={submitting} noValidate={hydrated}>
         <form.AppForm>
           <fieldset className="mt-6" hidden={hydrated && step !== 1}>
             <legend ref={accountLegend} tabIndex={-1} className={headingSectionClass}>Your owner account</legend>

@@ -1,6 +1,7 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
+import { cn } from '../../../lib/utils'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -38,6 +39,7 @@ import type {
 import { loadGroupRoster } from '../../../server/group-scheduling'
 import { loadGroupSessionFollowUps } from '../../../server/follow-ups'
 import { loadWorkspaceClients } from '../../../server/clients'
+import { loadClientBookings } from '../../../server/client-bookings'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
@@ -74,6 +76,7 @@ const LABELS = withCommonLabels({
   invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
   bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
   book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
+  resumeBooking: 'Resume booking', discardDraft: 'Discard draft',
   invalidBooking: 'Enter a valid start time.',
   noDuration: 'This item has no duration.',
   outsideHours: 'The booking is outside working hours.',
@@ -111,6 +114,7 @@ const LABELS = withCommonLabels({
   invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
   bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
   book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
+  resumeBooking: 'Continuar reserva', discardDraft: 'Descartar borrador',
   invalidBooking: 'Introduce una hora de inicio válida.',
   noDuration: 'Este elemento no tiene duración.',
   outsideHours: 'La reserva está fuera del horario de trabajo.',
@@ -135,14 +139,14 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     client: z.string().optional().catch(undefined),
     list: z.string().optional().catch(undefined),
     period: z.enum(['upcoming', 'past']).optional().catch(undefined),
-    page: z.string().optional().catch(undefined),
+    page: z.coerce.number().int().min(1).max(100000).transform(String).optional().catch(undefined),
     booking: z.string().optional().catch(undefined),
     returnTo: z.string().optional().catch(undefined),
     groupResource: z.string().optional(),
     groupSession: z.string().optional(),
     groupClientSearch: z.string().optional(),
   }),
-  loaderDeps: ({ search }) => ({ groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
+  loaderDeps: ({ search }) => ({ client: search.client, groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: async ({ params, context, deps }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -161,7 +165,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
       : null
     const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
       ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
-    return { ...result, roster, clients, followUps }
+    const canReturn = result.status === 'ok' && deps.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(deps.client)
+      ? (await loadClientBookings({ data: { workspaceId, clientId: deps.client, period: 'upcoming', page: 1, limit: 1 } })).status === 'ok'
+      : false
+    return { ...result, roster, clients, followUps, canReturn }
   },
   pendingComponent: RoutePending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
@@ -406,9 +413,16 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const members = context?.members ?? []
   const entries = context?.entries ?? []
   const engagements = context?.engagements ?? []
+  const engagementUrls = new Map(engagements.map((option) => [option.id, option.clientUrl]))
   const resources = context?.resources ?? []
   const zone = context?.timeZone ?? ''
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
+  const bookingFilters = { ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}) }
+  const clientReturn = 'canReturn' in loaderData && loaderData.canReturn && search.client ? {
+    label: labels.backToBookings,
+    fields: { client: search.client, ...bookingFilters, ...(search.page ? { page: search.page } : {}) },
+    href: `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...bookingFilters, ...(search.page ? { booking_page: search.page } : {}) })}`,
+  } : undefined
   const selectedResource = resources.find((resource) => resource.id === search.groupResource)
   const selectedSessionResource = resources.find((resource) => resource.bookings.some((booking) => booking.id === search.groupSession && booking.status === 'group'))
   const selectedSession = selectedSessionResource?.bookings.find((booking) => booking.id === search.groupSession)
@@ -418,8 +432,11 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     return <GroupSessionCreate workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
   }
   if (search.groupSession) {
-    if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
-    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} followUps={'followUps' in loaderData ? loaderData.followUps : null} />
+    if (!selectedSessionResource || !selectedSession || !('roster' in loaderData) || !loaderData.roster) return <>
+      {clientReturn && <a href={clientReturn.href} className="text-primary underline">{clientReturn.label}</a>}
+      <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    </>
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} clientReturn={clientReturn} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={loaderData.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={'clients' in loaderData ? loaderData.clients : null} followUps={'followUps' in loaderData ? loaderData.followUps : null} />
 
   }
 
@@ -439,8 +456,8 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   return (
     <div className={pageStackClass}>
       {queueReturn && <a className="text-primary underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a>}
-      {search.client ? (
-        <a className="text-primary underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}), ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a>
+      {clientReturn ? (
+        <a className="text-primary underline underline-offset-4" href={clientReturn.href}>{labels.backToBookings}</a>
       ) : null}
       {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
       <PageHeader
@@ -606,8 +623,15 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       ) : (
                         <ul className="flex flex-col gap-4">
                           {resource.bookings.map((booking) => (
-                            <li key={booking.id} id={`booking-${booking.id}`} className="flex flex-col gap-2 scroll-mt-4 p-3 odd:bg-muted">
+                            <li
+                              key={booking.id}
+                              id={`booking-${booking.id}`}
+                              tabIndex={-1}
+                              aria-current={search.booking === booking.id ? 'true' : undefined}
+                              className={cn('flex flex-col gap-2 scroll-mt-24 p-3 odd:bg-muted', search.booking === booking.id && 'ring-2 ring-primary')}
+                            >
                               <p className="break-words">
+                                {search.booking === booking.id ? <span className="block font-medium">{resource.name}</span> : null}
                                 <span className="block text-sm tabular-nums text-muted-foreground">{booking.startLabel}–{booking.endLabel}</span>
                             <strong className="font-semibold">{booking.entryName}</strong>{' '} {booking.status === 'group' ? `(${labels.groupConfirmed}: ${booking.confirmed ?? 0}; ${labels.groupCapacity}: ${booking.capacity ?? 0}; ${(booking.confirmed ?? 0) >= (booking.capacity ?? 0) ? labels.groupFull : labels.groupRemaining + ': ' + ((booking.capacity ?? 0) - (booking.confirmed ?? 0))}; ${zone})` : `(${booking.status})`}
                               </p>
@@ -628,13 +652,12 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                 </Collapsible>
                               ) : null}
                               {booking.engagementId && booking.engagementLabel ? (
-                                <p>
-                                  <a
-                                    className="text-primary underline underline-offset-4 hover:text-primary/80 break-words"
-                                    href={engagements.find((o) => o.id === booking.engagementId)?.clientUrl ?? '#'}
-                                  >
-                                    {booking.engagementLabel}
-                                  </a>
+                                <p className="break-words">
+                                  {engagementUrls.get(booking.engagementId) ? (
+                                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={engagementUrls.get(booking.engagementId)}>
+                                      {booking.engagementLabel}
+                                    </a>
+                                  ) : booking.engagementLabel}
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
@@ -687,25 +710,27 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   {context.canCreateGroup && enabled ? <a href={`${base}?groupResource=${encodeURIComponent(resource.id)}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{labels.groupCreate}</a> : null}
 
                   {canCreateBooking ? (
-                    <>
-                      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
-                      <Dialog surface="panel" open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
-                        {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
-                        {bookingResource === resource.id ? <BookEntryForm
-                        workspaceId={workspaceId}
-                        csrf={csrf}
-                        resourceId={resource.id}
-                        initialEntryId={entries[0]?.id ?? ''}
-                        entryOptions={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
-                        engagementOptions={engagements.length > 0 ? engagementOptions : null}
-                        labels={labels}
-                        zone={zone}
-                        disabled={busy !== null}
-                        onBook={bookMutation.mutate}
-                        onCancel={() => { setBookingResource(null); setError(null) }}
-                      /> : null}
-                      </Dialog>
-                    </>
+                    <BookEntryForm
+                      key={`${workspaceId}:${resource.id}`}
+                      open={bookingResource === resource.id}
+                      onOpen={() => { setError(null); setBookingResource(resource.id) }}
+                      resourceName={resource.name}
+                      workspaceId={workspaceId}
+                      csrf={csrf}
+                      resourceId={resource.id}
+                      initialEntryId={entries[0]?.id ?? ''}
+                      entryOptions={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
+                      engagementOptions={engagements.length > 0 ? engagementOptions : null}
+                      labels={labels}
+                      zone={zone}
+                      disabled={busy !== null}
+                      onBook={(vars, reset) => bookMutation.mutate(vars, {
+                        onSuccess: ({ status }) => { if (status >= 200 && status < 300) reset() },
+                      })}
+                      onCancel={() => { setBookingResource(null); setError(null) }}
+                    >
+                      {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
+                    </BookEntryForm>
                   ) : null}
 
                   {context.canReadHours ? (
@@ -784,7 +809,7 @@ function MoveBookingForm(props: {
     },
   })
   return (
-    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="move" />
@@ -826,7 +851,7 @@ function LinkBookingForm(props: {
     },
   })
   return (
-    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="engagement" />
@@ -850,6 +875,10 @@ function LinkBookingForm(props: {
 }
 
 function BookEntryForm(props: {
+  open: boolean
+  onOpen: () => void
+  resourceName: string
+  children: ReactNode
   workspaceId: number
   csrf: string
   resourceId: string
@@ -859,7 +888,7 @@ function BookEntryForm(props: {
   labels: Record<string, string>
   zone: string
   disabled: boolean
-  onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) => void
+  onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }, reset: () => void) => void
   onCancel: () => void
 }) {
   const { labels } = props
@@ -871,49 +900,60 @@ function BookEntryForm(props: {
         resourceId: props.resourceId,
         csrf: props.csrf,
         body: { entryId: value.entryId, start: value.start, engagementId: value.engagementId === '' ? null : value.engagementId },
-      })
+      }, () => form.reset())
     },
   })
     return (
-    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-      <form.AppForm>
-        <input type="hidden" name="csrf" value={props.csrf} />
-        <input type="hidden" name="intent" value="book" />
-        <input type="hidden" name="resource_id" value={props.resourceId} />
-        <div>
-          <form.AppField name="entryId">
-            {(field) => (
-              <SelectField
-                id={`booking-entry-${props.resourceId}`} name="entry_id" required
-                label={labels.entry} labelClassName={formLabelClass} className={FIELD_CLASS}
-                items={props.entryOptions}
-              />
-            )}
-          </form.AppField>
-        </div>
-        <div>
-          <form.AppField name="start">
-            {(field) => (
-              <field.TextField
-                id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
-                label={`${labels.start} (${props.zone})`} labelClassName={formLabelClass} className={FIELD_CLASS}
-              />
-            )}
-          </form.AppField>
-        </div>
-        {props.engagementOptions !== null ? (
-          <Collapsible trigger={labels.advanced} panelClassName="mt-3">
-            <form.AppField name="engagementId">
-              {() => <ComboboxField id={`booking-new-engagement-${props.resourceId}`} name="engagement_id" label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS} items={props.engagementOptions ?? []} />}
-            </form.AppField>
-          </Collapsible>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <form.SubmitButton className="min-h-11" disabled={props.disabled}>{labels.book}</form.SubmitButton>
-          <Button type="button" variant="secondary" disabled={props.disabled} onClick={props.onCancel}>{labels.cancel}</Button>
-        </div>
-      </form.AppForm>
-    </form>
+    <>
+      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={props.onOpen}>
+        <form.Subscribe selector={state => state.isDefaultValue}>{empty => empty ? labels.book : labels.resumeBooking}</form.Subscribe>
+      </Button>
+      <Dialog surface="panel" closeOnBackdropClick open={props.open} onClose={props.onCancel} title={`${labels.book}: ${props.resourceName}`} closeLabel={labels.cancel} size="sm" preventClose={props.disabled}>
+        {props.children}
+        <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+          <form.AppForm>
+            <input type="hidden" name="csrf" value={props.csrf} />
+            <input type="hidden" name="intent" value="book" />
+            <input type="hidden" name="resource_id" value={props.resourceId} />
+            <div>
+              <form.AppField name="entryId">
+                {(field) => (
+                  <SelectField
+                    id={`booking-entry-${props.resourceId}`} name="entry_id" required
+                    label={labels.entry} labelClassName={formLabelClass} className={FIELD_CLASS}
+                    items={props.entryOptions}
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div>
+              <form.AppField name="start">
+                {(field) => (
+                  <field.TextField
+                    id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
+                    label={`${labels.start} (${props.zone})`} labelClassName={formLabelClass} className={FIELD_CLASS}
+                  />
+                )}
+              </form.AppField>
+            </div>
+            {props.engagementOptions !== null ? (
+              <Collapsible trigger={labels.advanced} defaultOpen={Boolean(form.state.values.engagementId)} panelClassName="mt-3">
+                <form.AppField name="engagementId">
+                  {() => <ComboboxField id={`booking-new-engagement-${props.resourceId}`} name="engagement_id" label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS} items={props.engagementOptions ?? []} />}
+                </form.AppField>
+              </Collapsible>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <form.SubmitButton className="min-h-11" disabled={props.disabled}>{labels.book}</form.SubmitButton>
+              <Button type="button" variant="secondary" disabled={props.disabled} onClick={props.onCancel}>{labels.cancel}</Button>
+              <form.Subscribe selector={state => state.isDefaultValue}>
+                {empty => empty ? null : <Button type="button" variant="ghost" disabled={props.disabled} onClick={() => { form.reset(); props.onCancel() }}>{labels.discardDraft}</Button>}
+              </form.Subscribe>
+            </div>
+          </form.AppForm>
+        </form>
+      </Dialog>
+    </>
   )
 }
 
@@ -941,7 +981,7 @@ function RenameResourceForm(props: {
     },
   })
     return (
-    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="edit" />
@@ -997,6 +1037,7 @@ function HoursEditor(props: {
   return (
     <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
+        method="post"
         className="mt-4 flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {

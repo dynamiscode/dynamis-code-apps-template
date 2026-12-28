@@ -7,6 +7,7 @@ import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
 import { FinanceExpenseSource } from '../../../../components/FinanceExpenseSource'
+import { ResponsiveRow, ResponsiveTable } from '../../../../components/ResponsiveTable'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { InternalLink as Link } from './-internal-link'
 
@@ -85,6 +86,9 @@ function PositionPage() {
     { key: 'paid', label: t('Paid', 'Pagado') },
     { key: 'outstanding', label: t('Outstanding', 'Pendiente') },
   ]
+  const cardExpenseTitle = t('Card interest and fees (payment allocation unknown)', 'Intereses y comisiones de tarjetas (asignación del pago desconocida)')
+  const expenseTitle = (currency: string, classification: 'fixed' | 'variable') =>
+    `${currency} · ${classification === 'fixed' ? t('Fixed expenses', 'Gastos fijos') : t('Variable expenses', 'Gastos variables')}`
   const cardExpenseColumnOptions = [
     { key: 'date', label: t('Date', 'Fecha') },
     { key: 'card', label: t('Card', 'Tarjeta') },
@@ -98,6 +102,11 @@ function PositionPage() {
   const expensePrefs = prefsFor('finance.position.expenses')
   const cardExpensePrefs = prefsFor('finance.position.card_expenses')
   const date = result.status === 'ok' ? result.data.asOf : search.asOf ?? ''
+  const currencies = result.status === 'ok' ? result.data.currencies : []
+  const expensesUnavailable = currencies.some(group => !group.expenses || (group.expenses.length > 0 && group.decimals === undefined))
+  const hasExpenses = currencies.some(group => group.expenses?.length)
+  const cardExpensesUnavailable = currencies.some(group => (group.cardExpenses?.length ?? 0) > 0 && group.decimals === undefined)
+  const hasCardExpenses = currencies.some(group => group.cardExpenses?.length)
   const categories = [
     { key: 'accounts', title: t('Account balances', 'Saldos de cuentas'), path: 'accounts' },
     { key: 'receivables', title: t('Open receivables', 'Cuentas por cobrar abiertas'), path: 'receivables' },
@@ -119,76 +128,68 @@ function PositionPage() {
         const listKey = `finance.position.${category.key}`
         const prefs = prefsFor(listKey)
         const columns = showColumns(listKey, categoryColumnOptions, ['source'])
+        const hasSources = currencies.some(group => group[category.key].sources.length > 0)
         return <section key={category.key} className="space-y-3">
           <h2 className="text-xl font-semibold">{category.title}</h2>
-          {prefs && <div className="flex flex-wrap items-center gap-2">
+          {hasSources && prefs && <div className="flex flex-wrap items-center gap-2">
             <ServerColumnSelector workspaceId={Number(workspaceId)} listKey={listKey} csrf={csrf} columns={prefs} options={categoryColumnOptions} fixedKeys={prefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${category.title}`} panelId={`position-${category.key}-columns`} onColumnsChange={updateColumns(listKey)} />
           </div>}
-          {result.data.currencies.every(group => group[category.key].sources.length === 0) ? <p>{t('No records for this date.', 'No hay registros para esta fecha.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr>{columns.map(column => <th scope="col" key={column.key}>{column.label}</th>)}</tr></thead>
-            <tbody>{result.data.currencies.flatMap(group => group[category.key].sources.map(source => {
+          {!hasSources ? <p>{t('No records for this date.', 'No hay registros para esta fecha.')}</p> : <ResponsiveTable name={category.title} columns={columns}>
+            {result.data.currencies.flatMap(group => group[category.key].sources.map(source => {
               const cells: Record<string, ReactNode> = {
                 source: <><Link href={`${base}/${category.path}/${encodeURIComponent(source.id)}?${new URLSearchParams({ positionAsOf: result.data.asOf })}`}>{source.name}{(source.documentNumber || source.date) && ` · ${source.documentNumber || source.date}`}</Link>{source.direction && ` · ${source.direction === 'owe' ? t('We owe', 'Debemos') : t('Owed to us', 'Nos deben')}`}</>,
                 currency: group.currency,
                 amount: source.amount,
               }
-              return <tr key={`${group.currency}-${source.id}`}>{columns.map(column => <td key={column.key}>{cells[column.key]}</td>)}</tr>
-            }))}</tbody>
-          </table></div>}
+              return <ResponsiveRow key={`${group.currency}-${source.id}`} columns={columns} cells={cells} rowHeader="source" numeric={['amount']} />
+            }))}
+          </ResponsiveTable>}
         </section>
       })}
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Recognized expenses', 'Gastos reconocidos')}</h2>
         <p>{t('Forecasts are excluded until converted.', 'Las previsiones se excluyen hasta su conversión.')}</p>
-        {expensePrefs && <div className="flex flex-wrap items-center gap-2">
+        {!expensesUnavailable && hasExpenses && expensePrefs && <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.position.expenses" csrf={csrf} columns={expensePrefs} options={expenseColumnOptions} fixedKeys={expensePrefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Recognized expenses', 'Gastos reconocidos')}`} panelId="position-expenses-columns" onColumnsChange={updateColumns('finance.position.expenses')} />
         </div>}
-        {result.data.currencies.some(group => !group.expenses || (group.expenses.length > 0 && group.decimals === undefined)) ? <p role="alert">{t('Expense details are unavailable. Try again.', 'Los detalles de gastos no están disponibles. Inténtalo de nuevo.')}</p> : result.data.currencies.every(group => group.expenses?.length === 0) ? <p>{t('No recognized expenses for this date.', 'No hay gastos reconocidos para esta fecha.')}</p> : result.data.currencies.flatMap(group => (group.expenses ?? []).map(expense => <section key={`${group.currency}-${expense.classification}`} className="space-y-3">
-          <h3 className="font-semibold">{group.currency} · {expense.classification === 'fixed' ? t('Fixed expenses', 'Gastos fijos') : t('Variable expenses', 'Gastos variables')}</h3>
+        {expensesUnavailable ? <p role="alert">{t('Expense details are unavailable. Try again.', 'Los detalles de gastos no están disponibles. Inténtalo de nuevo.')}</p> : !hasExpenses ? <p>{t('No recognized expenses for this date.', 'No hay gastos reconocidos para esta fecha.')}</p> : result.data.currencies.flatMap(group => (group.expenses ?? []).map(expense => <section key={`${group.currency}-${expense.classification}`} className="space-y-3">
+          <h3 className="font-semibold">{expenseTitle(group.currency, expense.classification)}</h3>
           <dl><dt>{t('Registered', 'Registrado')}</dt><dd>{formatExactMinor(expense.registeredMinor, group.decimals ?? 0, locale)}</dd><dt>{t('Paid', 'Pagado')}</dt><dd>{formatExactMinor(expense.paidMinor, group.decimals ?? 0, locale)}</dd><dt>{t('Outstanding', 'Pendiente')}</dt><dd>{formatExactMinor(expense.outstandingMinor, group.decimals ?? 0, locale)}</dd></dl>
-          <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr>{visibleExpenseColumns.map(column => <th scope="col" key={column.key}>{column.label}</th>)}</tr></thead>
-            <tbody>{expense.sources.map(source => {
+          <ResponsiveTable name={expenseTitle(group.currency, expense.classification)} columns={visibleExpenseColumns}>
+            {expense.sources.map(source => {
               const cells: Record<string, ReactNode> = {
                 source: <FinanceExpenseSource source={source} workspaceId={workspaceId} asOf={result.data.asOf} locale={locale} />,
                 registered: formatExactMinor(source.registeredMinor, group.decimals ?? 0, locale),
                 paid: formatExactMinor(source.paidMinor, group.decimals ?? 0, locale),
                 outstanding: formatExactMinor(source.outstandingMinor, group.decimals ?? 0, locale),
               }
-              return <tr key={`${source.sourceType ?? 'payable'}-${source.id}`}>{visibleExpenseColumns.map(column => <td key={column.key}>{cells[column.key]}</td>)}</tr>
-            })}</tbody>
-          </table></div>
+              return <ResponsiveRow key={`${source.sourceType ?? 'payable'}-${source.id}`} columns={visibleExpenseColumns} cells={cells} rowHeader="source" numeric={['registered', 'paid', 'outstanding']} />
+            })}
+          </ResponsiveTable>
         </section>))}
       </section>
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-semibold">{t('Card interest and fees (payment allocation unknown)', 'Intereses y comisiones de tarjetas (asignación del pago desconocida)')}</h2>
+          <h2 className="text-xl font-semibold">{cardExpenseTitle}</h2>
         </div>
         <p>{t('Registered amounts only. Card payments are not allocated to individual interest or fee charges.', 'Solo importes registrados. Los pagos de tarjeta no se asignan a cargos individuales de intereses o comisiones.')}</p>
-        {cardExpensePrefs && <div className="flex flex-wrap items-center gap-2">
-          <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.position.card_expenses" csrf={csrf} columns={cardExpensePrefs} options={cardExpenseColumnOptions} fixedKeys={cardExpensePrefs.fixed ?? ['date']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Card interest and fees (payment allocation unknown)', 'Intereses y comisiones de tarjetas (asignación del pago desconocida)')}`} panelId="position-card-expenses-columns" onColumnsChange={updateColumns('finance.position.card_expenses')} />
+        {!cardExpensesUnavailable && hasCardExpenses && cardExpensePrefs && <div className="flex flex-wrap items-center gap-2">
+          <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.position.card_expenses" csrf={csrf} columns={cardExpensePrefs} options={cardExpenseColumnOptions} fixedKeys={cardExpensePrefs.fixed ?? ['date']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${cardExpenseTitle}`} panelId="position-card-expenses-columns" onColumnsChange={updateColumns('finance.position.card_expenses')} />
         </div>}
-        {result.data.currencies.some(group => (group.cardExpenses?.length ?? 0) > 0 && group.decimals === undefined) ? <p role="alert">{t('Card expense details are unavailable. Try again.', 'Los detalles de gastos de tarjeta no están disponibles. Inténtalo de nuevo.')}</p> : result.data.currencies.every(group => !group.cardExpenses?.length) ? <p>{t('No card interest or fees for this date.', 'No hay intereses ni comisiones de tarjeta para esta fecha.')}</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr>{visibleCardExpenseColumns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr>
-              </thead>
-              <tbody>
-                {result.data.currencies.flatMap((group) => (group.cardExpenses ?? []).map((expense) => {
-                  const cells: Record<string, ReactNode> = {
-                    date: expense.effectiveOn,
-                    card: <Link href={`${base}/cards/${encodeURIComponent(expense.cardId)}`}>{expense.cardName}</Link>,
-                    category: expense.categoryName,
-                    classification: expense.classification === 'fixed' ? t('Fixed', 'Fijo') : t('Variable', 'Variable'),
-                    type: expense.adjustmentType === 'interest' ? t('Interest', 'Interés') : t('Fee', 'Comisión'),
-                    amount: `${group.currency} ${formatExactMinor(expense.amountMinor, group.decimals ?? 0, locale)}`,
-                  }
-                  return <tr key={`${group.currency}-${expense.id}`}>{visibleCardExpenseColumns.map((column) => <td key={column.key}>{cells[column.key]}</td>)}</tr>
-                }))}
-              </tbody>
-            </table>
-          </div>
+        {cardExpensesUnavailable ? <p role="alert">{t('Card expense details are unavailable. Try again.', 'Los detalles de gastos de tarjeta no están disponibles. Inténtalo de nuevo.')}</p> : !hasCardExpenses ? <p>{t('No card interest or fees for this date.', 'No hay intereses ni comisiones de tarjeta para esta fecha.')}</p> : (
+          <ResponsiveTable name={cardExpenseTitle} columns={visibleCardExpenseColumns}>
+            {result.data.currencies.flatMap((group) => (group.cardExpenses ?? []).map((expense) => {
+              const cells: Record<string, ReactNode> = {
+                date: expense.effectiveOn,
+                card: <Link className="wrap-anywhere underline" href={`${base}/cards/${encodeURIComponent(expense.cardId)}?${new URLSearchParams({ positionAsOf: result.data.asOf })}`}>{expense.cardName}</Link>,
+                category: expense.categoryName,
+                classification: expense.classification === 'fixed' ? t('Fixed', 'Fijo') : t('Variable', 'Variable'),
+                type: expense.adjustmentType === 'interest' ? t('Interest', 'Interés') : t('Fee', 'Comisión'),
+                amount: `${group.currency} ${formatExactMinor(expense.amountMinor, group.decimals ?? 0, locale)}`,
+              }
+              return <ResponsiveRow key={`${group.currency}-${expense.id}`} columns={visibleCardExpenseColumns} cells={cells} rowHeader="date" numeric={['amount']} />
+            }))}
+          </ResponsiveTable>
         )}
       </section>
     </>}

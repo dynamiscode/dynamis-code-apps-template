@@ -38,13 +38,19 @@ import { formatNumber } from '../../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut, throwRedirectQuery, goToLogin } from '../../../../lib/auth-redirects'
-import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { buildHref, clearedListHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
 import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    filesFrom?: string
+  }
+}
 
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -325,7 +331,7 @@ function FilesPage() {
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <FilesContent workspaceIdNum={workspaceIdNum} />
+  return <FilesContent key={workspaceIdNum} workspaceIdNum={workspaceIdNum} />
 }
 
 function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
@@ -370,6 +376,26 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     saved?.status === 'ok' ? saved.views : null,
   )
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const actorId = Route.useRouteContext().shell?.user.id
+  const restoredKey = useRef<string | null>(null)
+  useEffect(() => {
+    const origin = history.state?.filesOrigin
+    if (!origin?.key || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
+      origin.workspaceId !== params.workspaceId || data.status !== 'ok' || !data.context.canRead) return
+    if (restoredKey.current === origin.key) {
+      const ids = data.context.files.filter(file => selectedIds[file.id]).map(file => file.id)
+      history.replaceState({ ...history.state, filesOrigin: { ...origin, ids } }, '')
+      return
+    }
+    restoredKey.current = origin.key
+    const ids = new Set(Array.isArray(origin.ids) ? origin.ids : [])
+    const visible = data.context.files.filter(file => ids.has(file.id))
+    setSelectedIds(Object.fromEntries(visible.map(file => [file.id, true])))
+    const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
+    const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
+    const focus = target ?? document.getElementById('file-q')
+    focus?.focus()
+  }, [actorId, data, params.workspaceId, selectedIds])
 
   useEffect(() => { if (error) { setUploadOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -482,6 +508,53 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const recovery = context.recovery ?? null
   const selectedFiles = context.files.filter((file) => selectedIds[file.id])
   const pageSelected = selectedFiles.length
+  const fileSelection = (file: FileItem) => (
+    <Checkbox
+      data-record-select
+      aria-label={labels.selectRow.replace('{name}', file.name)}
+      checked={Boolean(selectedIds[file.id])}
+      onChange={(event) => {
+        const checked = event.target.checked
+        setSelectedIds((current) => {
+          const next = { ...current }
+          if (checked) next[file.id] = true
+          else delete next[file.id]
+          return next
+        })
+      }}
+    />
+  )
+  function openVersions(event: React.MouseEvent<HTMLAnchorElement>, fileId: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    const filesOrigin = {
+      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId,
+      ids: selectedFiles.map(file => file.id),
+    }
+    history.replaceState({ ...history.state, filesOrigin }, '')
+    void navigate({
+      to: '/workspaces/$workspaceId/files/$fileId/versions',
+      params: { workspaceId: params.workspaceId, fileId },
+      state: { filesFrom: pagePath },
+    })
+  }
+  const fileActions = (file: FileItem) => (
+    <div data-file-actions={file.id}>
+    <RecordActionsMenu
+      label={file.name}
+      items={[
+        entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
+        entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
+      {
+        ...entityAction('file', 'versions', { label: labels.versions, href: pagePath + '/' + encodeURIComponent(file.id) + '/versions' }),
+        render: <a href={pagePath + '/' + encodeURIComponent(file.id) + '/versions'} onClick={event => openVersions(event, file.id)} />,
+      },
+        ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
+      ]}
+      askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
+    />
+    </div>
+  )
   const recoveryText = recovery
     ? recovery.state === 'pending'
       ? labels.recovered
@@ -492,6 +565,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           : labels.stopped
     : null
   const uploadOpen = uploadOverride ?? Boolean(error || recovery || busy)
+  const clearHref = clearedListHref(pagePath, buildParams(search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 }))
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
   const filterCount = [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length
   const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'mime', 'min_size', 'max_size', 'sort', 'match', 'page', 'limit'])
@@ -600,7 +674,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
 
   return (
-    <div className={pageStackClass}>
+    <div data-record-list className={pageStackClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
@@ -706,17 +780,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ) : null}
 
           <div className="flex flex-wrap items-end gap-3">
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="files"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columns}
-              fixedKeys={['original_name']}
-              locale={locale}
-              panelId="files-columns"
-              onColumnsChange={setColumnPrefs}
-            />
             <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
@@ -781,7 +844,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 void navigate({ search: parsed })
               }}
             />
-            {hasFilters ? <a className="underline min-h-11 content-center" href={`${hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}${buildParams(search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 }).toString() ? '&' : '?'}all=1`}>{labels.clearFilters}</a> : null}
+            {hasFilters ? <a className="underline min-h-11 content-center" href={clearHref}>{labels.clearFilters}</a> : null}
           </div>
 
           {context.files.length === 0 ? (
@@ -791,14 +854,17 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </EmptyState>
             ) : hasFilters ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearHref}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
               </EmptyState>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
                 <h3 className={headingSectionClass}>{labels.emptyTitle}</h3>
                 <p>{labels.emptyDescription}</p>
                 {context.canUpload ? (
-                  <a className={buttonVariants({ className: 'min-h-11' })} href="#file-upload-heading">{labels.upload}</a>
+                  <Button type="button" className="min-h-11" disabled={busy} onClick={() => {
+                    setUploadOverride(true)
+                    requestAnimationFrame(() => document.getElementById('file-upload')?.focus())
+                  }}>{labels.upload}</Button>
                 ) : null}
               </div>
             )
@@ -815,9 +881,21 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             />
             <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
                   href: pagePath + '/' + encodeURIComponent(item.id), name: item.name,
+                  selection: fileSelection(item), actions: fileActions(item),
                   context: [formatDate(item.createdAt), item.mime].filter(Boolean).join(' · '),
                   value: formatNumber(item.size, locale) + ' ' + labels.bytes,
                 }))}>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columns}
+              fixedKeys={['original_name']}
+              locale={locale}
+              panelId="files-columns"
+              onColumnsChange={setColumnPrefs}
+            />
                 <p id="files-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div id="files-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.recent}>
@@ -868,19 +946,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                      return (
                        <tr key={file.id}>
                          <td>
-                           <Checkbox
-                             aria-label={labels.selectRow.replace('{name}', file.name)}
-                             checked={Boolean(selectedIds[file.id])}
-                             onChange={(event) => {
-                               const checked = event.target.checked
-                               setSelectedIds((current) => {
-                                 const next = { ...current }
-                                 if (checked) next[file.id] = true
-                                 else delete next[file.id]
-                                 return next
-                               })
-                             }}
-                           />
+                           {fileSelection(file)}
                          </td>
                          {row.getAllCells().map((cell) => cell.column.id === 'original_name' ? (
                            <th key={cell.id} scope="row" className="relative [overflow-wrap:anywhere]">
@@ -892,16 +958,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                            </td>
                          ))}
                          <td>
-                           <RecordActionsMenu
-                             label={file.name}
-                             items={[
-                               entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
-                               entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
-                               entityAction('file', 'versions', { label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` }),
-                               ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
-                             ]}
-                             askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
-                           />
+                           {fileActions(file)}
                          </td>
                        </tr>
                      )

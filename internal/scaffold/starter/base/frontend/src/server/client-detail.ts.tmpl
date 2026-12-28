@@ -186,7 +186,7 @@ export const updateClientOnboarding = createServerFn({ method: 'POST' })
 
 type EmailVerificationResult = { verified?: boolean }
 
-async function verifyClientEmail(workspaceId: number, clientId: string, action: 'send' | 'attest', csrf: string, evidence: string): Promise<{ status: number; problem: unknown }> {
+async function verifyClientEmail(workspaceId: number, clientId: string, action: 'send' | 'attest', csrf: string, evidence: string) {
   setResponseHeader('Cache-Control', 'private, no-store')
   const response = await privateUIFetch({ path: `/_internal/ui/v1/workspaces/${workspaceId}/clients/${encodeURIComponent(clientId)}/email-verification/${action}`, method: 'POST', session: getCookies()[sessionCookieName], csrf, origin: getRequestHeader('origin'), requestId: getRequestHeader('x-request-id'), body: JSON.stringify({ evidence }) }).catch(() => undefined)
   if (!response) return { status: 502, problem: null }

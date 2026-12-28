@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 
 // Session-scoped draft preservation for plain string-field forms (P25):
 // values persist in sessionStorage so a typed entry survives a session
@@ -34,23 +34,29 @@ export function clearStringDraft(key: string): void {
 // Restores any stored draft once per storageKey (returns true when a
 // non-empty draft was applied), then mirrors later value changes back
 // to storage, removing the draft once every field is empty again.
-export function useFormDraft({ storageKey, values, apply }: {
+export function useFormDraft<Field extends string>({ storageKey, values, form }: {
   storageKey: string | null
-  values: Record<string, string>
-  apply: (draft: Record<string, string>) => void
+  values: Record<Field, string>
+  form: { reset(): void; setFieldValue(name: Field, value: string): void }
 }): boolean {
   const [restored, setRestored] = useState(false)
   const [readyKey, setReadyKey] = useState<string | null>(null)
-  const applyRef = useRef(apply)
-  applyRef.current = apply
-
-  useEffect(() => {
-    if (!storageKey) return
-    const draft = readStringDraft(storageKey)
-    if (draft && Object.values(draft).some((value) => value !== '')) {
-      applyRef.current(draft)
-      setRestored(true)
+  const restore = useEffectEvent((key: string | null) => {
+    const draft = key ? readStringDraft(key) : null
+    form.reset()
+    let applied = false
+    for (const name in values) {
+      const value = draft?.[name]
+      if (!value) continue
+      form.setFieldValue(name, value)
+      applied = true
     }
+    setRestored(applied)
+  })
+
+  // Replace every field before paint, including when the next scope has no storage.
+  useLayoutEffect(() => {
+    restore(storageKey)
     setReadyKey(storageKey)
   }, [storageKey])
 

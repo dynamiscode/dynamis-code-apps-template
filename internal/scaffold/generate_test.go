@@ -89,8 +89,11 @@ const page = {
   async addScriptTag() {},
   async evaluate(fn) { return fn.toString().includes('axe.run') ? [] : false },
   async setViewportSize() {},
-  async waitForFunction() {},
-  async fill() {},
+  async waitForSelector(selector) {
+    if (selector !== 'form:has(#email) button[type="submit"]:enabled') throw new Error('unexpected readiness check')
+    this.ready = true
+  },
+  async fill() { if (!this.ready) throw new Error('login not ready') },
   async click() { currentURL = 'http://localhost/workspaces/test' },
   async waitForURL(predicate) {
     if (!predicate(new URL(currentURL))) throw new Error('unexpected workspace URL')
@@ -447,6 +450,21 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertProfileComposition(t, destination, input.Module, selected)
+				if slices.Contains(selected, CapabilityFinance) {
+					for _, path := range []string{"frontend/src/components/ResponsiveTable.tsx", "frontend/src/components/responsive-table.css"} {
+						want, err := os.ReadFile(filepath.Join("..", "..", path))
+						if err != nil {
+							t.Fatal(err)
+						}
+						got, err := os.ReadFile(filepath.Join(destination, path))
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !slices.Equal(got, want) {
+							t.Errorf("generated %s differs from the main app", path)
+						}
+					}
+				}
 
 				for _, configAsset := range []struct {
 					id   CapabilityID

@@ -810,6 +810,25 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 	if boardMove["saved"] != true || boardMove["stageId"] != f.open.ID.String() {
 		t.Fatalf("UI board move response = %v", boardMove)
 	}
+	before, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.kernel.Execute(f.ctx, usecases.Request{
+		UseCase: "engagement_board_move", Surface: usecases.SurfacePrivateUI, PrincipalKind: usecases.PrincipalUser,
+		Actor: f.owner, WorkspaceID: f.workspace, Input: boardMoveRaw, RequestID: "req-stale-board",
+	})
+	problem, ok := err.(interface{ HTTPProblem() (int, string, string) })
+	if !ok {
+		t.Fatalf("stale board move returned %v, want HTTP problem", err)
+	}
+	if status, code, _ := problem.HTTPProblem(); status != http.StatusConflict || code != "engagement-board-stale" {
+		t.Fatalf("stale board move returned %d %q", status, code)
+	}
+	after, err := f.service.Get(f.ctx, f.owner, f.workspace, ParseID(createdID))
+	if err != nil || after.StageID != before.StageID || len(after.History) != len(before.History) {
+		t.Fatalf("stale board move changed stage or history: %v", err)
+	}
 
 	boardRaw, _ := decodeRouteRequest(t, descriptor("engagement_board_get"), usecases.SurfacePrivateUI, nil, "kind=open", "", false)
 	board := responseMap(t, runUI("engagement_board_get", boardRaw))

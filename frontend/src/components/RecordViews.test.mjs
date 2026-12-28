@@ -5,7 +5,10 @@ import { RecordViews } from './RecordViews'
 
 test('compact records pair names and values and preserve access to full actions', () => {
   const records = [
-    { name: 'Taxi & Bus', href: '/transactions?q=Taxi&details=1', context: 'Hoy · Anulada', value: '− USD 25', voided: true },
+    {
+      name: 'Taxi & Bus', href: '/transactions?q=Taxi&details=1', context: 'Hoy · Anulada', value: '− USD 25.01', voided: true,
+      selection: createElement('input', { type: 'checkbox', defaultChecked: true }),
+    },
     { name: 'Venta', href: '/transactions?details=2', context: 'Ayer', value: '+ USD 25' },
   ]
   const markup = renderToStaticMarkup(createElement(RecordViews, { locale: 'es', records }, 'Full actions'))
@@ -13,10 +16,26 @@ test('compact records pair names and values and preserve access to full actions'
   expect(links).toHaveLength(2)
   expect(links[0]).toContain('?q=Taxi&amp;details=1')
   expect(links[0]).toContain('Taxi &amp; Bus')
-  expect(links[0]).toContain('− USD 25')
+  expect(links[0]).toContain('− USD 25.01')
+  expect(links[0]).not.toContain('checkbox')
+  expect(markup).toMatch(/<input type="checkbox" checked=""\/><\/label><a /)
   expect(links[0]).toContain('line-through')
   expect(links[1]).not.toContain('line-through')
   expect(links[1]).toContain('+ USD 25')
-  expect(markup).toContain('Tabla completa')
+  expect(markup).toContain('>Tabla completa</button>')
   expect(markup).toContain('Full actions')
+})
+
+test('compact file selection and actions are separate from the preview link', () => {
+  const record = {
+    href: '/files/7', name: 'Report.txt', context: 'text/plain', value: '13 bytes',
+    selection: createElement('input', { type: 'checkbox', 'aria-label': 'Select Report.txt', defaultChecked: true }),
+    actions: createElement('button', { 'aria-label': 'More actions: Report.txt' }),
+  }
+  const markup = renderToStaticMarkup(createElement(RecordViews, { locale: 'en', records: [record] }))
+  const [before, link, after] = markup.split(/(<a .*?<\/a>)/)
+  expect(before).toContain('Select Report.txt')
+  expect(link).toContain('href="/files/7"')
+  expect(link).toContain('Report.txt')
+  expect(after).toContain('More actions: Report.txt')
 })

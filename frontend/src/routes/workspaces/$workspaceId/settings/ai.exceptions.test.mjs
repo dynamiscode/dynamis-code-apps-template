@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expect } from 'playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { launchBrowser, VIEWPORT } from '../../../../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -32,10 +34,16 @@ export const workspaceAISkillsOptions = (query) => ({
   queryKey: ['workspace-ai-skills', { workspaceId: query.workspaceId }],
   queryFn: async () => ({ status: 'ok', skills: null, csrf: 'csrf' }),
 })
-export const saveWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
+export const saveWorkspaceAISettings = async () => ({ status: 422, settings: null, problem: {
+  code: 'ai-settings-invalid', fields: read().fields ?? { apiKey: 'Invalid key', model: 'Invalid model', models: 'Check pricing' },
+} })
 export const enableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
 export const disableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
-export const updateWorkspaceAISkills = async () => ({ status: 500, skills: null, problem: null })
+export const updateWorkspaceAISkills = async ({ data }) => {
+  window.__skillCalls = [...(window.__skillCalls ?? []), data]
+  await new Promise(resolve => { window.__finishSave = resolve })
+  return { status: 200, skills: { revision: 2, skills: [{ ...read().skills.skills[0], enabled: true }] } }
+}
 `
 
 const managementMocks = `
@@ -53,21 +61,35 @@ export const setAIModelEnabled = async () => ({ status: 500, result: null, probl
 `
 
 const queryMocks = `
+import { useSyncExternalStore } from "react"
+const listeners = new Set()
+let version = 0
+window.__refresh = () => { version++; listeners.forEach(listener => listener()) }
+const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 export const useQueryClient = () => ({
   fetchQuery: async () => {
     window.__fetches = (window.__fetches || 0) + 1
     return { status: 'ok', exceptions: window.__fixture.initialExceptions, settings: null, skills: null }
   },
   invalidateQueries: async () => {},
+  cancelQueries: async () => {},
 })
-export const useSuspenseQuery = () => ({ data: { status: 'ok', settings: null, skills: null, exceptions: null } })
+export const useSuspenseQuery = ({ queryKey: [key] }) => {
+  useSyncExternalStore(subscribe, () => version)
+  return {
+    isRefetchError: window.__fixture.failed && key !== 'workspace-ai-settings',
+    data: { status: window.__fixture[key] ?? 'ok', csrf: 'csrf', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: window.__fixture.skills, exceptions: window.__fixture.initialExceptions },
+  }
+}
 `
 
 const routerMocks = `
-export function createFileRoute() { return (options) => options }
-export function Link() { return null }
-export function useNavigate() { return () => {} }
-export function useBlocker() { return { status: 'idle', reset() {}, proceed() {} } }
+import { createRootRoute, createRoute } from '@tanstack/react-router'
+export { Link, useNavigate, useBlocker } from '@tanstack/react-router'
+export const root = createRootRoute()
+export const createFileRoute = path => options => createRoute({
+  ...options, path, getParentRoute: () => root, loader: () => ({ columns: {} }),
+})
 `
 
 const localeMocks = `
@@ -75,15 +97,6 @@ export function createLabels(en, es) { return { en, es: { ...en, ...(es || {}) }
 export function withCommonLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function useLabels(dict) { return window.__locale === 'es' ? dict.es : dict.en }
 export function useLocale() { return window.__locale === 'es' ? 'es' : 'en' }
-`
-
-const appFormMocks = `
-export const FIELD_CLASS = ''
-export const NativeSelectField = () => null
-export const SelectField = () => null
-export const PasswordField = () => null
-export const busyFormOptions = {}
-export function useAppForm() { return {} }
 `
 
 const routeBoundaryMocks = `
@@ -100,7 +113,7 @@ export function Checkbox({ id, checked, disabled, onCheckedChange, ...rest }) {
     id,
     checked: Boolean(checked),
     disabled,
-    onChange: (event) => onCheckedChange?.(event.target.checked),
+    onChange: (event) => { onCheckedChange?.(event.target.checked); rest.onChange?.(event) },
   })
 }
 `
@@ -150,17 +163,19 @@ function exceptionsFixture({ enabled = false, revision = 1, grants = [] } = {}) 
   }
 }
 
-test('stale exception saves preserve the owner draft and focus while successful saves apply server state', async () => {
+test('AI settings navigation and exception saves preserve drafts and focus', async () => {
   const cacheDir = mkdtempSync(join(tmpdir(), 'ai-exceptions-test-'))
   const server = await createServer({
     configFile: false,
     root: frontend,
     cacheDir,
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../../../../', import.meta.url))] } },
-    plugins: [react({ fastRefresh: false }), {
+    plugins: [tailwindcss(), react({ fastRefresh: false }), {
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (id === 'fixture-router') return '\0mock-router'
+        if (importer?.endsWith('/AIProviderModels.tsx') && id === '../lib/locale') return '\0mock-locale'
         if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
         if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer !== component) return null
@@ -169,7 +184,6 @@ test('stale exception saves preserve the owner draft and focus while successful 
           case '@tanstack/react-router': return '\0mock-router'
           case '../../../../server/ai-settings': return '\0mock-server'
           case '../../../../lib/locale': return '\0mock-locale'
-          case '../../../../lib/app-form': return '\0mock-app-form'
           case '../../../../lib/route-boundaries': return '\0mock-route-boundaries'
           case '../../../../components/ui/checkbox': return '\0mock-checkbox'
           case '../../../../components/ui/dialog': return '\0mock-dialog'
@@ -184,7 +198,6 @@ test('stale exception saves preserve the owner draft and focus while successful 
           case '\0mock-query': return queryMocks
           case '\0mock-router': return routerMocks
           case '\0mock-locale': return localeMocks
-          case '\0mock-app-form': return appFormMocks
           case '\0mock-route-boundaries': return routeBoundaryMocks
           case '\0mock-checkbox': return checkboxMocks
           case '\0mock-dialog': return dialogMocks
@@ -205,9 +218,16 @@ test('stale exception saves preserve the owner draft and focus while successful 
         if (id !== '\0ai-exceptions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
+import { createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { root } from 'fixture-router'
+import '/src/styles.css'
+import { Route, WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
+const home = createRoute({ getParentRoute: () => root, path: '/', component: () => 'Home' })
+const router = createRouter({ routeTree: root.addChildren([Route, home]), basepath: '/ai-exceptions-test' })
+window.__leave = () => { void router.navigate({ to: '/' }) }
+window.__invalidate = () => router.invalidate()
 createRoot(document.getElementById('root')).render(
-  React.createElement(WorkspaceAIExceptionsEditor, {
+  window.__locale ? React.createElement(RouterProvider, { router }) : React.createElement(WorkspaceAIExceptionsEditor, {
     routeWorkspaceId: 1,
     initialExceptions: window.__fixture.initialExceptions,
     csrf: 'csrf',
@@ -220,7 +240,116 @@ createRoot(document.getElementById('root')).render(
   try {
     await server.listen()
     browser = await launchBrowser()
-    const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test`
+    const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test/workspaces/1/settings/ai`
+
+    for (const locale of ['en', 'es']) {
+      const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
+      await page.addInitScript(fixture => { window.__fixture = fixture; window.__locale = fixture.locale }, { locale, initialExceptions: exceptionsFixture() })
+      await page.goto(base + '?tab=exceptions')
+      const tabs = page.getByRole('tab')
+      const last = page.getByRole('tab', { name: locale === 'es' ? 'Excepciones' : 'Exceptions', selected: true })
+      await last.waitFor({ timeout: 5000 })
+      assert.equal(await tabs.count(), 7)
+      const row = page.getByRole('row').filter({ has: page.locator('#ai-exception-action-' + action) })
+      await row.waitFor({ timeout: 5000 })
+      const risk = locale === 'es' ? 'Acción de alto riesgo (destructiva)' : 'High-risk action (destructive)'
+      assert.ok((await row.innerText()).includes(risk))
+      const state = locale === 'es' ? 'No activada' : 'Not enabled'
+      const control = row.getByRole('checkbox', { name: `Delete a custom-field choice option: ${state}`, exact: true })
+      await expect(control).toHaveAccessibleDescription(`${locale === 'es' ? 'Riesgo' : 'Risk'}: ${risk}`)
+      assert.equal((await row.innerText()).includes(action), false)
+      await row.locator('summary').click()
+      assert.ok((await row.locator('details').innerText()).includes(action))
+      assert.ok((await row.locator('details').innerText()).includes(risk))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await row.locator('summary').click()
+      assert.ok((await page.getByRole('tablist').boundingBox()).y < 250)
+      const status = page.getByRole('region', { name: locale === 'es' ? 'Estado de la IA' : 'AI status' })
+      assert.match(await status.innerText(), locale === 'es' ? /Preferencia guardada: Desactivada/ : /Saved preference: Disabled/)
+      assert.match(await status.innerText(), locale === 'es' ? /Activación bloqueada/ : /Activation blocked/)
+      const summary = status.getByText(locale === 'es' ? 'Qué se guarda' : 'What gets saved', { exact: true })
+      const explanation = status.getByText(/OpenAI/)
+      assert.equal(await explanation.isVisible(), false)
+      await summary.press('Enter')
+      assert.equal(await explanation.isVisible(), true)
+      await summary.press('Space')
+      assert.equal(await explanation.isVisible(), false)
+      assert.ok(await tabs.evaluateAll(items => items.every(item => item.getBoundingClientRect().right <= innerWidth)))
+      await tabs.nth(4).click()
+      const budget = page.locator('#ai-workspace-budget')
+      await budget.fill('17')
+      assert.match(await status.innerText(), locale === 'es' ? /Cambios sin guardar/ : /Unsaved changes/)
+      await page.goBack()
+      await last.waitFor()
+      await last.press('Home')
+      await page.keyboard.press('Enter')
+      await page.waitForURL(base)
+      await tabs.nth(4).click()
+      assert.equal(await budget.inputValue(), '17')
+      await page.getByRole('button', { name: locale === 'es' ? 'Guardar cambios' : 'Save changes', exact: true }).click({ timeout: 4000 })
+      await page.locator('#ai-provider-errors:focus').waitFor({ timeout: 4000 })
+      assert.match(await tabs.nth(2).innerText(), /2/)
+      await tabs.nth(2).click()
+      assert.equal(await page.locator('#ai-model-errors').innerText(), 'Check pricing Invalid model')
+      await tabs.nth(4).click()
+      await page.evaluate(() => { window.__fixture.fields = { unrestrictedMemberGrants: 'Check members', roleGrants: 'Check roles' } })
+      await page.getByRole('button', { name: locale === 'es' ? 'Guardar cambios' : 'Save changes', exact: true }).click()
+      assert.equal(await page.locator('#ai-access-errors:focus').innerText({ timeout: 4000 }), 'Check members Check roles')
+      await page.close()
+    }
+    const mixed = await browser.newPage({ viewport: VIEWPORT })
+    mixed.setDefaultTimeout(5000)
+    await mixed.addInitScript(fixture => { window.__fixture = fixture; window.__locale = 'en' }, {
+      initialExceptions: exceptionsFixture(),
+      skills: { revision: 1, skills: [{ id: 'summary', name: 'Summary', purpose: 'Summarize', enabled: false }] },
+    })
+    await mixed.goto(base + '?tab=exceptions')
+    const exception = mixed.locator(`#ai-exception-action-${action}`)
+    await exception.check()
+    await mixed.getByRole('tab', { name: 'Skills' }).click()
+    await mixed.locator('#ai-skill-summary').check()
+    const saveSkills = mixed.getByRole('button', { name: 'Save skills' })
+    await mixed.evaluate(() => { window.__fixture.failed = true; return window.__refresh() })
+    assert.ok(await saveSkills.isDisabled())
+    assert.ok(await mixed.locator('#ai-skill-summary').isChecked())
+    await mixed.getByRole('tab', { name: 'Exceptions' }).click()
+    assert.ok(await exception.isChecked())
+    assert.ok(await mixed.getByRole('button', { name: 'Review exception changes' }).isDisabled())
+    await mixed.getByRole('tab', { name: 'Skills' }).click()
+    await mixed.evaluate(() => { window.__fixture.failed = false; return window.__refresh() })
+    await saveSkills.click()
+    await mixed.waitForFunction(() => Boolean(window.__finishSave))
+    await mixed.evaluate(() => window.__leave())
+    const discard = mixed.getByRole('button', { name: 'Discard and leave' })
+    await discard.waitFor()
+    assert.ok(await discard.isDisabled())
+    await mixed.evaluate(() => window.__finishSave())
+    await mixed.getByText(/Skill settings saved/).waitFor()
+    await mixed.getByRole('button', { name: /Stay on/ }).click()
+    assert.deepEqual(await mixed.evaluate(() => window.__skillCalls), [
+      { workspaceId: 1, csrf: 'csrf', revision: 1, skills: [{ id: 'summary', enabled: true }] },
+    ])
+    assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
+    await mixed.evaluate(() => {
+      window.__fixture.initialExceptions = { ...window.__fixture.initialExceptions, revision: 2 }
+      return window.__invalidate()
+    })
+    await mixed.goBack()
+    await exception.waitFor()
+    assert.ok(await exception.isChecked())
+    await mixed.evaluate(() => window.__leave())
+    await discard.click()
+    await mixed.getByText('Home', { exact: true }).waitFor()
+    await mixed.goBack()
+    await exception.waitFor()
+    assert.equal(await exception.isChecked(), false)
+    assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
+    await exception.check()
+    await mixed.evaluate(() => { window.__fixture['workspace-ai-exceptions'] = 'denied'; return window.__refresh() })
+    await exception.waitFor({ state: 'detached' })
+    await mixed.evaluate(() => window.__leave())
+    await mixed.getByText('Home', { exact: true }).waitFor()
+    await mixed.close()
 
     const stale = await browser.newPage({ viewport: VIEWPORT })
     await stale.addInitScript((fixture) => { window.__fixture = fixture }, {

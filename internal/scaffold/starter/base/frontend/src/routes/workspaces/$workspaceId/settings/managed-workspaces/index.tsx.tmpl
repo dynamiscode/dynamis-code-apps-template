@@ -1,5 +1,6 @@
 import { defineSettingsPage } from '../../../../../settings/types'
 import { Table } from '../../../../../components/ui/table'
+import { invitationTableClass, stackedLabelClass } from '../../../../../lib/table-classes'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import type { ManagedInvitationSummary, ManagedWorkspaceSummary } from '../../../../../server/private-ui-types'
 import { loadManagedWorkspaces } from '../../../../../server/managed-workspaces'
@@ -11,10 +12,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     title: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to view managed workspaces.',
     denied: 'Managed workspaces not available', deniedBody: 'This workspace is not available with your current permissions.',
-    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
+    workspaces: 'Directly managed', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
-    invitationsScroll: 'Scroll horizontally to see all invitation details.',
     invitationsTable: 'Workspace creation invitations table',
     email: 'Email', status: 'Status', expires: 'Expires',
     status_accepted: 'Accepted', status_declined: 'Declined', status_expired: 'Expired', status_pending: 'Pending', status_revoked: 'Revoked',
@@ -27,13 +27,12 @@ const LABELS: Record<Locale, Record<string, string>> = {
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
   },
   es: {
-    title: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
-    denied: 'Espacios de trabajo gestionados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
-    descendants: 'Otros descendientes gestionados (solo lectura)',
+    title: 'Espacios administrados', home: 'Inicio',
+    signedOut: 'Inicia sesión para ver los espacios administrados.',
+    denied: 'Espacios administrados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    workspaces: 'Administración directa', emptyWorkspaces: 'Todavía no hay espacios administrados.',
+    descendants: 'Otros descendientes administrados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
-    invitationsScroll: 'Desplázate horizontalmente para ver todos los detalles de las invitaciones.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
     status_accepted: 'Aceptada', status_declined: 'Rechazada', status_expired: 'Caducada', status_pending: 'Pendiente', status_revoked: 'Revocada',
@@ -58,6 +57,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   },
   component: ManagedWorkspacesPage,
 })
+
+function focusInviteLink(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
 
 function ManagedWorkspacesPage() {
   const data = Route.useLoaderData()
@@ -88,15 +91,11 @@ function ManagedWorkspacesPage() {
   const base = `/workspaces/${overview.workspaceId}/settings/managed-workspaces`
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
-      {' · '}
       <a className="underline underline-offset-4" href={`${base}/${workspace.id}/connections`}>{labels.connections}</a>
-      {' · '}
       <a className="underline underline-offset-4" href={`${base}/${workspace.id}/limits`}>{labels.limits}</a>
-      {' · '}
       <a className="underline underline-offset-4" href={`${base}/${workspace.id}/features`}>{labels.features}</a>
       {direct ? (
         <>
-          {' · '}
           <a className="underline underline-offset-4" href={`${base}/presets/apply/${workspace.id}`}>{labels.presetApply}</a>
         </>
       ) : null}
@@ -119,7 +118,7 @@ function ManagedWorkspacesPage() {
         ) : (
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
-              <li key={workspace.id}>
+              <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                 <a className="underline underline-offset-4" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                 {targets(workspace, true)}
               </li>
@@ -131,7 +130,7 @@ function ManagedWorkspacesPage() {
             <h3 className="mt-4 font-semibold">{labels.descendants}</h3>
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
-                <li key={workspace.id}>
+                <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                   <a className="underline underline-offset-4" href={`${base}/${workspace.id}/grants`}>{workspace.name}</a>
                   {targets(workspace, false)}
                 </li>
@@ -147,9 +146,8 @@ function ManagedWorkspacesPage() {
           <p className="mt-2 text-sm opacity-80">{labels.emptyInvitations}</p>
         ) : (
           <>
-            <p id="managed-invitations-scroll" className="mt-2 text-sm opacity-80">{labels.invitationsScroll}</p>
-            <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} aria-describedby="managed-invitations-scroll" tabIndex={0}>
-              <Table>
+            <div className="mt-2 max-w-full @container" role="region" aria-label={labels.invitationsTable}>
+              <Table className={invitationTableClass}>
                 <thead>
                   <tr>
                     <th scope="col">{labels.email}</th>
@@ -162,6 +160,7 @@ function ManagedWorkspacesPage() {
                     <tr key={invitation.id}>
                       <th scope="row">{invitation.email}</th>
                       <td>
+                        <span aria-hidden="true" className={stackedLabelClass}>{labels.status}: </span>
                         {statusLabel(invitation)}
                         {invitation.status === 'pending' && invitation.deliveryUnknown ? (
                           <p>{labels.deliveryUnknown}</p>
@@ -169,7 +168,7 @@ function ManagedWorkspacesPage() {
                           <p>{labels.deliveryFailed}</p>
                         ) : null}
                       </td>
-                      <td>{expiresLabel(invitation)}</td>
+                      <td><span aria-hidden="true" className={stackedLabelClass}>{labels.expires}: </span>{expiresLabel(invitation)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -187,13 +186,13 @@ function ManagedWorkspacesPage() {
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <a className="underline underline-offset-4" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" id="managed-invite" ref={focusInviteLink} href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
           </p>
         ) : null}
       </section>
 
       <p>
-        <a className="underline underline-offset-4" href={`${base}/presets`}>{labels.presets}</a>
+        <a className="inline-flex min-h-11 items-center underline underline-offset-4" href={`${base}/presets`}>{labels.presets}</a>
       </p>
     </div>
   )

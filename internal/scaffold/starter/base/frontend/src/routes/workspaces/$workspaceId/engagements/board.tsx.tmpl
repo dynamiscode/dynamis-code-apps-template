@@ -3,6 +3,7 @@ import { alertVariants } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
 import { Select } from '../../../../components/ui/select'
 import { buttonVariants } from '../../../../components/ui/button'
+import { AlertDialog } from '../../../../components/ui/alert-dialog'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -26,7 +27,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     emptyColumn: 'No engagements in this stage.', emptyBoard: 'No stages in this group yet.',
     archived: 'Archived', total: 'engagements', showing: 'Showing',
     moveTo: 'Move to stage', move: 'Move engagement', confirmMove: 'Confirm move', cancel: 'Cancel',
-    confirmText: 'Move this engagement to the selected stage?',
+    record: 'Engagement', destination: 'New stage',
     saved: 'Engagement moved.', moving: 'Moving…',
     stale: 'This engagement has already moved. Review the current board and try again.',
     invalidMove: 'This stage move is not valid. Review the stages and try again.',
@@ -45,7 +46,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     emptyColumn: 'No hay gestiones en esta etapa.', emptyBoard: 'Aún no hay etapas en este grupo.',
     archived: 'Archivada', total: 'gestiones', showing: 'Mostrando',
     moveTo: 'Mover a la etapa', move: 'Mover gestión', confirmMove: 'Confirmar movimiento', cancel: 'Cancelar',
-    confirmText: '¿Mover esta gestión a la etapa seleccionada?',
+    record: 'Gestión', destination: 'Nueva etapa',
     saved: 'Gestión movida.', moving: 'Moviendo…',
     stale: 'Esta gestión ya se movió. Revisa el tablero actual y vuelve a intentarlo.',
     invalidMove: 'Este movimiento de etapa no es válido. Revisa las etapas y vuelve a intentarlo.',
@@ -91,7 +92,7 @@ function EngagementBoardPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
-  const errorRef = useRef<HTMLDivElement>(null)
+  const feedbackRef = useRef<HTMLDivElement>(null)
   const workspaceId = Number(params.workspaceId)
   const kind = search.kind
 
@@ -102,11 +103,13 @@ function EngagementBoardPage() {
   const [pending, setPending] = useState<PendingMove | null>(null)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [saved, setSaved] = useState<PendingMove | null>(null)
   const [filterOpen, setFilterOpen] = useState(false)
   const [kindDraft, setKindDraft] = useState(kind)
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => {
+    if (error || saved) requestAnimationFrame(() => feedbackRef.current?.focus())
+  }, [error, saved])
 
   const engagementsHref = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements`
 
@@ -122,7 +125,7 @@ function EngagementBoardPage() {
     event.preventDefault()
     const stageId = targets[item.id] ?? ''
     if (!stageId || stageId === item.stageId) return
-    setSaved(false)
+    setSaved(null)
     setError(null)
     setPending({ item, stageId })
   }
@@ -143,7 +146,8 @@ function EngagementBoardPage() {
       })
       if (outcome.status === 200 && outcome.result) {
         setPending(null)
-        setSaved(true)
+        setSaved(pending)
+        setTargets((prev) => ({ ...prev, [pending.item.id]: '' }))
         await router.invalidate()
       } else if (outcome.problem) {
         setPending(null)
@@ -153,6 +157,7 @@ function EngagementBoardPage() {
         setError(labels.failure)
       }
     } catch {
+      setPending(null)
       setError(labels.failure)
     } finally {
       setBusyId('')
@@ -208,33 +213,40 @@ function EngagementBoardPage() {
       </FilterPanel>
 
       {saved ? (
-        <div role="status" className={alertVariants({ variant: 'success' })}>
-          <span>{labels.saved}</span>
+        <div ref={feedbackRef} tabIndex={-1} role="status" className={alertVariants({ variant: 'success' })}>
+          <span className="[overflow-wrap:anywhere]">
+            <strong>{labels.saved}</strong>
+            <span className="block">{saved.item.name}</span>
+            <span className="block">{labels.destination}: {moveTargetName(saved.stageId)}</span>
+          </span>
         </div>
       ) : null}
 
       {error ? (
-        <div ref={errorRef} id="engagement-board-error" tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
+        <div ref={feedbackRef} id="engagement-board-error" tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive' })}>
           <span>{error}</span>
         </div>
       ) : null}
 
-      {pending && csrf ? (
-        <section className={`${cardClass} min-w-0 p-5`} aria-labelledby="engagement-board-confirm-heading">
-          <h2 id="engagement-board-confirm-heading" className="text-xl font-bold">{labels.confirmMove}</h2>
-          <p className="mt-2">
-            {labels.confirmText} <strong>{pending.item.name}</strong> → <strong>{moveTargetName(pending.stageId)}</strong>
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busyId !== ''} onClick={() => void onConfirmMove()}>
-              {busyId !== '' ? labels.moving : labels.confirmMove}
-            </button>
-            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''} onClick={() => setPending(null)}>
-              {labels.cancel}
-            </button>
-          </div>
-        </section>
-      ) : null}
+      <AlertDialog
+        open={Boolean(pending && csrf)}
+        title={labels.confirmMove}
+        description={pending && <>
+          {labels.record}
+          <strong className="mb-3 block text-foreground">{pending.item.name}</strong>
+          {labels.destination}
+          <strong className="block text-foreground">{moveTargetName(pending.stageId)}</strong>
+        </>}
+        confirmLabel={busyId ? labels.moving : labels.confirmMove}
+        cancelLabel={labels.cancel}
+        confirmDisabled={Boolean(busyId)}
+        onConfirm={onConfirmMove}
+        onOpenChange={(open) => {
+          if (open || busyId || !pending) return
+          setPending(null)
+          requestAnimationFrame(() => document.getElementById(`move-action-${pending.item.id}`)?.focus({ preventScroll: true }))
+        }}
+      />
 
       {!board || board.columns.length === 0 ? (
         <p>{labels.emptyBoard}</p>
@@ -246,7 +258,7 @@ function EngagementBoardPage() {
               className={`${cardClass} min-w-72 flex-1 p-4`}
               aria-labelledby={`engagement-board-stage-${column.stage.id}`}
             >
-              <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold">
+              <h2 id={`engagement-board-stage-${column.stage.id}`} className="text-lg font-bold [overflow-wrap:anywhere]">
                 {column.stage.name}
                 {column.stage.archived ? (
                   <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span>
@@ -264,7 +276,7 @@ function EngagementBoardPage() {
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (
                     <li key={item.id} className="rounded-sm bg-muted p-3">
-                      <p className="font-medium">{item.name}</p>
+                      <p className="font-medium [overflow-wrap:anywhere]">{item.name}</p>
                       <p className="text-sm opacity-80">{item.clientName}</p>
                       {item.canUpdate && csrf ? (
                         <form className="mt-2 flex flex-col gap-2" noValidate onSubmit={(event) => onPick(item, event)}>
@@ -288,7 +300,7 @@ function EngagementBoardPage() {
                               setTargets((prev) => ({ ...prev, [item.id]: value ?? '' }))
                             }
                           />
-                          <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''}>
+                          <button id={`move-action-${item.id}`} type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busyId !== ''}>
                             {labels.move}
                           </button>
                         </form>

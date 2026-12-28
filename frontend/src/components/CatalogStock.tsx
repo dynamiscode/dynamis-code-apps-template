@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { buttonVariants } from './ui/button'
-import { FIELD_CLASS } from '../lib/app-form'
+import { NATIVE_FIELD_CLASS as FIELD_CLASS } from '../lib/app-form'
 import { formLabelClass, headingSectionClass } from '../lib/table-classes'
 import { goToLogin } from '../lib/auth-redirects'
 import { loadStock, enableStock, reviewStockAdjustment, adjustStock, type StockView, type StockAdjustmentReview } from '../server/stock'
@@ -15,15 +15,29 @@ function money(minor: string, decimals: number): string {
 
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
-export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }: {
-  view: StockView | null; entryId: string; archived: boolean; csrf: string; locale: string; basePath: string
-}) {
+function unresolved(status: number, retry: boolean) {
+  if (status === 403 || status === 404) return retry
+  return ![400, 409, 422].includes(status)
+}
+
+type StockProps = {
+  actorId: string | number | undefined
+  view: StockView | null; entryId: string; entryName: string; archived: boolean; csrf: string; locale: string; basePath: string
+}
+
+export function CatalogStock(props: StockProps) {
+  return <ItemStock key={`${props.actorId}:${props.basePath.split('?')[0]}:${props.entryId}`} {...props} />
+}
+
+function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath }: StockProps) {
   const es = locale === 'es'
   const labels = es ? {
     title: 'Existencias', untracked: 'Sin seguimiento', quantity: 'Cantidad disponible', zero: 'Sin existencias', low: 'Existencias bajas',
     enable: 'Activar seguimiento', unit: 'Unidad', opening: 'Cantidad inicial', threshold: 'Umbral de existencias bajas (opcional)',
     date: 'Fecha', adjust: 'Ajustar existencias', change: 'Cambio en unidades (positivo o negativo)', reason: 'Motivo', review: 'Revisar ajuste',
     history: 'Historial de movimientos', empty: 'Aún no hay movimientos.', saved: 'Existencias guardadas.',
+    unknown: 'No sabemos si se guardó. Reintenta la misma solicitud para evitar duplicados.',
+    denied: 'Permiso denegado. Aún se desconoce el resultado original.', replay: 'Reintentar la misma solicitud',
     confirm: 'Confirmar ajuste', cancel: 'Cancelar', retry: 'Revisar de nuevo', current: 'Existencias actuales', resulting: 'Existencias resultantes',
     invalid: 'Introduce un cambio entero distinto de cero, una fecha y un motivo. Las existencias no pueden ser negativas.',
     conflict: 'Las existencias cambiaron. Revisa el ajuste con la cantidad actual antes de confirmarlo.',
@@ -33,6 +47,8 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
     enable: 'Enable tracking', unit: 'Unit', opening: 'Opening quantity', threshold: 'Low-stock threshold (optional)',
     date: 'Date', adjust: 'Adjust stock', change: 'Change in units (positive or negative)', reason: 'Reason', review: 'Review adjustment',
     history: 'Movement history', empty: 'No movements yet.', saved: 'Stock saved.',
+    unknown: 'We could not confirm the save. Retry the same request to avoid duplicates.',
+    denied: 'Permission denied. The original result is still unknown.', replay: 'Retry same request',
     confirm: 'Confirm adjustment', cancel: 'Cancel', retry: 'Review again', current: 'Current stock', resulting: 'Resulting stock',
     invalid: 'Enter a nonzero whole-unit change, a date and a reason. Stock cannot be negative.',
     conflict: 'Stock changed. Review the adjustment against the current quantity before confirming.',
@@ -41,34 +57,72 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
   const workspaceId = Number(/\/workspaces\/(\d+)/.exec(basePath)?.[1] ?? 0)
   const financePath = basePath.split('?')[0].replace(/\/catalog$/, '/finance')
   const [currentView, setCurrentView] = useState(view)
-  useEffect(() => { setCurrentView(view) }, [view])
+  const [source, setSource] = useState(view)
+  const readId = useRef(0)
   const [savedNow, setSavedNow] = useState(false)
-  const [activeFlow, setActiveFlow] = useState<{ flow: StockFlow; saleId?: string; nonce: number } | null>(null)
-  const [flowNonce, setFlowNonce] = useState(0)
-  const openFlow = (flow: StockFlow, saleId?: string) => { setFlowNonce(current => current + 1); setActiveFlow({ flow, saleId, nonce: flowNonce + 1 }) }
+  const [refreshState, setRefreshState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  if (view !== source) {
+    setSource(view)
+    setCurrentView(view)
+    setRefreshState('idle')
+  }
+  useEffect(() => { readId.current++ }, [view])
+  const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean }>>([])
+  const [activeId, setActiveId] = useState('')
+  const origin = useRef<HTMLElement | null>(null)
+  function closeFlow(discard = false) {
+    setFlows(current => current.filter(item => item.id !== activeId || !(discard || item.completed)))
+    setActiveId('')
+    origin.current?.focus()
+  }
   const [enableDraft, setEnableDraft] = useState({ unit: '', quantity: '', threshold: '', effectiveOn: '' })
   const [enableError, setEnableError] = useState<string | null>(null)
   const [enableBusy, setEnableBusy] = useState(false)
-  const [enableOperationKey, setEnableOperationKey] = useState('')
+  const [pendingEnable, setPendingEnable] = useState<(typeof enableDraft & { operationKey: string }) | null>(null)
   const [adjustOpen, setAdjustOpen] = useState(false)
   const [adjustDraft, setAdjustDraft] = useState({ quantity: '', effectiveOn: '', reason: '' })
   const [adjustReview, setAdjustReview] = useState<Extract<StockAdjustmentReview, { status: 200 }>['review'] | null>(null)
   const [adjustError, setAdjustError] = useState<string | null>(null)
   const [adjustBusy, setAdjustBusy] = useState(false)
-  const [adjustOperationKey, setAdjustOperationKey] = useState('')
+  const [pendingAdjustment, setPendingAdjustment] = useState<(typeof adjustDraft & { operationKey: string; expectedRevision: number }) | null>(null)
   const enableErrorRef = useRef<HTMLDivElement>(null)
   const adjustErrorRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (enableError) enableErrorRef.current?.focus() }, [enableError])
   useEffect(() => { if (adjustError) adjustErrorRef.current?.focus() }, [adjustError])
 
-  if (!currentView) return null
-  const stock = currentView.stock
+  if (!currentView && !savedNow && !pendingEnable && !pendingAdjustment && !flows.length) return null
+  const stock = currentView?.stock
+  const allowed = {
+    'cost-lot': currentView?.canAdjust && currentView.uncostedQuantity !== undefined,
+    purchase: currentView?.canPurchase && currentView.canReadPurchases,
+    consumption: currentView?.canConsume,
+    sale: currentView?.saleHistory?.canSell,
+    'sale-correction': currentView?.saleHistory?.canCorrect,
+  }
+  const restricted = !currentView || (pendingAdjustment && !currentView.canAdjust) ||
+    (pendingEnable && !currentView.canEnable) || flows.some(({ flow }) => !stock || !allowed[flow])
+  function launcher(flow: StockFlow, label: string, resume: string, saleId?: string) {
+    if (!stock || archived || !allowed[flow]) return null
+    const existing = flows.find(item => item.flow === flow && item.saleId === saleId)
+    const action = existing?.completed ? `${es ? 'Ver resultado' : 'View result'} · ${label}` : existing && existing.id !== activeId ? resume : label
+    return <button type="button" value={`${flow}-start`} className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 h-auto max-w-full whitespace-normal' })}
+      onClick={event => {
+        origin.current = event.currentTarget
+        const next = existing ?? { id: newKey(), flow, saleId }
+        if (!existing) setFlows(current => [...current, next])
+        setActiveId(next.id)
+      }}>{action}</button>
+  }
 
   async function refresh() {
+    const id = ++readId.current
+    setRefreshState('loading')
     try {
       const fresh = await loadStock({ data: { workspaceId, entryId } })
+      if (id !== readId.current) return
       setCurrentView(fresh)
-    } catch { /* keep current view */ }
+      setRefreshState('idle')
+    } catch { if (id === readId.current) setRefreshState('failed') }
   }
 
   function statusMessage(status: number): string {
@@ -78,31 +132,37 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
   async function submitEnable(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (enableBusy) return
+    setSavedNow(false)
     setEnableError(null); setEnableBusy(true)
-    const key = enableOperationKey || newKey()
-    if (!enableOperationKey) setEnableOperationKey(key)
+    const request = pendingEnable ?? { ...enableDraft, operationKey: newKey() }
     try {
       const outcome = await enableStock({ data: {
-        workspaceId, entryId, csrf, unit: enableDraft.unit,
-        quantity: Number(enableDraft.quantity),
-        threshold: enableDraft.threshold.trim() === '' ? null : Number(enableDraft.threshold),
-        effectiveOn: enableDraft.effectiveOn, operationKey: key,
+        workspaceId, entryId, csrf, ...request,
+        quantity: Number(request.quantity),
+        threshold: request.threshold.trim() === '' ? null : Number(request.threshold),
       } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.status >= 200 && outcome.status < 300) {
         setEnableDraft({ unit: '', quantity: '', threshold: '', effectiveOn: '' })
-        setEnableOperationKey('')
+        setPendingEnable(null)
         setSavedNow(true)
         await refresh()
         return
       }
+      if (unresolved(outcome.status, !!pendingEnable)) {
+        setPendingEnable(request)
+        setEnableError(outcome.status === 403 ? labels.denied : labels.unknown)
+        return
+      }
+      setPendingEnable(null)
       setEnableError(statusMessage(outcome.status))
-    } catch { setEnableError(labels.failure) }
+    } catch { setPendingEnable(request); setEnableError(labels.unknown) }
     finally { setEnableBusy(false) }
   }
 
   async function submitAdjustReview() {
     if (adjustBusy) return
+    setSavedNow(false)
     setAdjustError(null); setAdjustBusy(true)
     try {
       const outcome = await reviewStockAdjustment({ data: { workspaceId, entryId, quantity: Number(adjustDraft.quantity), effectiveOn: adjustDraft.effectiveOn, reason: adjustDraft.reason } })
@@ -116,47 +176,64 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
   async function submitAdjustConfirm() {
     if (!adjustReview || adjustBusy) return
     setAdjustError(null); setAdjustBusy(true)
-    const key = adjustOperationKey || newKey()
-    if (!adjustOperationKey) setAdjustOperationKey(key)
+    const request = pendingAdjustment ?? { ...adjustDraft, expectedRevision: adjustReview.revision, operationKey: newKey() }
     try {
-      const outcome = await adjustStock({ data: { workspaceId, entryId, csrf, quantity: Number(adjustDraft.quantity), effectiveOn: adjustDraft.effectiveOn, reason: adjustDraft.reason, expectedRevision: adjustReview.revision, operationKey: key } })
+      const outcome = await adjustStock({ data: { workspaceId, entryId, csrf, ...request, quantity: Number(request.quantity) } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.status >= 200 && outcome.status < 300) {
-        setAdjustReview(null); setAdjustDraft({ quantity: '', effectiveOn: '', reason: '' }); setAdjustOperationKey(''); setAdjustOpen(false); setSavedNow(true)
+        setAdjustReview(null); setAdjustDraft({ quantity: '', effectiveOn: '', reason: '' }); setPendingAdjustment(null); setAdjustOpen(false); setSavedNow(true)
         await refresh()
         return
       }
+      if (unresolved(outcome.status, !!pendingAdjustment)) {
+        setPendingAdjustment(request)
+        setAdjustError(outcome.status === 403 ? labels.denied : labels.unknown)
+        return
+      }
+      setPendingAdjustment(null)
       setAdjustReview(null)
       setAdjustError(statusMessage(outcome.status))
-    } catch { setAdjustError(labels.failure) }
+    } catch { setPendingAdjustment(request); setAdjustError(labels.unknown) }
     finally { setAdjustBusy(false) }
   }
 
   return <section className="mt-6" aria-labelledby="catalog-stock-title">
     <h3 id="catalog-stock-title" className={headingSectionClass}>{labels.title}</h3>
     {savedNow ? <p role="status">{labels.saved}</p> : null}
-    {!stock ? <p>{labels.untracked}</p> : <>
+    {restricted || refreshState === 'failed' ? <div role="alert">
+      {restricted ? <p>{es ? 'Algunos datos no están disponibles.' : 'Some details are unavailable.'}</p>
+        : <p>{es ? 'No se pudieron actualizar las existencias. La cantidad puede estar desactualizada.' : 'Could not refresh stock. The count may be out of date.'}</p>}
+      {restricted && flows.some(item => item.completed) && <p>{es ? 'Operación confirmada.' : 'Operation confirmed.'}</p>}
+      <button type="button" disabled={refreshState === 'loading'} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} onClick={() => void refresh()}>{es ? 'Actualizar existencias' : 'Refresh stock'}</button>
+    </div> : null}
+    {!stock ? currentView && refreshState === 'idle' && <p>{labels.untracked}</p> : <>
       <p>{labels.quantity}: <strong>{stock.quantity} {stock.unit}</strong></p>
       {currentView.uncostedQuantity !== undefined ? <p>{es ? 'Unidades sin costo' : 'Uncosted units'}: <strong>{currentView.uncostedQuantity} {stock.unit}</strong></p> : null}
       {stock.quantity === 0 ? <p>{labels.zero}</p> : null}
       {stock.threshold !== null && stock.quantity <= stock.threshold ? <p>{labels.low}</p> : null}
     </>}
-    {!stock && currentView.canEnable && !archived ? <details className="mt-3">
+    {(!stock || pendingEnable) && refreshState === 'idle' && currentView?.canEnable && !archived ? <details className="mt-3" open={!!pendingEnable}>
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.enable}</summary>
       <form className="mt-3 flex max-w-md flex-col gap-3" noValidate onSubmit={(event) => void submitEnable(event)}>
         {enableError ? <div ref={enableErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{enableError}</p></div> : null}
-        <label className={formLabelClass}>{labels.unit}<input className={FIELD_CLASS} name="unit" required maxLength={50} value={enableDraft.unit} onChange={(event) => setEnableDraft(current => ({ ...current, unit: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.opening}<input className={FIELD_CLASS} name="quantity" type="number" min="0" step="1" required value={enableDraft.quantity} onChange={(event) => setEnableDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.threshold}<input className={FIELD_CLASS} name="threshold" type="number" min="0" step="1" value={enableDraft.threshold} onChange={(event) => setEnableDraft(current => ({ ...current, threshold: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required value={enableDraft.effectiveOn} onChange={(event) => setEnableDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
-        <button type="submit" disabled={enableBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
+        <label className={formLabelClass}>{labels.unit}<input disabled={enableBusy || !!pendingEnable} className={FIELD_CLASS} name="unit" required maxLength={50} value={enableDraft.unit} onChange={(event) => setEnableDraft(current => ({ ...current, unit: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.opening}<input disabled={enableBusy || !!pendingEnable} className={FIELD_CLASS} name="quantity" type="number" min="0" step="1" required value={enableDraft.quantity} onChange={(event) => setEnableDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.threshold}<input disabled={enableBusy || !!pendingEnable} className={FIELD_CLASS} name="threshold" type="number" min="0" step="1" value={enableDraft.threshold} onChange={(event) => setEnableDraft(current => ({ ...current, threshold: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.date}<input disabled={enableBusy || !!pendingEnable} className={FIELD_CLASS} name="effectiveOn" type="date" required value={enableDraft.effectiveOn} onChange={(event) => setEnableDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
+        <button type="submit" disabled={enableBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{pendingEnable ? labels.replay : labels.enable}</button>
       </form>
     </details> : null}
-    {stock && currentView.uncostedQuantity !== undefined && !archived ? <button type="button" value="cost-lot-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('cost-lot')}>{es ? 'Gestionar costos de existencias' : 'Manage stock costs'}</button> : null}
-    {stock && currentView.canPurchase && !archived ? <button type="button" value="purchase-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('purchase')}>{es ? 'Registrar compra' : 'Record purchase'}</button> : null}
-    {stock && currentView.canConsume && !archived ? <button type="button" value="consumption-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('consumption')}>{es ? 'Registrar o corregir consumo' : 'Record or correct consumption'}</button> : null}
-    {stock && currentView.saleHistory?.canSell && !archived ? <button type="button" value="sale-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('sale')}>{es ? 'Registrar venta' : 'Record sale'}</button> : null}
-    {activeFlow && workspaceId > 0 ? <CatalogStockFlow key={`${activeFlow.flow}-${activeFlow.saleId ?? ''}-${activeFlow.nonce}`} flow={activeFlow.flow} saleId={activeFlow.saleId} workspaceId={workspaceId} entryId={entryId} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath} onClose={() => setActiveFlow(null)} onChanged={() => { void refresh() }} /> : null}
+    {launcher('cost-lot', es ? 'Gestionar costos de existencias' : 'Manage stock costs', es ? 'Retomar costos' : 'Resume stock costs')}
+    {launcher('purchase', es ? 'Registrar compra' : 'Record purchase', es ? 'Retomar compra' : 'Resume purchase')}
+    {launcher('consumption', es ? 'Registrar o corregir consumo' : 'Record or correct consumption', es ? 'Retomar consumo' : 'Resume consumption')}
+    {launcher('sale', es ? 'Registrar venta' : 'Record sale', es ? 'Retomar venta' : 'Resume sale')}
+    {workspaceId > 0 && !archived && flows.map(({ id, flow, saleId }) =>
+      <CatalogStockFlow key={id} saleHistory={currentView?.saleHistory} refreshStock={refresh} active={id === activeId && !!stock && !!allowed[flow]} flow={flow} saleId={saleId} workspaceId={workspaceId}
+        entryId={entryId} entryName={entryName} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath}
+        onClose={() => closeFlow()} onDiscard={() => closeFlow(true)} onChanged={() => {
+          setFlows(current => current.map(item => item.id === id ? { ...item, completed: true } : item))
+          void refresh()
+        }} />)}
     {stock && currentView.canAdjust && !archived ? <details className="mt-3" open={adjustOpen} onToggle={(event) => setAdjustOpen(event.currentTarget.open)}>
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
       {adjustReview ? <div className="mt-3 flex max-w-md flex-col gap-3">
@@ -170,14 +247,14 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
           <div><dt className="font-medium">{labels.reason}</dt><dd>{adjustReview.reason}</dd></div>
         </dl>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={adjustBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitAdjustConfirm()}>{labels.confirm}</button>
-          <button type="button" disabled={adjustBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setAdjustReview(null); setAdjustError(null); setAdjustOpen(false) }}>{labels.cancel}</button>
+          <button type="button" disabled={adjustBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitAdjustConfirm()}>{pendingAdjustment ? labels.replay : labels.confirm}</button>
+          <button type="button" disabled={adjustBusy || !!pendingAdjustment} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => { setAdjustReview(null); setAdjustError(null); setAdjustOpen(false) }}>{labels.cancel}</button>
         </div>
       </div> : <form className="mt-3 flex max-w-md flex-col gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void submitAdjustReview() }}>
         {adjustError ? <div ref={adjustErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none"><p>{adjustError}</p></div> : null}
-        <label className={formLabelClass}>{labels.change}<input className={FIELD_CLASS} name="quantity" type="number" step="1" required value={adjustDraft.quantity} onChange={(event) => setAdjustDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.date}<input className={FIELD_CLASS} name="effectiveOn" type="date" required value={adjustDraft.effectiveOn} onChange={(event) => setAdjustDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
-        <label className={formLabelClass}>{labels.reason}<textarea className={FIELD_CLASS} name="reason" required maxLength={1000} value={adjustDraft.reason} onChange={(event) => setAdjustDraft(current => ({ ...current, reason: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.change}<input disabled={adjustBusy} className={FIELD_CLASS} name="quantity" type="number" step="1" required value={adjustDraft.quantity} onChange={(event) => setAdjustDraft(current => ({ ...current, quantity: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.date}<input disabled={adjustBusy} className={FIELD_CLASS} name="effectiveOn" type="date" required value={adjustDraft.effectiveOn} onChange={(event) => setAdjustDraft(current => ({ ...current, effectiveOn: event.target.value }))} /></label>
+        <label className={formLabelClass}>{labels.reason}<textarea disabled={adjustBusy} className={FIELD_CLASS} name="reason" required maxLength={1000} value={adjustDraft.reason} onChange={(event) => setAdjustDraft(current => ({ ...current, reason: event.target.value }))} /></label>
         <button type="submit" disabled={adjustBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{adjustError ? labels.retry : labels.review}</button>
       </form>}
     </details> : null}
@@ -223,7 +300,7 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
           {sale.costAmounts ? <p>{es ? 'Costo FIFO' : 'FIFO cost'}: {(sale.costAmounts ?? []).length ? sale.costAmounts.map(cost => <span key={cost.currency}>{money(cost.amountMinor, cost.currencyDecimals ?? sale.currencyDecimals)} {cost.currency} </span>) : '—'}</p> : null}
           {sale.costAmounts && sale.marginMinor !== undefined ? <p>{es ? 'Margen bruto' : 'Gross margin'}: {sale.marginMinor === null ? (es ? 'No disponible entre monedas' : 'Unavailable across currencies') : `${money(sale.marginMinor, sale.currencyDecimals)} ${sale.currency}`}</p> : null}
           {receipt ? <p>{receipt.correctionOf ? (es ? 'Reversión de recibo' : 'Receipt reversal') : (es ? 'Recibo' : 'Receipt')}: {money(receipt.amountMinor, receipt.currencyDecimals)} {receipt.currency} · {receipt.accountName} · {receipt.paymentMethod} · <a href={`${financePath}/accounts/${encodeURIComponent(receipt.accountId)}#movement-${encodeURIComponent(receipt.movementId)}`}>{es ? 'Ver movimiento de cuenta' : 'View account movement'}</a></p> : sale.hasReceipt ? <p>{es ? 'Detalles del recibo restringidos' : 'Receipt details restricted'}</p> : null}
-          {currentView.saleHistory?.canCorrect && !sale.correctionOf && !corrected ? <button type="button" value="sale-correction-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })} onClick={() => openFlow('sale-correction', sale.id)}>{es ? 'Cancelar venta' : 'Cancel sale'}</button> : null}
+          {!sale.correctionOf && (!corrected || flows.some(item => item.saleId === sale.id && item.completed)) ? launcher('sale-correction', es ? 'Cancelar venta' : 'Cancel sale', es ? 'Retomar cancelación' : 'Resume cancellation', sale.id) : null}
         </li>
       })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}
     </section> : null}

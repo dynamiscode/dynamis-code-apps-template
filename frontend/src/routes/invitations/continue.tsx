@@ -20,6 +20,7 @@ const LABELS = createLabels({
     accountMatchHelp:
       'Only the invited email address can accept this invitation. If you are signed in with another account, sign out and reopen this link.',
     accept: 'Accept invitation',
+    accepting: 'Accepting invitation…',
     verifyExisting: 'Verify your account email',
     unavailable: 'This invitation link is unavailable.',
     unavailableHelp:
@@ -46,6 +47,7 @@ const LABELS = createLabels({
     accountMatchHelp:
       'Solo la dirección de correo invitada puede aceptar esta invitación. Si iniciaste sesión con otra cuenta, cierra sesión y vuelve a abrir este enlace.',
     accept: 'Aceptar invitación',
+    accepting: 'Aceptando invitación…',
     verifyExisting: 'Verificar el correo de tu cuenta',
     unavailable: 'Este enlace de invitación no está disponible.',
     unavailableHelp:
@@ -176,9 +178,10 @@ function InvitationContinuationPage() {
 
           <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <Button type="submit" disabled={submitting || !csrf} className="min-h-11 w-full">
-              {submitting ? '…' : labels.accept}
+              {submitting ? labels.accepting : labels.accept}
             </Button>
           </form>
+          <span className="sr-only" role="status">{submitting ? labels.accepting : ''}</span>
 
           <p className="mt-4">
             <Link className={buttonVariants({ variant: 'outline' })} to="/account">

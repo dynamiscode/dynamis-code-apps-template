@@ -53,6 +53,14 @@ export function useTableDensity(): TableDensity {
   )
 }
 
+export const stackedTableClass =
+  'wrap-anywhere [&_td]:align-top @max-3xl:block @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:py-3'
+export const stackedLabelClass = 'hidden @max-3xl:inline text-muted-foreground'
+export const invitationTableClass =
+  `${stackedTableClass} table-fixed [&_tbody_th]:align-top @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`
+export const memberTableClass =
+  `${stackedTableClass} @3xl:[&_thead_a]:whitespace-nowrap @max-3xl:[&_thead]:block @max-3xl:[&_thead_tr]:flex @max-3xl:[&_thead_tr]:flex-wrap @max-3xl:[&_thead_th]:p-1! @max-3xl:[&_tbody_tr]:block @max-3xl:[&_td]:block @max-3xl:[&_td]:py-1!`
+
 // The horizontal scroll container is the sticky containing block.
 export const stickyTableHeadClass =
   '[&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_thead_th]:bg-muted'

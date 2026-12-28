@@ -38,7 +38,7 @@ export function RecordActionsMenu({
   askAI,
 }: {
   label: string
-  items: RecordActionItem[]
+  items: Array<RecordActionItem & { render?: React.ReactElement }>
   askAI?: RecordAskAI
 }) {
   const launcher = useAssistantLauncher()
@@ -48,6 +48,7 @@ export function RecordActionsMenu({
     label: item.label,
     icon: item.icon,
     href: item.href,
+    render: item.render,
     onSelect: item.onSelect,
     disabled: item.disabled,
     destructive: item.destructive,
@@ -97,7 +98,16 @@ export function RecordSelectionBar({
       <span role="status" aria-live="polite" className="font-medium">
         {summary ?? copy.selected.replace('{count}', String(count))}
       </span>
-      <Button type="button" variant="ghost" size="sm" className="min-h-9" disabled={disabled} onClick={onClear}>
+      <Button type="button" variant="ghost" size="sm" className="min-h-9" disabled={disabled} onClick={(event) => {
+        const list = event.currentTarget.closest('[data-record-list]')
+        onClear()
+        // Conversations remounts its row controls when the selection changes.
+        if (list) requestAnimationFrame(() => {
+          if (document.activeElement !== document.body) return
+          const rows = list.querySelectorAll<HTMLElement>('[data-record-select]:enabled')
+          Array.from(rows).find(row => row.getClientRects().length > 0)?.focus()
+        })
+      }}>
         {copy.clearSelection}
       </Button>
       {askAI.length > 0 && launcher.available ? (

@@ -7,6 +7,7 @@ import { activeSettings, isGateVisible, scopeTarget, settingsPageForPath, settin
 import { settingsHref, settingsPageHref } from './hrefs.ts'
 import { settingsPageById, settingsPages, settingsScopeById, settingsScopes } from '../settings-manifest.gen.ts'
 import { SettingsNav } from '../components/SettingsNav.tsx'
+import { AccountNav } from '../components/AccountNav.tsx'
 import { SettingsTabs } from './SettingsTabs.tsx'
 import { FeatureSettingsLink } from './FeatureSettingsLink.tsx'
 import { settings as followUpSettings, ClientFollowUpSettingsPageContent, followUpSettingsAllowed } from '../routes/workspaces/$workspaceId/settings/client-followups.tsx'
@@ -117,13 +118,25 @@ test('href helpers expand the workspace parameter and look up pages by id', () =
   assert.equal(settingsScopeForPath('/workspaces/1/settings/clients')?.id, 'clients')
 })
 
-async function renderWithShell(element, pathname, currentWorkspace) {
-  const shell = { currentWorkspace, user: { locale: 'en' } }
+async function renderWithShell(element, pathname, currentWorkspace, locale = 'en') {
+  const shell = { currentWorkspace, user: { locale } }
   const rootRoute = createRootRoute({ loader: () => ({ shell }) })
   const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: [pathname] }) })
   await router.load()
   return renderToStaticMarkup(createElement(RouterContextProvider, { router }, element))
 }
+
+test('compact menus expose current location and preserve gated navigation groups', async () => {
+  const admin = { id: 1, features: [], permissions: ['workspace:read', 'roles:read'], role: 'admin' }
+  const settings = await renderWithShell(createElement(SettingsNav, { workspaceId: '1', variant: 'compact' }), '/workspaces/1/settings/roles', admin)
+  assert.match(settings, /<summary[^>]*>Settings<span[^>]*> \/ Roles<\/span>/)
+  assert.match(settings, /<h2 id="settings-nav-compact-/)
+  assert.doesNotMatch(settings, /Danger zone|overflow-x-auto/)
+  const account = await renderWithShell(createElement(AccountNav, { variant: 'compact' }), '/account/security', admin)
+  assert.match(account, /<summary[^>]*>Account<span[^>]*> \/ Security<\/span>/)
+  assert.match(account, /href="\/account\/sessions"/)
+  assert.doesNotMatch(account, /AI preferences|overflow-x-auto/)
+})
 
 test('nav renders visible scopes and pages, hides hidden pages, and keeps danger owner-only', async () => {
   const admin = { id: 1, features: ['clients'], permissions: ['workspace:read', 'roles:read', 'client_fields:read', 'ownership:transfer'], role: 'admin' }
@@ -251,18 +264,31 @@ test('tabs render clients follow-ups only for owner/admin with workspace:update'
   assert.doesNotMatch(noFeatureHtml, /href="\/workspaces\/1\/settings\/client-fields"/)
 })
 
-test('feature settings link renders the scope target or nothing', async () => {
-  const owner = { id: 1, features: ['clients'], permissions: ['client_fields:read'], role: 'owner' }
-  const html = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'clients' }), '/workspaces/1/clients', owner)
-  assert.match(html, /href="\/workspaces\/1\/settings\/clients"/)
-  assert.match(html, />Clients</)
-  const hidden = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'clients' }), '/workspaces/1/clients', { ...owner, permissions: [] })
-  assert.equal(hidden, '')
-  const noFeature = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'clients' }), '/workspaces/1/clients', { ...owner, features: [] })
-  assert.equal(noFeature, '')
-  const wrongWorkspace = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '2', scope: 'clients' }), '/workspaces/1/clients', owner)
-  assert.equal(wrongWorkspace, '')
-})
+for (const [entry, scope, permission, destination, en, es, icon] of [
+  ['clients', 'clients', 'client_fields:read', 'clients', 'Client settings', 'Configuración de clientes', 'settings'],
+  ['engagements', 'clients', 'client_fields:read', 'clients', 'Client settings', 'Configuración de clientes', 'settings'],
+  ['transactions', 'transactions', 'payment_methods:read', 'transactions', 'Transaction settings', 'Configuración de transacciones', 'settings'],
+  ['finance/accounts', 'finance', 'finance_accounts:read', 'finance', 'Finance settings', 'Configuración de finanzas', 'settings'],
+  ['files', 'files', 'exports:create', 'files/export', 'Export files', 'Exportar archivos', 'download'],
+  ['conversations', 'ai', null, 'ai', 'AI assistant settings', 'Configuración del asistente de IA', 'settings'],
+]) {
+  test(`${entry} header names its permitted settings destination`, async () => {
+    const owner = { id: 1, features: [scope], permissions: permission ? [permission] : [], role: 'owner' }
+    const render = (current, locale = 'en') => renderWithShell(
+      createElement(FeatureSettingsLink, { workspaceId: '1', scope }), `/workspaces/1/${entry}`, current, locale,
+    )
+    for (const [locale, label] of [['en', en], ['es', es]]) {
+      const html = await render(owner, locale)
+      assert.ok(html.includes(`href="/workspaces/1/settings/${destination}"`))
+      assert.ok(html.includes(`>${label}</a>`))
+      assert.ok(html.includes(`lucide-${icon}`))
+      assert.doesNotMatch(html, /aria-label=/)
+    }
+    assert.equal(await render({ ...owner, role: 'member', permissions: [] }), '')
+    assert.equal(await render({ ...owner, features: [] }), '')
+    assert.equal(await render({ ...owner, id: 2 }), '')
+  })
+}
 
 test('transactions scope metadata, hub target, and page gates', () => {
   const scope = settingsScopeById.transactions
@@ -311,17 +337,6 @@ test('transactions tabs filter by payment-method and expense-category permission
   assert.match(both, /href="\/workspaces\/1\/settings\/transactions\/payment-methods"/)
 
   const noFeature = await renderTabs({ permissions: ['payment_methods:read', 'expense_categories:read'], features: [] })
-  assert.equal(noFeature, '')
-})
-
-test('transactions feature settings link renders the hub only when permitted', async () => {
-  const owner = { id: 1, features: ['transactions'], permissions: ['payment_methods:read'], role: 'owner' }
-  const html = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'transactions' }), '/workspaces/1/transactions', owner)
-  assert.match(html, /href="\/workspaces\/1\/settings\/transactions"/)
-  assert.match(html, />Transactions</)
-  const hidden = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'transactions' }), '/workspaces/1/transactions', { ...owner, permissions: [] })
-  assert.equal(hidden, '')
-  const noFeature = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'transactions' }), '/workspaces/1/transactions', { ...owner, features: [] })
   assert.equal(noFeature, '')
 })
 
@@ -390,17 +405,6 @@ test('finance hub renders back link, heading, job, and visible pages', async () 
   assert.doesNotMatch(emptyHtml, /href="\/workspaces\/1\/settings\/stripe"/)
 })
 
-test('finance feature settings link renders the hub only when permitted', async () => {
-  const owner = { id: 1, features: ['finance'], permissions: ['finance_accounts:read'], role: 'owner' }
-  const html = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'finance' }), '/workspaces/1/finance/accounts', owner)
-  assert.match(html, /href="\/workspaces\/1\/settings\/finance"/)
-  assert.match(html, />Finance</)
-  const hidden = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'finance' }), '/workspaces/1/finance/accounts', { ...owner, permissions: [] })
-  assert.equal(hidden, '')
-  const noFeature = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'finance' }), '/workspaces/1/finance/accounts', { ...owner, features: [] })
-  assert.equal(noFeature, '')
-})
-
 test('files scope is a single leaf target and excludes the hidden download', async () => {
   const scope = settingsScopeById.files
   assert.equal(scope.path, '/workspaces/$workspaceId/settings/files/export')
@@ -440,20 +444,6 @@ test('files scope is a single leaf target and excludes the hidden download', asy
   assert.equal(tabs, '')
 })
 
-test('files feature settings link renders the leaf page only when permitted', async () => {
-  const owner = { id: 1, features: ['files'], permissions: ['exports:create'], role: 'owner' }
-  const html = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'files' }), '/workspaces/1/files', owner)
-  assert.match(html, /href="\/workspaces\/1\/settings\/files\/export"/)
-  assert.match(html, />Files</)
-
-  const noPermission = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'files' }), '/workspaces/1/files', { ...owner, permissions: [] })
-  assert.equal(noPermission, '')
-  const noFeature = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'files' }), '/workspaces/1/files', { ...owner, features: [] })
-  assert.equal(noFeature, '')
-  const wrongWorkspace = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '2', scope: 'files' }), '/workspaces/1/files', owner)
-  assert.equal(wrongWorkspace, '')
-})
-
 test('ai scope is a single owner-only leaf target and hides the feature link from non-owners', async () => {
   const scope = settingsScopeById.ai
   assert.equal(scope.path, '/workspaces/$workspaceId/settings/ai')
@@ -487,7 +477,7 @@ test('ai scope is a single owner-only leaf target and hides the feature link fro
   const shellOwner = { id: 1, features: ['ai'], permissions: [], role: 'owner' }
   const html = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'ai' }), '/workspaces/1/conversations', shellOwner)
   assert.match(html, /href="\/workspaces\/1\/settings\/ai"/)
-  assert.match(html, />AI assistant</)
+  assert.match(html, />AI assistant settings</)
   for (const nonOwner of ['admin', 'member']) {
     const hidden = await renderWithShell(createElement(FeatureSettingsLink, { workspaceId: '1', scope: 'ai' }), '/workspaces/1/conversations', { ...shellOwner, role: nonOwner })
     assert.equal(hidden, '')

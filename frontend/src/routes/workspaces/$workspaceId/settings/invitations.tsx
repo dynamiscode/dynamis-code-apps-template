@@ -1,21 +1,22 @@
 import { defineSettingsPage } from '../../../../settings/types'
 import { Alert } from '../../../../components/ui/alert'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
-import { Button } from '../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
-import { SelectField, busyFormOptions, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link } from '@tanstack/react-router'
+import { DeniedScreen } from '../../../../lib/status-screen'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../lib/locale'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { checkWorkspaceInvitation, createWorkspaceInvitation, workspaceInvitationsOptions, resendWorkspaceInvitation, revokeWorkspaceInvitation } from '../../../../server/workspace-invitations'
-import {headingSectionClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass, invitationTableClass, stackedLabelClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../server/list-views'
@@ -31,20 +32,22 @@ const invitationTableFeatures = tableFeatures({})
 type InvitationTableFeatures = typeof invitationTableFeatures
 
 
-// Legacy invitation strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
     title: 'Invitations',    signedOut: 'Sign in to manage invitations.',
+    noAccess: 'Invitations unavailable', noAccessBody: 'You don’t have permission to view invitations in this workspace.',
+    returnToWorkspace: 'Back to workspace',
     create: 'Create invitation', creating: 'Creating…', email: 'Email',
-    membershipStatus: 'Owner or admin status', member: 'Member', admin: 'Admin', role: 'Role',
-    roles: 'Workspace roles', rolesHelp: 'Select at least one role for a non-admin. An admin can have roles for use after demotion.',
+    membershipStatus: 'Access level', member: 'Member', admin: 'Admin', role: 'Role',
+    roles: 'Workspace roles', rolesHelp: 'Select at least one role to set a member’s permissions. Admins can manage this workspace without a role. Any roles you select apply if the admin becomes a member.',
     roleUnavailable: 'Role unavailable',
     replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
-    lifetimeDecrease: 'Decrease lifetime', lifetimeIncrease: 'Increase lifetime',
-    empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
+    expiry: 'Invitation expires in', week: '7 days', custom: 'Custom duration (minutes)',
+    invalidLifetime: 'Enter a whole number from 1 to 43,200 minutes or leave it blank.',
+    empty: 'No invitations yet.', status: 'Status', expires: 'Expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
-    resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
+    resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'This invitation link will stop working for',
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
@@ -55,17 +58,20 @@ const LABELS = withCommonLabels({
     restored: 'Your unsent invitation was restored.', discardDraft: 'Discard changes',
 }, {
     title: 'Invitaciones',    signedOut: 'Inicia sesión para gestionar las invitaciones.',
+    noAccess: 'Invitaciones no disponibles', noAccessBody: 'No tienes permiso para ver las invitaciones de este espacio de trabajo.',
+    returnToWorkspace: 'Volver al espacio de trabajo',
     create: 'Crear invitación', creating: 'Creando…', email: 'Correo electrónico',
-    membershipStatus: 'Condición de propietario o administrador', member: 'Miembro', admin: 'Administrador', role: 'Rol',
-    roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para quien no sea administrador. Un administrador puede tener roles para usarlos después de una degradación.',
+    membershipStatus: 'Nivel de acceso', member: 'Miembro', admin: 'Administrador', role: 'Rol',
+    roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para definir los permisos de un miembro. Los administradores pueden gestionar este espacio sin un rol. Los roles que selecciones se aplicarán si el administrador pasa a ser miembro.',
     roleUnavailable: 'Rol no disponible',
     replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
     lifetime: 'Duración (minutos)', optional: '(opcional)',
-    lifetimeDecrease: 'Reducir duración', lifetimeIncrease: 'Aumentar duración',
-    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
+    expiry: 'La invitación vence en', week: '7 días', custom: 'Duración personalizada (minutos)',
+    invalidLifetime: 'Introduce un número entero de 1 a 43 200 minutos o deja el campo vacío.',
+    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'Vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
-    resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
+    resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: 'El enlace de invitación dejará de funcionar para',
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
@@ -148,7 +154,13 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const [link, setLink] = useState('')
   const [deliveryWarning, setDeliveryWarning] = useState('')
   const [processed, setProcessed] = useState(false)
-  const [revokeConfirmed, setRevokeConfirmed] = useState<Record<string, boolean>>({})
+  const [review, setReview] = useState<{ id: string; confirmed: boolean } | null>(null)
+
+  function dismissReview() {
+    if (!review || busy !== null) return
+    document.getElementById(`revoke-${review.id}`)?.focus()
+    setReview(null)
+  }
   const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
   useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
   const [draftReady, setDraftReady] = useState<string | null>(null)
@@ -161,7 +173,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createForm = useAppForm(busyFormOptions({
     busyKey: 'create', setBusy,
-    defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080' },
+    defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080', expiry: 'week' },
     onSubmit: async (value) => {
       if (!context) return
       const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
@@ -180,6 +192,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
         createForm.setFieldValue('roleIds', [])
         createForm.setFieldValue('replaceId', '')
         createForm.setFieldValue('lifetime', '10080')
+        createForm.setFieldValue('expiry', 'week')
         await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
       })
     },
@@ -204,6 +217,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const dirty = values.email !== '' || values.role !== 'member' || values.roleIds.length > 0 || values.replaceId !== '' || values.lifetime !== '10080'
 
   useLayoutEffect(() => {
+    createForm.setFieldValue('expiry', 'week')
     if (!draftKey || !draftContext) {
       clearInvitationBeforeHydration()
       return
@@ -213,6 +227,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
       createForm.setFieldValue('role', preHydration.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
       createForm.setFieldValue('roleIds', preHydration.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
       createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === preHydration.replaceId && item.status === 'pending') ? preHydration.replaceId : '')
+      if (preHydration.lifetime !== '10080') createForm.setFieldValue('expiry', 'custom')
       createForm.setFieldValue('lifetime', preHydration.lifetime)
       setRestored(false)
       clearInvitationBeforeHydration()
@@ -235,6 +250,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
         createForm.setFieldValue('roleIds', value.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
         const replacement = value.replaceId
         createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === replacement && item.status === 'pending') ? replacement : '')
+        if (value.lifetime !== '10080') createForm.setFieldValue('expiry', 'custom')
         createForm.setFieldValue('lifetime', value.lifetime)
         setRestored(true)
       }
@@ -309,53 +325,69 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
     id: 'actions',
     header: () => <span className="sr-only">{labels.actions}</span>,
     accessorFn: (invitation) => invitation.id,
-    cell: ({ row }) => {
-      const invitation = row.original
-      return (
-        <div className="flex flex-wrap items-center gap-2"
-          data-webmcp-tool={context?.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
-          data-webmcp-id={context?.canDelete && invitation.status === 'pending' ? invitation.id : undefined}>
-          {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
-            <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+  }
+
+  function invitationActions(invitation: WorkspaceInvitationItem) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {context?.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (
+          <form onSubmit={(event) => { event.preventDefault(); void onResend(invitation) }}>
+          <Button
+            type="submit" variant="outline" className="min-h-11"
+            disabled={busy !== null}
+            aria-label={`${labels.resend}: ${invitation.email}`}
+          >
+            {labels.resend}
+          </Button>
+          </form>
+        ) : null}
+        {context?.canDelete && invitation.status === 'pending' ? (
+          <>
             <Button
-              type="submit" variant="outline" className="min-h-11"
+              type="button" variant="outline" className="min-h-11"
               disabled={busy !== null}
-              aria-label={`${labels.resend}: ${invitation.email}`}
+              data-webmcp-tool={busy === null ? 'invitation-revoke-v1' : undefined}
+              data-webmcp-id={invitation.id}
+              id={`revoke-${invitation.id}`}
+              aria-label={`${labels.revoke}: ${invitation.email}`}
+              aria-expanded={review?.id === invitation.id}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && review?.id === invitation.id) dismissReview()
+              }}
+              onClick={() => setReview(review?.id === invitation.id ? null : { id: invitation.id, confirmed: false })}
             >
-              {labels.resend}
+              {labels.revoke}
             </Button>
-            </form>
-          ) : null}
-          {context?.canDelete && invitation.status === 'pending' ? (
-            <form onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}>
-              <label className="flex min-h-11 items-center gap-2">
-                {/* Native checkbox: SDK checkbox renders a button, so prepareWebMCP would focus it instead of the revoke button (member-role NativeSelectField precedent). */}
-                <input
-                  type="checkbox"
-                  data-webmcp-control=""
-                  name="confirm" value="yes" required
-                  checked={revokeConfirmed[invitation.id] === true}
-                  aria-label={`${labels.revokeConfirm} ${invitation.email}`}
-                  onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
-                  className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
-                />
-                <span>{labels.revokeConfirm}</span>
-              </label>
-              <Button
-                data-webmcp-control=""
-                data-webmcp-focus-disabled=""
-                type="submit" variant="outline" className="min-h-11"
-                disabled={busy !== null}
-                aria-disabled={busy !== null || revokeConfirmed[invitation.id] !== true}
-                aria-label={`${labels.revoke}: ${invitation.email}`}
+            {review?.id === invitation.id ? (
+              <form
+                className="flex min-w-0 basis-full flex-wrap items-center gap-2"
+                onSubmit={(event) => { event.preventDefault(); void onRevoke(invitation) }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') dismissReview()
+                }}
               >
-                {labels.revoke}
-              </Button>
-            </form>
-          ) : null}
-        </div>
-      )
-    },
+                <label className="flex min-h-11 min-w-0 basis-full items-center gap-2">
+                  <input
+                    type="checkbox" name="confirm" value="yes" required
+                    disabled={busy !== null}
+                    checked={review.confirmed}
+                    onChange={(event) => setReview({ id: invitation.id, confirmed: event.target.checked })}
+                    className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
+                  />
+                  <span>{labels.revokeConfirm} <strong>{invitation.email}</strong> · {context.workspaceName}</span>
+                </label>
+                <Button type="button" variant="outline" className="min-h-11" disabled={busy !== null} onClick={dismissReview}>
+                  {locale === 'es' ? 'Cancelar' : 'Cancel'}
+                </Button>
+                <Button type="submit" variant="destructive" className="min-h-11" disabled={busy !== null || !review.confirmed}>
+                  {locale === 'es' ? 'Confirmar revocación' : 'Confirm revocation'}
+                </Button>
+              </form>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+    )
   }
   const invitationColumnOptions = [
     { key: 'email', label: labels.email },
@@ -373,7 +405,13 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const table = useTable({ features: invitationTableFeatures, columns: invitationColumns, data: data.status === 'ok' ? data.invitations : [] })
 
   if (data.status === 'denied') {
-    return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
+    return (
+      <DeniedScreen title={labels.noAccess} body={labels.noAccessBody}>
+        <Link className={buttonVariants({ className: 'mt-4' })} to="/workspaces/$workspaceId" params={params}>
+          {labels.returnToWorkspace}
+        </Link>
+      </DeniedScreen>
+    )
   }
 
   async function applyOutcome(
@@ -433,6 +471,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   async function onResend(invitation: WorkspaceInvitationItem) {
     if (busy !== null) return
     setBusy(`resend:${invitation.id}`)
+    setReview(null)
     await applyOutcome(resendWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, csrf } }), async (result) => {
       showResult(result)
       await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
@@ -440,12 +479,15 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   }
 
   async function onRevoke(invitation: WorkspaceInvitationItem) {
-    await confirmedAction(busy === null && revokeConfirmed[invitation.id] === true, async () => {
+    await confirmedAction(busy === null && review?.id === invitation.id && review.confirmed, async () => {
       setBusy(`revoke:${invitation.id}`)
+      setReview(null)
       await applyOutcome(
         revokeWorkspaceInvitation({ data: { workspaceId, invitationId: invitation.id, confirm: true, csrf } }),
         async () => {
-          setRevokeConfirmed((current) => ({ ...current, [invitation.id]: false }))
+          setLink('')
+          setProcessed(false)
+          document.getElementById('invitation-list-title')?.focus()
           await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
         },
       )
@@ -457,7 +499,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   return (
     <div className={pageStackClass}>
       <PageHeader title={labels.title} />
-      {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
+      {context ? <p className={MUTED_TEXT}><span className="[overflow-wrap:anywhere]">{context.workspaceName}</span></p> : null}
+      {context?.canCreate && context.canRead && context.invitations.length > 0 ? (
+        <a href="#invitation-list-title" className="min-h-11 content-center underline underline-offset-4">{locale === 'es' ? 'Ver invitaciones' : 'View invitations'} ({context.invitations.length})</a>
+      ) : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -484,7 +529,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
 
       {context?.canCreate ? (
         <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
             <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
@@ -540,7 +585,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                 </div>
                 {fields.roleIds ? <p id="invite-roles-error" className="text-destructive mt-1 text-sm">{fields.roleIds}</p> : null}
               </fieldset>
-              {context.canRead && context.canDelete ? (
+              {context.canRead && context.canDelete && (pendingInvitations.length > 0 || values.replaceId !== '') ? (
                 <div>
                   <createForm.AppField name="replaceId">
                     {(field) => (
@@ -552,16 +597,27 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                 </div>
               ) : null}
               <div>
-                <createForm.AppField name="lifetime">
+                <createForm.AppField name="expiry" listeners={{
+                  onChange: ({ value }) => createForm.setFieldValue('lifetime', value === 'week' ? '10080' : ''),
+                }}>
                   {() => (
-                    <NumberField
-                      id="invite-life" name="lifetime" min={1} max={43200} step={1}
-                      decrementLabel={labels.lifetimeDecrease} incrementLabel={labels.lifetimeIncrease}
-                      label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
-                      error={fields.lifetime ?? null} className={FIELD_CLASS}
-                    />
+                    <SelectField id="invite-expiry" label={labels.expiry} labelClassName="mt-1 block font-medium"
+                      className={FIELD_CLASS} items={[{ value: 'week', label: labels.week }, { value: 'custom', label: labels.custom }]} />
                   )}
                 </createForm.AppField>
+                {values.expiry === 'custom' ? (
+                  <createForm.AppField name="lifetime" validators={{
+                    onChange: ({ value }) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 43200) ? undefined : labels.invalidLifetime,
+                  }}>
+                    {(field) => (
+                      <field.TextField
+                        id="invite-life" name="lifetime" inputMode="numeric"
+                        label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
+                        error={fields.lifetime ?? null} className={FIELD_CLASS}
+                      />
+                    )}
+                  </createForm.AppField>
+                ) : null}
               </div>
               <div>
                 <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
@@ -571,6 +627,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
               {dirty ? (
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => {
                   createForm.setFieldValue('email', ''); createForm.setFieldValue('role', 'member'); createForm.setFieldValue('roleIds', []); createForm.setFieldValue('replaceId', ''); createForm.setFieldValue('lifetime', '10080')
+                  createForm.setFieldValue('expiry', 'week')
                   setRestored(false)
                 }}>{labels.discardDraft}</Button>
               ) : null}
@@ -583,8 +640,8 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
 
       {context?.canRead ? (
         <section aria-labelledby="invitation-list-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
+            <h2 tabIndex={-1} id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.invitations.length === 0 ? (
               <p className="mt-4">{labels.empty}</p>
             ) : (
@@ -603,10 +660,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                   />
                 </div> : null}
                 <div
-                  className="mt-2 max-w-full overflow-x-auto"
-                  tabIndex={0} role="region" aria-labelledby="invitation-list-title"
+                  className="mt-2 max-w-full @container"
+                  role="region" aria-labelledby="invitation-list-title"
                 >
-                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
+                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${invitationTableClass} [&_thead_th:last-child]:w-1/3`}>
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -628,7 +685,8 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                               </th>
                             ) : (
                               <td key={cell.id}>
-                                <table.FlexRender cell={cell} />
+                                {cell.column.id !== 'actions' && <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>}
+                                {cell.column.id === 'actions' ? invitationActions(invitation) : <table.FlexRender cell={cell} />}
                               </td>
                             ))}
                           </tr>

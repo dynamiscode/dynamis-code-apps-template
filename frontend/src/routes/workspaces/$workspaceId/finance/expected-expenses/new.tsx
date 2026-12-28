@@ -8,7 +8,7 @@ import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { DeferredSection } from '../../../../../components/DeferredSection'
-import { Button } from '../../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
 import { InternalLink as Link } from '../-internal-link'
@@ -46,7 +46,7 @@ function Page() {
  const [values, setValues] = useState<Record<string, string>>({ supplierId: '', concept: '', amount: '', currency: '', dueOn: '' })
  const [phase, setPhase] = useState<'form' | 'review'>('form')
  const [review, setReview] = useState<ExpectedExpenseReview | null>(null)
- const [unknown, setUnknown] = useState<{ message: string; details: { label: string; value: string }[] } | null>(null)
+ const [unknown, setUnknown] = useState(false)
  const [error, setError] = useState<{ message: string; focus?: string } | null>(null)
  const [busy, setBusy] = useState(false)
  const alertRef = useRef<HTMLDivElement>(null)
@@ -57,7 +57,7 @@ function Page() {
  const submit = async (step: 'review' | 'confirm', event?: FormEvent) => {
   event?.preventDefault()
   if (busy) return
-  setError(null); setUnknown(null); setBusy(true)
+  setError(null); setBusy(true)
   try {
    const outcome = await submitExpectedExpense({ data: { workspaceId: Number(workspaceId), csrf, locale: es ? 'es' : 'en', step, operationKey: result.operationKey, values } })
    if (outcome.status === 'saved') {
@@ -67,22 +67,22 @@ function Page() {
    } else if (outcome.status === 'edit') {
     setValues(outcome.values); setPhase('form'); setError({ message: outcome.message, focus: outcome.focus })
    } else if (outcome.status === 'unknown') {
-    setValues(outcome.values); setUnknown({ message: outcome.message, details: outcome.details })
+    setUnknown(true)
    } else if (outcome.status === 'signed-out') {
     goToLogin(returnTo)
    } else {
     setPhase('form'); setError({ message: outcome.message })
    }
   } catch {
-   if (step === 'confirm') setUnknown({ message: t('The result is unknown. Retry the same request to avoid duplication.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.'), details: [] })
+   if (step === 'confirm') setUnknown(true)
    else setError({ message: t('Review is unavailable. Your draft is retained.', 'La revisión no está disponible. Se conserva el borrador.') })
   } finally { setBusy(false) }
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
- if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
+ if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1 className="text-2xl font-semibold">{t('Planned expense creation unconfirmed', 'Registro de gasto previsto sin confirmar')}</h1>
   <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
-  {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
-  <Button type="button" onClick={() => window.location.assign(back)}>{t('Check forecast','Verificar previsión')}</Button>
+  {review && <dl className="grid gap-3 break-words">{review.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+  <a className={buttonVariants({ className: 'min-h-11' })} href={back} target="_blank" rel="noopener">{t('Check forecast (new tab)', 'Ver previsión (otra pestaña)')}</a>
  </div>
  if (phase === 'review' && review) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Review before confirming', 'Revisa antes de confirmar')}</h1>
   <p>{review.explanation}</p>

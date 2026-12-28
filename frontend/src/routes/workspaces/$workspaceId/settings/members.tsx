@@ -17,7 +17,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, memberTableClass, stackedLabelClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -73,11 +73,12 @@ const LABELS = withCommonLabels({
     adminStatus: 'Admin status',
     adminChangeConsequence:
       "Admins have full workspace access. Demotion removes that access but preserves assigned roles.",
-    adminChangeConfirm: "I understand this changes the member's admin status.",
+    fromRole: 'from',
+    toRole: 'to',
+    workspaceLabel: 'Workspace',
     changeRole: 'Change role',
     remove: 'Remove',
     transfer: 'Transfer ownership',
-    removeConfirm: 'Remove this member?',
     removeConsequence:
       'This removes their workspace access, revokes their workspace tokens, and stops sharing workspace resources with them.',
     memberId: 'Member ID', increase: 'Increase', decrease: 'Decrease',
@@ -126,11 +127,12 @@ const LABELS = withCommonLabels({
     adminStatus: 'Estado de administrador',
     adminChangeConsequence:
       'Los administradores tienen acceso completo. Quitar el rol elimina ese acceso pero conserva los roles asignados.',
-    adminChangeConfirm: 'Entiendo que esto cambia el estado de administrador del miembro.',
+    fromRole: 'de',
+    toRole: 'a',
+    workspaceLabel: 'Espacio de trabajo',
     changeRole: 'Cambiar rol',
     remove: 'Eliminar',
     transfer: 'Transferir propiedad',
-    removeConfirm: '¿Eliminar este miembro?',
     removeConsequence:
       'Esto quita su acceso al espacio de trabajo, revoca sus tokens y deja de compartir recursos con esa persona.',
     memberId: 'ID de miembro', increase: 'Aumentar', decrease: 'Reducir',
@@ -251,24 +253,25 @@ function columnFiltersFromSearch(search: MembersSearch): ColumnFilter[] {
 type MemberLabels = (typeof LABELS)['en']
 
 // One useAppForm instance per row: hooks cannot be called in the row map.
-function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
+function MemberRoleForm({ member, labels, subject, onRoleChange }: {
   member: WorkspaceMember
   labels: MemberLabels
-  csrfToken: string
-  pagePath: string
+  subject: string
   onRoleChange: (member: WorkspaceMember, role: 'admin' | 'member', confirm: boolean) => Promise<void>
 }) {
+  const current = member.role === 'admin' ? 'admin' : 'member'
   const form = useAppForm({
-    defaultValues: { role: member.role === 'admin' ? 'admin' : 'member', confirmRole: false },
+    defaultValues: { role: current, confirmRole: false },
     onSubmit: async ({ value }) => {
-      await onRoleChange(member, value.role as 'admin' | 'member', value.confirmRole)
+      if (!value.confirmRole || value.role === current || (value.role !== 'admin' && value.role !== 'member')) return
+      await onRoleChange(member, value.role, true)
     },
   })
   return (
     <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}
       data-webmcp-tool="member-role-update-v1"
       data-webmcp-id={member.shortId}><form.AppForm>
-      <form.AppField name="role">
+      <form.AppField name="role" listeners={{ onChange: () => form.setFieldValue('confirmRole', false) }}>
         {(field) => (
           <NativeSelectField id={`role-${member.id}`} name="role" label={labels.adminStatus} labelClassName="block text-sm font-medium" className="mt-1 min-h-11 w-full">
             <option value="admin">{labels.admin}</option>
@@ -276,32 +279,43 @@ function MemberRoleForm({ member, labels, csrfToken, pagePath, onRoleChange }: {
           </NativeSelectField>
         )}
       </form.AppField>
-      <fieldset className="mt-3">
-        <legend className="text-sm">{labels.adminChangeConsequence}</legend>
-        <form.AppField name="confirmRole">
-          {(field) => (
-            <field.CheckboxField id={`confirm-role-${member.id}`} name="confirm_role" value="yes" required label={<span>{labels.adminChangeConfirm}</span>} wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
-          )}
-        </form.AppField>
-        <form.SubmitButton data-webmcp-control="" className="mt-2 min-h-11 w-full sm:w-auto">
-          {labels.changeRole}
-        </form.SubmitButton>
-      </fieldset>
+      <form.Subscribe selector={(state) => state.values.role}>
+        {(role) => (
+          <>
+            {role !== current ? (
+              <fieldset className="mt-3 min-w-0">
+                <legend className="text-sm">{labels.adminChangeConsequence}</legend>
+                <form.AppField name="confirmRole">
+                  {(field) => (
+                    <field.CheckboxField id={`confirm-role-${member.id}`} name="confirm_role" value="yes" required
+                      label={<span>{labels.changeRole} · {subject} · {labels.fromRole} {labels[current]} {labels.toRole} {role === 'admin' ? labels.admin : labels.member}</span>}
+                      wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
+                  )}
+                </form.AppField>
+              </fieldset>
+            ) : null}
+            <form.SubmitButton data-webmcp-control="" data-webmcp-focus-disabled="" aria-disabled={role === current}
+              onClick={(event) => { if (role === current) event.preventDefault() }}
+              className="mt-2 min-h-11 w-full aria-disabled:opacity-50 sm:w-auto">
+              {labels.changeRole}
+            </form.SubmitButton>
+          </>
+        )}
+      </form.Subscribe>
     </form.AppForm></form>
   )
 }
 
-function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
+function MemberRemoveForm({ member, labels, subject, onRemove }: {
   member: WorkspaceMember
   labels: MemberLabels
-  csrfToken: string
-  pagePath: string
+  subject: string
   onRemove: (memberId: number, confirm: boolean, blind: boolean) => Promise<void>
 }) {
   const form = useAppForm({
     defaultValues: { confirmRemove: false },
     onSubmit: async ({ value }) => {
-      await onRemove(member.id, value.confirmRemove, false)
+      if (value.confirmRemove) await onRemove(member.id, true, false)
     },
   })
   return (
@@ -313,10 +327,10 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
       </p>
       <form.AppField name="confirmRemove">
         {(field) => (
-          <field.CheckboxField id={`confirm-remove-${member.id}`} name="confirm_remove" value="yes" required aria-describedby={`remove-consequence-${member.id}`} label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
+          <field.CheckboxField id={`confirm-remove-${member.id}`} name="confirm_remove" value="yes" required aria-describedby={`remove-consequence-${member.id}`} label={<span>{labels.remove} · {subject}</span>} wrapperClassName="mt-2 flex min-h-11 items-center gap-2 text-sm" />
         )}
       </form.AppField>
-      <form.SubmitButton data-webmcp-control="" variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
+      <form.SubmitButton data-webmcp-control="" aria-label={`${labels.remove} · ${subject}`} variant="destructive" className="mt-2 min-h-11 w-full sm:w-auto">
         {labels.remove}
       </form.SubmitButton>
     </form.AppForm></form>
@@ -325,30 +339,37 @@ function MemberRemoveForm({ member, labels, csrfToken, pagePath, onRemove }: {
 
 
 
-function BlindRemoveForm({ labels, csrfToken, onSubmitRemove }: {
+function BlindRemoveForm({ labels, workspace, onSubmitRemove }: {
   labels: MemberLabels
-  csrfToken: string
+  workspace: string
   onSubmitRemove: (memberId: number, confirm: boolean) => Promise<void>
 }) {
   const form = useAppForm({
     defaultValues: { memberId: '', confirmRemove: false },
     onSubmit: async ({ value }) => {
-      await onSubmitRemove(Number(value.memberId), value.confirmRemove)
+      const id = Number(value.memberId)
+      if (!value.confirmRemove || !Number.isSafeInteger(id) || id < 1) return
+      await onSubmitRemove(id, true)
+      form.setFieldValue('confirmRemove', false)
     },
   })
   return (
     <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
-      <form.AppField name="memberId">
+      <form.AppField name="memberId" listeners={{ onChange: () => form.setFieldValue('confirmRemove', false) }}>
         {() => (
           <NumberField id="blind-member-id" name="member_id" min={1} required incrementLabel={labels.increase} decrementLabel={labels.decrease} label={labels.memberId} labelClassName="block font-medium" className={FIELD_CLASS} />
         )}
       </form.AppField>
-      <p className="mt-2 text-sm text-muted-foreground">{labels.blindConsequence}</p>
-      <form.AppField name="confirmRemove">
-        {(field) => (
-          <field.CheckboxField name="confirm_remove" value="yes" required label={<span>{labels.removeConfirm}</span>} wrapperClassName="mt-4 flex min-h-11 items-center gap-2" />
+      <p id="blind-consequence" className="mt-2 text-sm text-muted-foreground">{labels.blindConsequence}</p>
+      <form.Subscribe selector={(state) => state.values.memberId}>
+        {(id) => (
+          <form.AppField name="confirmRemove">
+            {(field) => (
+              <field.CheckboxField name="confirm_remove" value="yes" required disabled={!id} aria-describedby="blind-consequence" label={<span>{labels.remove} · {labels.memberId} {id} · {workspace}</span>} wrapperClassName="mt-4 flex min-h-11 items-center gap-2 [overflow-wrap:anywhere]" />
+            )}
+          </form.AppField>
         )}
-      </form.AppField>
+      </form.Subscribe>
       <form.SubmitButton variant="destructive" className="mt-4 min-h-11 w-full sm:w-auto">
         {labels.remove}
       </form.SubmitButton>
@@ -507,6 +528,7 @@ function WorkspaceMembersPage() {
   const members = data.context
   const csrfToken = data.csrf ?? ''
   const workspaceId = members.workspaceId
+  const workspace = `${shell?.workspaces.find(item => item.id === workspaceId)?.name || labels.workspaceLabel} (#${workspaceId})`
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/settings/members`
   const page = members.page
@@ -595,7 +617,7 @@ function WorkspaceMembersPage() {
             <h2 id="blind-remove-title" className={headingSectionClass}>
               {labels.remove}
             </h2>
-            <BlindRemoveForm labels={labels} csrfToken={csrfToken} onSubmitRemove={async (memberId, confirm) => { await submitRemove(memberId, confirm, true) }} />
+            <BlindRemoveForm key={workspaceId} labels={labels} workspace={workspace} onSubmitRemove={async (memberId, confirm) => { await submitRemove(memberId, confirm, true) }} />
           </div>
         </section>
       </div>
@@ -612,8 +634,10 @@ function WorkspaceMembersPage() {
           </Link>
         ) : undefined}
       />
-      <p className={MUTED_TEXT}>{labels.roleHelp}</p>
-      {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
+      <details className="text-sm">
+        <summary className="min-h-11 cursor-pointer content-center font-medium">{locale === 'es' ? 'Cómo funcionan los roles' : 'How roles work'}</summary>
+        <p className={MUTED_TEXT}>{labels.roleHelp}</p>
+      </details>
       {members.pendingOwnership === 'outgoing' ? (
         <p role="status" className="text-sm">
           {labels.pendingOutgoing}
@@ -652,7 +676,7 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
-        <ServerColumnSelector
+        {members.members.length > 0 && <ServerColumnSelector
           workspaceId={workspaceId}
           listKey="members"
           csrf={data.csrf}
@@ -662,7 +686,7 @@ function WorkspaceMembersPage() {
           locale={locale}
           panelId="members-columns"
           onColumnsChange={setColumnPrefs}
-        />
+        />}
         <form method="get" action={pagePath}>
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <Input id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
@@ -728,17 +752,17 @@ function WorkspaceMembersPage() {
       ) : (
         <>
         <p id="members-table-scroll" className="sr-only">{labels.tableScroll}</p>
-        <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
-          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
+        <div className="@container max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
+          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${memberTableClass}`}>
             <caption className="sr-only">{labels.title}</caption>
             <thead>
               <tr>
                 {table.getHeaderGroups()[0]?.headers.map((header) => (
-                  <th key={header.id} scope="col" aria-sort={seededSorting[0]?.id === header.column.id ? (seededSorting[0].desc ? 'descending' : 'ascending') : undefined}>
+                  <th key={header.id} scope="col" className={header.column.id === 'id' ? '@max-3xl:sr-only' : undefined} aria-sort={seededSorting[0]?.id === header.column.id ? (seededSorting[0].desc ? 'descending' : 'ascending') : undefined}>
                     {header.column.id === 'id' ? (
                       <table.FlexRender header={header} />
                     ) : (
-                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} className="inline-flex min-h-11 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                         <table.FlexRender header={header} />
                         {seededSorting[0]?.id === header.column.id ? (
                           seededSorting[0].desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />
@@ -749,12 +773,13 @@ function WorkspaceMembersPage() {
                     )}
                   </th>
                 ))}
-                <th scope="col"><span className="sr-only">{labels.actions}</span></th>
+                <th scope="col" className="@max-3xl:sr-only"><span className="sr-only">{labels.actions}</span></th>
               </tr>
             </thead>
             <tbody>
               {table.getRowModel().rows.map((row) => {
                 const member = row.original
+                const subject = `${member.email} (#${member.id}) · ${workspace}`
                 const isSelf = member.userId === members.currentUserId
                 const showRoles =
                   members.canAssignWorkspaceRoles &&
@@ -762,16 +787,18 @@ function WorkspaceMembersPage() {
                 const showRoleForm =
                   members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
                 const showRemoveForm =
-                  members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                  members.canDelete && !isSelf && member.role !== 'owner' && (member.role !== 'admin' || members.canTransfer)
+                const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
                   <tr key={member.id}>
                     {row.getAllCells().map((cell) => (
-                      <td key={cell.id} className="[overflow-wrap:anywhere]">
+                      <td key={cell.id} className={cell.column.id === 'email' ? 'font-semibold' : cell.column.id === 'role' ? '@3xl:whitespace-nowrap' : undefined}>
+                        <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>
                         <table.FlexRender cell={cell} />
                       </td>
                     ))}
                     <td>
-                      <div className="flex flex-col gap-4">
+                      <div key={`${subject}:${member.role}`} className="flex flex-col gap-4 [overflow-wrap:anywhere]">
                         {showRoles ? (
                           <p className="text-sm">
                             {labels.workspaceRoles}:{' '}
@@ -780,7 +807,7 @@ function WorkspaceMembersPage() {
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (
-                                  <Badge key={name} >
+                                  <Badge key={name} className="max-w-full whitespace-normal">
                                     {name}
                                   </Badge>
                                 ))}
@@ -788,23 +815,35 @@ function WorkspaceMembersPage() {
                             )}
                           </p>
                         ) : null}
-                        {showRoleForm ? (
-                          <MemberRoleForm member={member} labels={labels} csrfToken={csrfToken} pagePath={pagePath} onRoleChange={submitRoleChange} />
-                        ) : null}
-                        {showRemoveForm ? (
-                          <MemberRemoveForm member={member} labels={labels} csrfToken={csrfToken} pagePath={pagePath} onRemove={submitRemove} />
-                        ) : null}
-                        {members.canTransfer && member.role !== 'owner' && !isSelf ? (
-                          <Link
-                            to="/workspaces/$workspaceId/settings/ownership"
-                            params={{ workspaceId: String(workspaceId) }}
-                            search={{ memberId: String(member.id) }}
-                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                            data-webmcp-tool="ownership-transfer-v1"
-                            data-webmcp-id={member.shortId}
-                          >
-                            {labels.transfer}
-                          </Link>
+                        {showRoleForm || showRemoveForm || showTransfer ? (
+                          <details>
+                            <summary className="min-h-11 cursor-pointer content-center font-medium underline underline-offset-4">
+                              {locale === 'es' ? 'Gestionar acceso' : 'Manage access'}<span className="sr-only"> · {member.email}</span>
+                            </summary>
+                            <div className="mt-2 flex flex-col gap-4">
+                              {showRoleForm ? (
+                                <MemberRoleForm member={member} labels={labels} subject={subject} onRoleChange={submitRoleChange} />
+                              ) : null}
+                              {showRemoveForm ? (
+                                <MemberRemoveForm member={member} labels={labels} subject={subject} onRemove={submitRemove} />
+                              ) : null}
+                              {showTransfer ? (
+                                <>
+                                  <p className="text-sm text-muted-foreground">{labels.transferConsequence}</p>
+                                  <Link
+                                    to="/workspaces/$workspaceId/settings/ownership"
+                                    params={{ workspaceId: String(workspaceId) }}
+                                    search={{ memberId: String(member.id) }}
+                                    className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
+                                    data-webmcp-tool="ownership-transfer-v1"
+                                    data-webmcp-id={member.shortId}
+                                  >
+                                    {labels.transfer}
+                                  </Link>
+                                </>
+                              ) : null}
+                            </div>
+                          </details>
                         ) : null}
                       </div>
                     </td>

@@ -64,6 +64,11 @@ maintainable, and evidenced.
   without local skills. Choose inline edits, contextual menus, task panels,
   guided steps, confirmations or full pages by outcome. Never map each action
   to a tab. Preserve permissions, capabilities, recovery and return paths.
+- Before adding a browser control, check the [navigation patterns](docs/design-language.md#navigation-patterns)
+  and [failure cases](docs/interaction-design.md#regression-cases-for-shared-controls).
+  Find the shared owner and test a second consumer when changing shared behavior.
+  Keep reusable decisions in the relevant standard and regression tests in the suite.
+  Keep task logs and review evidence in the PR or linked artifacts.
 - For new browser journeys or meaningful interaction or visual changes, follow
   [UX review](docs/ux-review.md) and the `ux-workflow` skill. Deep rendered-browser
   evidence gates UX-path PRs and releases; missing evidence blocks that gate,

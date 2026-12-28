@@ -1,3 +1,5 @@
+import { sourceKindLabel } from '../../../../../lib/finance-source'
+import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -43,6 +45,7 @@ function AccountPage() {
   if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
   const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
   const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
   const csrf = result.csrf ?? ''
   const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
   const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
@@ -53,6 +56,14 @@ function AccountPage() {
   const [refreshing, setRefreshing] = useState(false)
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
+  const movementColumns = [
+    { key: 'date', label: es ? 'Fecha' : 'Date' },
+    { key: 'source', label: es ? 'Origen' : 'Source' },
+    { key: 'concept', label: es ? 'Concepto' : 'Concept' },
+    { key: 'category', label: es ? 'Categoría' : 'Category' },
+    { key: 'amount', label: es ? 'Importe' : 'Amount' },
+    { key: 'actions', label: es ? 'Acciones' : 'Actions' },
+  ]
   const openTransfer = (trigger: TransferTrigger) => { setTransferTrigger(trigger); setMovementTrigger(null); setPanelKey(previous => previous + 1) }
   const onMovementSaved = async () => {
     setMovementTrigger(null)
@@ -71,19 +82,51 @@ function AccountPage() {
     void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, saved: '1' } })
   }
   const destinationPath = transferResult?.destinationAccountId ? `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(transferResult.destinationAccountId)}` : ''
-  return <div className="space-y-6"><a href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}<h1 className="text-2xl font-bold">{account.name}</h1>
+  return <div className="space-y-6"><a href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</a></p>}
+    <header className="space-y-1 [overflow-wrap:anywhere]">
+      <h1 className="text-2xl font-bold">{account.name}</h1>
+      <p>{t('Current balance', 'Saldo actual')} <strong className="text-xl tabular-nums">{account.balance}</strong></p>
+    </header>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     {search.movementSaved === '1' && <p role="status">{es ? 'Movimiento guardado.' : 'Movement saved.'}</p>}
+    {canUpdate && csrf && <AccountUpdateSection key={account.revision} workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
     {canRecord && csrf && <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="start-in" onClick={() => openMovement({ direction: 'in' })}>{es ? 'Registrar ingreso' : 'Record money in'}</Button><Button type="button" name="movementAction" value="start-out" onClick={() => openMovement({ direction: 'out' })}>{es ? 'Registrar gasto' : 'Record money out'}</Button></div>}
     {canTransfer && csrf && <div><Button type="button" variant="outline" name="transferAction" value="start" onClick={() => openTransfer({})}>{es ? 'Transferir fondos' : 'Transfer funds'}</Button></div>}
     {movementTrigger && <MovementPanel key={`movement-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} account={account} returnHref={returnHref} csrf={csrf} trigger={movementTrigger} onSaved={onMovementSaved} onCancel={() => setMovementTrigger(null)} />}
     {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={async (saved, review) => { if (!saved.result) return; setTransferResult({ id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id }); setTransferTrigger(null); await router.invalidate() }} onCancel={() => setTransferTrigger(null)} />}
     {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1"><li><a className="underline underline-offset-2" href={`${accountPath}?movementSaved=1#movement-${encodeURIComponent(transferResult.sourceMovementId)}`}>View source movement</a></li><li><a className="underline underline-offset-2" href={`${destinationPath}#movement-${encodeURIComponent(transferResult.destinationMovementId)}`}>View destination movement</a></li></ul></section>}
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
-    <dl><dt>{es ? 'Saldo actual' : 'Current balance'}</dt><dd>{account.balance}</dd><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd><dt>{es ? 'Referencia de respaldo' : 'Support reference'}</dt><dd>{account.openingReference}</dd></dl>
+    <dl><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />
-    <section id="movements"><h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{es ? 'Fecha' : 'Date'}</th><th>{es ? 'Origen' : 'Source'}</th><th>{es ? 'Concepto' : 'Concept'}</th><th>{es ? 'Categoría' : 'Category'}</th><th>{es ? 'Importe' : 'Amount'}</th><th>{es ? 'Acciones' : 'Actions'}</th></tr></thead><tbody>{movements.map(movement => <tr id={`movement-${movement.id}`} key={movement.id}><td>{movement.date}</td><td>{movement.transferId ? (es ? 'Transferencia' : 'Transfer') : movement.sourceType === 'opening' ? (es ? 'Saldo inicial' : 'Opening balance') : movement.sourceType === 'provider_settlement' && movement.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</a> : movement.sourceType}{movement.originalMovementId && <span> {movements.some(original => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span>}</td><td>{movement.description}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</td><td>{movement.category}</td><td>{movement.amount}</td><td>{movement.transactionId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</a>}{movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</a>}{movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}{canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}{canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}</td></tr>)}</tbody></table></div></section>
-    {canUpdate && csrf && <AccountUpdateSection workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
+    <section id="movements">
+      <h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2>
+      {movements.length === 0 ? <p>{es ? 'No hay movimientos todavía.' : 'No movements yet.'}</p> : <>
+        <ResponsiveTable name={es ? 'Movimientos' : 'Movements'} columns={movementColumns}>
+          {movements.map((movement) => {
+            const cells = {
+              date: movement.date,
+              source: movement.sourceType === 'provider_settlement' && movement.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</a>
+                : movement.sourceType === 'direct' && movement.direction === 'out' ? t('Account expense', 'Gasto de cuenta')
+                : movement.sourceType === 'direct_correction' ? t('Movement correction', 'Corrección de movimiento')
+                : sourceKindLabel(movement.sourceType, t),
+              concept: <>{movement.description || `${es ? 'Movimiento' : 'Movement'} #${movement.id}`}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</>,
+              category: movement.category,
+              amount: movement.amount,
+              actions: <div className="flex flex-wrap items-center gap-2 [&_a]:underline [&_button]:h-auto [&_button]:whitespace-normal">
+                {movement.originalMovementId ? <span> {movements.some((original) => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span> : null}
+                {movement.transactionId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</a>}
+                {movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</a>}
+                {movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}
+                {canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}
+                {canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}
+              </div>,
+            }
+            return <ResponsiveRow key={movement.id} id={`movement-${movement.id}`} columns={movementColumns}
+              cells={cells} rowHeader="concept" numeric={['amount']} />
+          })}
+        </ResponsiveTable>
+      </>}
+    </section>
   </div>
 }
 
@@ -108,14 +151,14 @@ function AccountUpdateSection({ workspaceId, accountId, csrf, operationKey, acco
       setError(es ? 'El resultado es desconocido. Reintenta con el mismo formulario para evitar duplicados.' : 'The result is unknown. Retry using the same form to avoid a duplicate.')
     } finally { setBusy(false) }
   }
-  return <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</h2>
+  return <details className="max-w-xl space-y-3"><summary className="cursor-pointer font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</summary>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="account-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     <form className="space-y-3" onSubmit={event => { void submit(event) }}>
       <div><label htmlFor="account-name">{es ? 'Nombre' : 'Name'}</label><Input id="account-name" name="name" value={name} maxLength={200} required aria-describedby={error ? 'account-error' : undefined} onChange={event => setName(event.target.value)} /></div>
       <div><label htmlFor="account-status">{es ? 'Estado' : 'Status'}</label><select id="account-status" name="archived" className="min-h-11 w-full rounded border bg-background px-3" value={archived} aria-describedby={error ? 'account-error' : undefined} onChange={event => setArchived(event.target.value)}><option value="0">{es ? 'Activa' : 'Active'}</option><option value="1">{es ? 'Archivada' : 'Archived'}</option></select></div>
       <Button type="submit" disabled={busy} aria-busy={busy || undefined}>{es ? 'Guardar cambios' : 'Save changes'}</Button>
     </form>
-  </section>
+  </details>
 }
 
 function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: routeCsrf, trigger, onSaved, onCancel }: { workspaceId: number; accountId: string; account: { name: string; balance: string; currency: string }; returnHref: string; csrf: string; trigger: MovementTrigger; onSaved: () => void; onCancel: () => void }) {

@@ -853,7 +853,7 @@ function CatalogPage() {
             </form>
           ) : null}
 
-          {{if .Inventory}}<CatalogStock view={data.stock} entryId={detailEntry.id} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} />{{end}}
+          {{if .Inventory}}<CatalogStock actorId={rootData?.shell?.user.id} view={data.stock} entryId={detailEntry.id} entryName={detailEntry.name} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={`${basePath}?${new URLSearchParams(Object.entries({ includeArchived: search.includeArchived, sort: search.sort, direction: search.direction }).filter((entry): entry is [string, string] => entry[1] !== undefined))}`} />{{end}}
 
           <h3 className="mt-6 text-lg font-semibold">{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (

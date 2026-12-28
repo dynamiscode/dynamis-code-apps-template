@@ -1,3 +1,4 @@
+import { EventCell, EventName, eventTableClass } from '../../../../../../components/EventCell'
 import { defineSettingsPage } from '../../../../../../settings/types'
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { RoutePending, TableRouteError } from '../../../../../../lib/route-boundaries'
@@ -189,7 +190,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
       id: 'event',
       header: labels.event,
       accessorFn: (delivery) => delivery.eventType,
-      cell: ({ row }) => <code>{row.original.eventType}</code>,
+      cell: ({ row }) => <EventName code={row.original.eventType} locale={locale} />,
     },
     status: {
       id: 'status',
@@ -280,7 +281,7 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
     <main className={pageStackClass}>
       <section className="pb-2">
         <div className="relative flex flex-col gap-2">
-          <p><Link className="text-sm font-medium text-muted-foreground underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link></p>
+          <p><Link className="text-sm font-medium text-muted-foreground underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }} hash={`delivery-${webhookId}`}>{labels.back}</Link></p>
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{labels.eyebrow}</p>
           <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
         </div>
@@ -304,13 +305,8 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
               onColumnsChange={setColumns}
             />
           </div> : null}
-          <div
-            className="max-w-full overflow-x-auto"
-            role="region"
-            tabIndex={0}
-            aria-label={labels.history}
-          >
-            <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+          <div className="@container">
+            <table className={`${eventTableClass} w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
               <caption className="sr-only">{labels.history}</caption>
               <thead>
                 <tr>
@@ -331,18 +327,9 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
                   return (
                     <tr key={delivery.id}>
                       {row.getAllCells().map((cell) => (
-                        <td
-                          key={cell.id}
-                          className={
-                            cell.column.id === 'event' || cell.column.id === 'error'
-                              ? 'max-w-64 whitespace-normal wrap-anywhere'
-                              : cell.column.id === 'attempts' || cell.column.id === 'httpStatus'
-                                ? 'num'
-                                : undefined
-                          }
-                        >
+                        <EventCell key={cell.id} field={cell.column.id} label={cell.column.columnDef.header as string}>
                           <table.FlexRender cell={cell} />
-                        </td>
+                        </EventCell>
                       ))}
                     </tr>
                   )

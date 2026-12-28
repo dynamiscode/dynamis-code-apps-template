@@ -12,12 +12,14 @@ import { Select, type SelectProps } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { TimeInput, type TimeInputProps } from '../components/ui/time-input'
 import { DateInput, type DateInputProps } from '../components/ui/date-input'
-import { controlClass, focusRingClass } from '../components/ui/class-names'
+import { controlClass, disabledClass, focusRingClass } from '../components/ui/class-names'
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts()
 
 /** Shared chrome class strings (DC-X14/X15/X16): exact bundles already used by raw sites. */
 export const FIELD_CLASS = 'mt-1 min-h-11 w-full max-w-md'
+const nativeControlClass = `${controlClass} ${focusRingClass} ${disabledClass} user-invalid:border-destructive user-invalid:focus-visible:ring-destructive`
+export const NATIVE_FIELD_CLASS = `${FIELD_CLASS} ${nativeControlClass}`
 export const LABEL_CLASS = 'block font-medium'
 export const HELP_CLASS = 'text-sm opacity-80'
 export const ERROR_CLASS = 'mt-1 text-sm text-destructive'
@@ -198,7 +200,7 @@ function NativeSelectField({ label, labelClassName = 'mt-4 block font-medium', h
           onBlur={field.handleBlur}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className={`${controlClass} ${focusRingClass} ${className ?? ''}`}
+          className={`${nativeControlClass} ${className ?? ''}`}
         >
           {children}
         </select>

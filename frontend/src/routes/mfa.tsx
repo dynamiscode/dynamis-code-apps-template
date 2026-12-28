@@ -6,7 +6,7 @@ import { Button } from '../components/ui/button'
 import { useQueryClient } from '@tanstack/react-query'
 import { busyFormOptions, useAppForm } from '../lib/app-form'
 import { loadShellContext } from '../server/shell'
-import { safeReturnTo } from '../lib/auth-redirects'
+import { loginReturnTo, safeReturnTo } from '../lib/auth-redirects'
 import { catchPrefault } from '../lib/search-schemas'
 import { CardShell } from '../lib/state-page'
 import {
@@ -30,6 +30,10 @@ const mfaSearchSchema = z.object({
   error: catchPrefault(z.enum(['totp', 'recovery'])),
 })
 
+function expiredLogin(returnTo: string) {
+  return `${loginReturnTo(returnTo)}&mfa=ended`
+}
+
 export const Route = createFileRoute('/mfa')({
   validateSearch: mfaSearchSchema,
   loaderDeps: ({ search }) => ({ returnTo: search.return_to, error: search.error }),
@@ -38,7 +42,7 @@ export const Route = createFileRoute('/mfa')({
     const { shell } = await loadShellContext({ data: {} })
     if (shell) throw redirect({ href: returnTo })
     const loaded = await loadMFAContext()
-    if (loaded.outcome === 'challenge_ended') throw redirect({ href: '/login?mfa=ended' })
+    if (loaded.outcome === 'challenge_ended') throw redirect({ href: expiredLogin(returnTo) })
     return { ...loaded, returnTo, error: deps.error }
   },
   head: () => ({ meta: [{ title: 'Multi-factor authentication' }] }),
@@ -101,7 +105,7 @@ function MFAChallenge() {
       return
     }
     if (result.outcome === 'challenge_ended') {
-      window.location.href = '/login?mfa=ended'
+      window.location.href = expiredLogin(returnTo)
       return
     }
     setError(result.problem?.detail || fallback)
@@ -212,7 +216,7 @@ function MFAChallenge() {
       if (result.outcome === 'canceled') {
         window.location.href = '/login'
       } else if (result.outcome === 'challenge_ended') {
-        window.location.href = '/login?mfa=ended'
+        window.location.href = expiredLogin(returnTo)
       } else {
         setError(result.problem?.detail || 'Unable to complete verification. Please try again.')
       }
@@ -235,7 +239,7 @@ function MFAChallenge() {
                 The verification attempt ended. It may have expired or had too many failed attempts.
               </p>
               <p className="mt-2">
-                <Link className="underline underline-offset-4" to="/login" search={{ mfa: 'ended' }}>
+                <Link className="underline underline-offset-4" to="/login" search={{ mfa: 'ended', return_to: returnTo }}>
                   Sign in again to retry
                 </Link>
               </p>
@@ -265,6 +269,7 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
               <form
+                method="post"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -306,6 +311,7 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
               <form
+                method="post"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()

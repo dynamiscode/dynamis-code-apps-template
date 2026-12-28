@@ -75,6 +75,7 @@ export type NewClientOutcome = MutationOutcome<CreateNewClientResult, NewClientV
 export const createNewClient = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
   .handler(async ({ data, context }): Promise<NewClientOutcome> => {
+    if (!context.session) return { status: 401, result: null, problem: null }
     const outcome = await mutateAuthed<CreateNewClientResult>(
       context,
       { path: newClientPath(data.workspaceId), csrf: data.csrf, body: data.body },

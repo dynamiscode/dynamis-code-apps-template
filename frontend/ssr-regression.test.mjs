@@ -1,11 +1,16 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:net'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
   appFixture,
   assertNoOverflow,
   contextPage,
+  member,
   owner,
   password,
+  reservePort,
   run,
   seedBinary,
   setupHarness,
@@ -17,6 +22,393 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+test('SSR stage setup restores only the signed-in actor’s drafts after expiry', async () => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const db = new DatabaseSync(file)
+    try {
+      const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagements:create', 'engagement_stages:read', 'engagement_stages:create']
+      db.prepare("UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'")
+        .run(JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+    } finally {
+      db.close()
+    }
+    const path = `/workspaces/${workspace}/engagements/new`
+    const [context, page] = await contextPage(1280, 800)
+    try {
+      await signIn(page, origin)
+      await page.goto(origin + path)
+      await waitForInteractiveShell(page)
+      const first = page.locator('input[data-stage-name]').first()
+      const initial = await first.inputValue()
+      async function resumeAs(email) {
+        await context.clearCookies({ name: 'session' })
+        await page.getByRole('button', { name: 'Use these stages' }).click()
+        await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('return_to') === path)
+        await waitForSignIn(page, 60000)
+        await page.locator('#email').fill(email)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+        await waitForInteractiveShell(page)
+      }
+      await first.fill('Owner draft')
+      await resumeAs(member)
+      assert.equal(await first.inputValue(), initial)
+      await first.fill('Member draft')
+      await resumeAs(owner)
+      assert.equal(await first.inputValue(), 'Owner draft')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+test('SSR stage setup preserves independent drafts and opens creation in place', async () => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const [context, page] = await contextPage(1280, 800)
+    try {
+      await signIn(page, origin)
+      await page.goto(`${origin}/workspaces/${workspace}/engagements/new`)
+      await waitForInteractiveShell(page)
+      const first = page.locator('input[data-stage-name]').first()
+      const flows = page.getByRole('button', { name: 'Use this flow' })
+      const other = await context.newPage()
+      await other.goto(`${origin}/workspaces/${workspace}/settings/engagement-stages`)
+      const competingDraft = other.locator('input[data-stage-name]').first()
+      await competingDraft.fill('Competing flow')
+      page.setDefaultTimeout(10000)
+      other.setDefaultTimeout(10000)
+      await first.fill('First draft')
+      await flows.nth(1).click()
+      const longName = 'SecondDraftWithAnUnbrokenStageNameThatNeedsToWrapOnMobile'
+      await first.fill(longName)
+      await flows.first().click()
+      assert.equal(await first.inputValue(), 'First draft')
+      await flows.nth(1).click()
+      assert.equal(await first.inputValue(), longName)
+      let writes = 0
+      let failRead = true
+      await page.route('**/*', async (route) => {
+        if (writes === 1 && failRead && route.request().method() === 'GET' && route.request().resourceType() === 'fetch') {
+          failRead = false
+          return route.abort()
+        }
+        if (route.request().method() !== 'POST' || !route.request().postData()?.includes('Second')) return route.continue()
+        if (++writes === 2) await route.fetch()
+        await route.abort()
+      })
+      const save = page.getByRole('button', { name: 'Use these stages' })
+      await save.click()
+      const check = page.getByRole('button', { name: 'Check saved stages' })
+      await check.waitFor()
+      assert.ok(await save.isDisabled())
+      await check.click()
+      await page.locator('#stage-setup-save-error').filter({ hasText: 'could not be saved' }).waitFor()
+      assert.equal(await first.inputValue(), longName)
+      assert.equal(writes, 1)
+      await save.click()
+      await page.locator('#stages-ready-title').waitFor()
+      assert.equal(writes, 2)
+      await page.setViewportSize({ width: 360, height: 800 })
+      await assertStageFits(page.locator('section[aria-labelledby="stages-ready-title"]'), `New engagements will start in ${longName}.`)
+      await assertNoOverflow(page, 'stages ready')
+      if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-ready-en.png` })
+      const staleSave = other.getByRole('button', { name: 'Use these stages' })
+      await staleSave.click()
+      await other.locator('#stage-setup-save-error').filter({ hasText: 'Different stages' }).waitFor()
+      assert.equal(await competingDraft.inputValue(), 'Competing flow')
+      assert.equal(await staleSave.isDisabled(), true)
+      assert.equal(await other.getByRole('button', { name: 'Try again' }).count(), 0)
+      await page.getByRole('button', { name: 'Create engagement', exact: true }).click()
+      await page.locator('#engagement-stage').waitFor()
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
+async function assertStageFits(dialog, name) {
+  const label = dialog.getByText(name, { exact: true })
+  await label.waitFor()
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'stage dialog scrolls horizontally')
+  assert.ok(await label.evaluate(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const box = el.getBoundingClientRect()
+    return [...range.getClientRects()].every(rect => rect.left >= box.left - 1 && rect.right <= box.right + 1)
+  }), 'stage name spills outside its label')
+}
+
+async function assertFocusedAction(page, dialog, label) {
+  const action = dialog.getByRole('button', { name: label, exact: true })
+  await action.and(page.locator(':focus')).waitFor()
+  await dialog.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)))
+  assert.ok(await action.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const frame = el.closest('[role=alertdialog]').getBoundingClientRect()
+    return el === document.activeElement && box.height >= 44 &&
+      box.left >= Math.max(0, frame.left) && box.right <= Math.min(innerWidth, frame.right) &&
+      box.top >= Math.max(0, frame.top) && box.bottom <= Math.min(innerHeight, frame.bottom) &&
+      el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
+  }), `${label} must be fully visible while focused`)
+}
+
+for (const app of ['root', 'generated-full']) {
+  test(`SSR short stage archive alert returns to its trigger (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const db = new DatabaseSync(file)
+      try {
+        db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Delivery', 'open', 1), (?, 'Other', 'open', 2)").run(workspace, workspace)
+      } finally {
+        db.close()
+      }
+      const [context, page] = await contextPage(240, 180)
+      try {
+        await signIn(page, origin)
+        await page.goto(`${origin}/workspaces/${workspace}/settings/engagement-stages`)
+        await waitForInteractiveShell(page)
+        const trigger = page.getByRole('button', { name: 'Stage actions for Delivery' })
+        await trigger.press('Enter')
+        await page.getByRole('menuitem', { name: 'Archive Delivery' }).press('Enter')
+        const dialog = page.getByRole('alertdialog')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        await dialog.getByRole('checkbox').press('Space')
+        await page.keyboard.press('Tab')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        await page.keyboard.press('Tab')
+        await assertFocusedAction(page, dialog, 'Confirm archive')
+        if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-archive-short.png` })
+        await page.keyboard.press('Shift+Tab')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-archive-cancel-short.png` })
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        await trigger.and(page.locator(':focus')).waitFor()
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+
+  test(`SSR board moves from a scrolled card (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const url = `${origin}/workspaces/${workspace}/engagements/board?kind=won`
+      const db = new DatabaseSync(file)
+      try {
+        const client = db.prepare("INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) SELECT ?,id,'Ada',1,?,? FROM users WHERE email=? RETURNING id").get(workspace, new Date().toISOString(), new Date().toISOString(), owner).id
+        const stage = db.prepare("INSERT INTO engagement_stages(workspace_id,name,kind,position) VALUES(?,?,'won',?) RETURNING id")
+        const destination = 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente'
+        const target = stage.get(workspace, destination, 1).id
+        const other = stage.get(workspace, 'Delivery', 2).id
+        const source = stage.get(workspace, 'Signed', 3).id
+        const insert = db.prepare("INSERT INTO engagements(workspace_id,client_id,stage_id,name,notes) VALUES(?,?,?,?,'')")
+        for (let i = 1; i <= 10; i++) insert.run(workspace, client, source, `ContratoDeMantenimientoPreventivoDelEdificio ${i}`)
+        for (const [locale, width] of [['es', 360], ['en', 1280]]) {
+          db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
+          const [context, page] = await contextPage(width, 800)
+          try {
+            await signIn(page, origin)
+            await page.goto(url)
+            await waitForInteractiveShell(page)
+            page.setDefaultTimeout(5000)
+            const card = page.getByRole('region', { name: 'Signed', exact: true }).locator('ul > li').last()
+            const name = await card.locator('p').first().innerText()
+            const picker = card.locator('[id^=move-target-]')
+            const move = card.locator('button[type=submit]')
+            assert.ok((await move.boundingBox()).y > 800)
+            await picker.press('Enter')
+            await page.getByRole('option', { name: destination }).waitFor()
+            await page.keyboard.press('Home')
+            await page.keyboard.press('Enter')
+            await move.focus()
+            await assertStageFits(card, name)
+            let writes = 0
+            page.on('request', request => { if (request.method() === 'POST') writes++ })
+            const dialog = page.getByRole('alertdialog')
+            const es = locale === 'es'
+            const screenshot = async state => {
+              if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-${locale}-${state}.png` })
+            }
+            for (const key of ['Escape', 'Enter']) {
+              await page.keyboard.press('Enter')
+              await dialog.waitFor()
+              const bounds = await dialog.boundingBox()
+              assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 800)
+              await screenshot('confirm')
+              await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
+              await assertStageFits(dialog, destination)
+              await assertStageFits(dialog, name)
+              if (es && key === 'Escape') {
+                await page.setViewportSize({ width: 240, height: 180 })
+                await page.waitForFunction(() => document.querySelector('[role=alertdialog]').clientHeight <= innerHeight)
+                await page.keyboard.press('Tab')
+                await assertFocusedAction(page, dialog, 'Confirmar movimiento')
+                await screenshot('short')
+                await assertStageFits(dialog, destination)
+                assert.ok(await dialog.evaluate(el => el.clientHeight <= innerHeight && el.scrollHeight > el.clientHeight))
+                await page.keyboard.press('Shift+Tab')
+                await assertFocusedAction(page, dialog, 'Cancelar')
+              }
+              await page.keyboard.press(key)
+              await move.and(page.locator(':focus')).waitFor()
+              if (es && key === 'Escape') await page.setViewportSize({ width, height: 800 })
+              const box = await move.boundingBox()
+              assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800)
+              assert.equal(await picker.innerText(), destination)
+              assert.equal(page.url(), url)
+              assert.equal(writes, 0)
+              await screenshot('returned')
+            }
+            async function confirm() {
+              await move.press('Enter')
+              await dialog.locator('button:focus').waitFor()
+              await page.keyboard.press('Tab')
+              await dialog.locator('button:focus').filter({ hasText: es ? 'Confirmar movimiento' : 'Confirm move' }).waitFor()
+              await page.keyboard.press('Enter')
+              await dialog.waitFor({ state: 'hidden' })
+            }
+            if (es) {
+              db.prepare('UPDATE engagements SET stage_id=? WHERE name=?').run(other, name)
+              await confirm()
+              const alert = page.locator('#engagement-board-error')
+              assert.match(await alert.innerText(), /ya se movió/)
+              await alert.and(page.locator(':focus')).waitFor()
+              await page.getByRole('region', { name: 'Delivery' }).getByText(name, { exact: true }).waitFor()
+            } else {
+              await confirm()
+              await page.locator('[role=status]:focus').filter({ hasText: 'Engagement moved.' }).filter({ hasText: destination }).waitFor()
+              const moved = page.getByRole('region', { name: destination }).getByRole('listitem').filter({ hasText: name })
+              assert.equal(await moved.locator('[id^=move-target-]').innerText(), 'Move to stage')
+              assert.equal(db.prepare('SELECT stage_id FROM engagements WHERE name=?').get(name).stage_id, target)
+            }
+            assert.equal(writes, 1)
+            await screenshot('result')
+            assert.equal(page.url(), url)
+          } finally {
+            await context.close()
+          }
+        }
+        const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagement_stages:read']
+        db.prepare("UPDATE workspace_roles SET grants=? WHERE workspace_id=? AND id='browser-member'")
+          .run(JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+        const [context, page] = await contextPage()
+        try {
+          await signIn(page, origin, member)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+          const column = page.getByRole('region', { name: 'Signed' })
+          await column.getByRole('listitem').first().waitFor()
+          assert.equal(await column.locator('form').count(), 0)
+        } finally {
+          await context.close()
+        }
+      } finally {
+        db.close()
+      }
+    }, true)
+  })
+}
+
+test('SSR stage moves return focus and archived history stays reachable during setup', async () => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const url = `${origin}/workspaces/${workspace}/settings/engagement-stages`
+    const db = new DatabaseSync(file)
+    try {
+      db.exec('PRAGMA busy_timeout = 5000')
+      db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1), (?, 'Other', 'open', 2)").run(workspace, workspace)
+      for (const [locale, width] of [['en', 1280], ['es', 360]]) {
+        db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
+        const es = locale === 'es'
+        const name = es ? 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente' : 'First'
+        // Reset between locales only after the previous browser context has closed.
+        db.prepare('UPDATE engagement_stages SET archived_at=NULL WHERE workspace_id=?').run(workspace)
+        db.prepare("UPDATE engagement_stages SET name=?, kind='open' WHERE workspace_id=? AND name!='Other'").run(name, workspace)
+        const [context, page] = await contextPage(width, 800)
+        try {
+          await signIn(page, origin)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+        const title = es ? 'Etapas de gestión' : 'Engagement stages'
+        assert.equal(await page.locator('nav ol span[aria-current="page"]').innerText(), title)
+        if (es) {
+          const menu = page.locator('main details').filter({ has: page.locator('summary', { hasText: 'Configuración / Etapas de gestión' }) })
+          const summary = menu.locator('summary')
+          await summary.press('Enter')
+          const active = menu.locator('a[aria-current="page"]')
+          assert.equal(await active.innerText(), title)
+          await active.press('Escape')
+          assert.ok(await summary.evaluate(el => el === document.activeElement && !el.parentElement.open))
+        }
+          const trigger = page.getByRole('button', { name: es ? `Acciones de la etapa ${name}` : `Stage actions for ${name}` })
+          await assertNoOverflow(page, 'stage editor')
+          await trigger.press('Enter')
+          await page.getByRole('menuitem', { name: es ? 'Mover a Ganada' : 'Move to Won' }).press('Enter')
+          const dialog = page.getByRole('dialog', { name: es ? 'Confirmar cambio de grupo de etapa' : 'Confirm stage group change' })
+          await dialog.waitFor()
+          await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
+          await assertNoOverflow(page, 'move confirmation')
+          await assertStageFits(dialog, name)
+          const status = page.locator('[data-stage-editor-mode="manage"] [role="status"]')
+          assert.equal(await status.textContent(), '')
+          if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-move-${locale}.png` })
+          await page.keyboard.press('Escape')
+          await trigger.and(page.locator(':focus')).waitFor()
+          assert.equal(await status.textContent(), '')
+          if (!es) {
+            const handle = page.locator('[data-stage-handle]').first()
+            await handle.dragTo(page.locator('[data-stage-group="won"]'))
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).last().click()
+            await handle.and(page.locator(':focus')).waitFor()
+          }
+          await trigger.press('Enter')
+          await page.getByRole('menuitem', { name: es ? 'Mover a Ganada' : 'Move to Won' }).press('Enter')
+          await dialog.getByRole('checkbox').check()
+          await dialog.getByRole('button', { name: es ? 'Mover etapa' : 'Move stage' }).click()
+          await page.getByRole('status').filter({ hasText: es ? 'Etapas de gestión guardadas.' : 'Engagement stages saved.' }).waitFor()
+          assert.equal(db.prepare('SELECT kind FROM engagement_stages WHERE workspace_id=? AND name=?').get(workspace, name).kind, 'won')
+          db.prepare('UPDATE engagement_stages SET archived_at=CURRENT_TIMESTAMP WHERE workspace_id=?').run(workspace)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+          const history = page.getByRole('button', { name: es ? /Etapas archivadas/ : /Archived stages/ })
+          const draft = page.locator('input[data-stage-name]').first()
+          await draft.fill('New draft')
+          await history.click()
+          await assertStageFits(page.getByRole('dialog'), name)
+          await assertNoOverflow(page, 'archived history')
+          if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-history-${locale}.png` })
+          await page.keyboard.press('Escape')
+          await page.getByRole('dialog').waitFor({ state: 'hidden' })
+          assert.equal(await draft.inputValue(), 'New draft')
+        } finally {
+          await context.close()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }, true)
+})
+
+test('SSR frontend port stays unavailable until released for Vite', async () => {
+  const reservation = await reservePort()
+  const address = reservation.address()
+  const listener = createServer()
+  const bind = () => new Promise((resolve, reject) => listener.once('error', reject).listen(address.port, address.address, resolve))
+  try {
+    await assert.rejects(bind(), { code: 'EADDRINUSE' })
+    await reservation[Symbol.asyncDispose]()
+    await bind()
+  } finally {
+    await reservation[Symbol.asyncDispose]()
+    await listener[Symbol.asyncDispose]()
+  }
+})
 
 async function waitForEnhancement(probe, ready, timeout = 15000) {
   // Retry only reversible readiness probes, never the action the journey tests.
@@ -33,7 +425,7 @@ async function waitForEnhancement(probe, ready, timeout = 15000) {
 }
 
 async function waitForInteractiveShell(page) {
-  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  const shortcuts = page.getByRole('dialog', { name: /^(Keyboard shortcuts|Atajos de teclado)$/ })
   await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
   await waitForEnhancement(() => page.keyboard.press('?'), shortcuts)
   await page.keyboard.press('Escape')
@@ -137,10 +529,9 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.locator('input[data-stage-name]').first().waitFor({ state: 'visible', timeout: 15000 })
           await waitForInteractiveShell(enhanced)
           await stageAction('First', 'Move to Won')
-          await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'confirm-move checkbox missing')
-          await enhanced.locator('[role="alertdialog"] button[role="checkbox"]').click()
-          await enhanced.locator('[role="alertdialog"] button[type="submit"]').click()
+          const moveDialog = enhanced.getByRole('dialog', { name: 'Confirm stage group change' })
+          await moveDialog.getByRole('checkbox').click({ timeout: 15000 })
+          await moveDialog.locator('button[type="submit"]').click()
           await wait(enhanced, `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); return v.indexOf('Browser stage') >= 0 && v.indexOf('First') > v.indexOf('Browser stage') })()`, 'group move confirm failed')
           await stageAction('Archive Me', 'Archive Archive Me')
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
@@ -254,6 +645,110 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
+test('SSR allowance search preserves drafts and review', { timeout: 300_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const data = JSON.parse(run(seedBinary, [db, 'remaining']))
+    const [context, page] = await contextPage()
+    page.setDefaultTimeout(15000)
+    try {
+      await signIn(page, origin)
+      run(seedBinary, [db, 'mfa'])
+      await page.goto(`${origin}/admin/workspace-allowances`)
+      await waitForInteractiveShell(page)
+      const search = page.getByRole('searchbox', { name: 'Search by email or user ID' })
+      const memberLimit = page.locator(`#allowance-${data.member}`)
+      await memberLimit.fill('17')
+      await search.fill(`#${data.owner}`)
+      await memberLimit.waitFor({ state: 'detached' })
+      await page.locator(`#allowance-${data.owner}`).fill('0')
+      await page.getByRole('button', { name: `Save: ${owner}` }).click()
+      await page.locator('#allowance-review-confirm').waitFor()
+      await search.fill('missing@example.invalid')
+      await page.getByText(/No matching accounts/).waitFor()
+      await page.getByRole('alert').getByText(`${owner} #${data.owner}`).waitFor()
+      await search.fill(' MEMBER@ ')
+      assert.equal(await memberLimit.inputValue(), '17')
+      await page.getByRole('button', { name: 'Clear account search' }).click()
+      assert.equal(await search.inputValue(), '')
+      assert.equal(await page.locator(`#allowance-${data.owner}`).inputValue(), '0')
+    } finally { await context.close() }
+  }, true)
+})
+
+test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const base = `${origin}/workspaces/${workspace}/settings`
+    const [context, page] = await contextPage()
+    page.on('dialog', dialog => dialog.accept())
+    const choose = async (id, name) => {
+      await page.locator(id).click()
+      await page.getByRole('option', { name, exact: true }).click()
+    }
+    try {
+      await signIn(page, origin)
+      await page.goto(`${base}/general`)
+      await waitForInteractiveShell(page)
+      await choose('#workspace-notification-enabled', 'disabled')
+      await page.locator('form:has(#workspace-notification-type) button[type=submit]').click()
+      await page.locator('section[aria-labelledby="workspace-notifications-title"] li').filter({ hasText: 'Security' }).getByText('disabled').waitFor()
+      await page.reload()
+      await waitForInteractiveShell(page)
+      const delivery = page.locator('#workspace-notification-enabled')
+      assert.equal(await delivery.innerText(), 'disabled')
+      await choose('#workspace-notification-type', 'Workspace')
+      assert.equal(await delivery.innerText(), 'enabled')
+      await page.goto(`${base}/invitations`)
+      await waitForInteractiveShell(page)
+      assert.equal(await page.getByRole('combobox', { name: 'Access level' }).innerText(), 'Member')
+      assert.equal(await page.locator('#invite-expiry').innerText(), '7 days')
+      await choose('#invite-expiry', 'Custom duration (minutes)')
+      const minutes = page.locator('#invite-life')
+      for (const value of ['1', '43200']) {
+        await minutes.fill(value)
+        await page.waitForFunction(expected => Object.keys(sessionStorage).some(key =>
+          key.startsWith('invitation-draft:') && JSON.parse(sessionStorage[key]).lifetime === expected), value)
+        await page.reload()
+        await page.waitForFunction(expected => document.querySelector('#invite-life')?.value === expected, value)
+      }
+      await minutes.fill('43201')
+      await minutes.blur()
+      await page.locator('#invite-life-error').waitFor()
+      await minutes.clear()
+      await page.locator('#invite-life-error').waitFor({ state: 'hidden' })
+    } finally {
+      await context.close()
+    }
+  })
+})
+
+test('SSR invitation denial preserves workspace access', async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const home = `${origin}/workspaces/${workspace}`
+    const database = new DatabaseSync(db)
+    try {
+      database.prepare("UPDATE users SET locale = 'es' WHERE email = ?").run(member)
+    } finally {
+      database.close()
+    }
+    const [context, page] = await contextPage(375, 812)
+    try {
+      await signIn(page, origin, member)
+      await page.goto(`${home}/settings/invitations`)
+      await page.getByRole('heading', { name: 'Invitaciones no disponibles' }).waitFor()
+      assert.equal(await page.locator('#invite-email').count(), 0)
+      const back = page.getByRole('link', { name: 'Volver al espacio de trabajo' })
+      await back.click()
+      await page.waitForURL(home)
+      await page.goto(`${origin}/workspaces/999999/settings/invitations`)
+      assert.equal(await back.count(), 0)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR settings identity', { timeout: 900_000 }, async () => {
   await appFixture('generated-identity', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()
@@ -267,6 +762,7 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
       await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
       await waitForInteractiveShell(page)
       await page.locator('#invite-email').fill('retry-invitation@example.com')
+      assert.equal(await page.locator('nav a[href$="/settings/engagement-stages"]').count(), 0)
       await page.locator('form:has(#invite-email) button[type="submit"]').click()
       await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
       assert.equal(await page.locator('#invite-email').inputValue(), 'retry-invitation@example.com')
@@ -305,6 +801,65 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
 })
 
 for (const app of ['root', 'generated']) {
+  test(`SSR invitation revocation ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = run(seedBinary, [db, 'workspace']).trim()
+      const url = `${origin}/workspaces/${workspace}/settings/invitations`
+      const target = 'river.lee@example.com'
+      const other = 'river.lea@example.com'
+      for (const email of [target, other]) run(seedBinary, [db, 'proof', 'workspace', email])
+      const database = new DatabaseSync(db)
+      try {
+        database.exec("UPDATE users SET locale = 'es'")
+      } finally {
+        database.close()
+      }
+      const tool = '[data-webmcp-tool="invitation-revoke-v1"]'
+      const [context, page] = await contextPage(360, 800)
+      try {
+        await signIn(page, origin)
+        await page.goto(url)
+        await wait(page, `Object.keys(document.querySelector('${tool}') ?? {}).some(key => key.startsWith('__reactProps'))`, 'revoke did not hydrate', 60000)
+        const row = page.getByRole('row').filter({ hasText: target })
+        const trigger = row.getByRole('button', { name: 'Revocar: ' + target })
+        const consent = row.getByRole('checkbox')
+        assert.equal(await page.locator('table input[name="confirm"]').count(), 0)
+        await trigger.press('Enter')
+        await consent.waitFor()
+        assert.ok((await row.locator('label').innerText()).includes('Browser fixture'))
+        await assertNoOverflow(page, 'invitation confirmation overflow')
+        await consent.press('Space')
+        await page.keyboard.press('Escape')
+        await consent.waitFor({ state: 'hidden' })
+        assert.ok(await trigger.evaluate(el => el === document.activeElement))
+        await trigger.click()
+        assert.equal(await consent.isChecked(), false)
+        await row.getByRole('button', { name: 'Cancelar' }).click()
+        assert.ok(await trigger.evaluate(el => el === document.activeElement))
+        await page.setViewportSize({ width: 1440, height: 900 })
+        await trigger.click()
+        await consent.check()
+        await row.getByRole('button', { name: 'Confirmar revocación' }).click()
+        await row.getByText('revocada').waitFor({ timeout: 15000 })
+        assert.equal(await row.locator(tool).count(), 0)
+        const remaining = page.getByRole('row').filter({ hasText: other })
+        assert.equal(await remaining.locator(tool).count(), 1)
+        assert.ok(await remaining.getByRole('button', { name: 'Reenviar: ' + other }).isEnabled())
+      } finally {
+        await context.close()
+      }
+      const [restricted, reader] = await contextPage()
+      try {
+        await signIn(reader, origin, member)
+        await reader.goto(url)
+        await reader.getByRole('heading', { name: /Invitaciones no disponibles|Espacio de trabajo no disponible/ }).waitFor()
+        assert.equal(await reader.locator(tool).count(), 0)
+      } finally {
+        await restricted.close()
+      }
+    }, true)
+  })
+
   test(`SSR invitation draft recovery ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = run(seedBinary, [db, 'workspace']).trim()
@@ -327,7 +882,7 @@ for (const app of ['root', 'generated']) {
           await page.goto(`${origin}/login`)
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
           await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 60000)
-          await waitForPasswordToggle(page)
+          await waitForSignIn(page, 60000)
           await page.locator('#email').fill(email)
           await page.locator('#password').fill(password)
           await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
@@ -732,18 +1287,36 @@ for (const app of ['root', 'generated']) {
         await page.goto(`${origin}/login`)
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 30000)
-        await waitForPasswordToggle(page)
+        await waitForSignIn(page, 60000)
         await page.locator('#email').fill(owner)
         await page.locator('#password').fill('incorrect-password-unique-123')
         await page.locator('form button[type="submit"]').click()
         await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
         assert.match(await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').textContent(), /invalid/)
-        await page.locator('#email').fill(owner)
-        await page.locator('#password').fill(password)
+        const scripts = Promise.withResolvers()
+        const delayScripts = async route => {
+          if (route.request().resourceType() === 'script') await scripts.promise
+          await route.continue()
+        }
+        await page.route('**/*', delayScripts)
+        try {
+          await page.goto(`${origin}/login?return_to=%2Faccount`, { waitUntil: 'commit' })
+          assert.equal(await page.locator('form:has(#password)').evaluate(form => form.method), 'post')
+          assert.ok(await page.locator('form button[type="submit"]').isDisabled())
+          await page.locator('#email').fill(owner)
+          await page.locator('#password').fill(password)
+          await page.locator('#password').press('Enter')
+        } finally {
+          scripts.resolve()
+        }
+        await page.waitForLoadState('load')
+        await page.unroute('**/*', delayScripts)
+        await waitForSignIn(page)
+        assert.ok(await page.locator('#email').inputValue() === owner, 'hydration lost email')
+        assert.ok(await page.locator('#password').inputValue() === password, 'hydration lost password')
         await page.locator('form button[type="submit"]').click()
-        await wait(page, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, 'valid sign-in did not leave the sign-in page')
+        await page.waitForFunction(() => location.pathname.startsWith('/account'))
         assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
-        await page.goto(`${origin}/account`)
         await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
         for (const address of requests) {
           let decoded = address
@@ -785,7 +1358,7 @@ for (const app of ['root', 'generated']) {
         await page.waitForLoadState('load', { timeout: 60000 })
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement === document.querySelector('#email')`, 'sign-in email did not receive autofocus', 30000)
-        await waitForPasswordToggle(page)
+        await waitForSignIn(page, 60000)
         await enter('#email', owner)
         await enter('#password', 'reset-password-fixture-123')
         assert.equal(await page.locator('#email').inputValue(), owner)

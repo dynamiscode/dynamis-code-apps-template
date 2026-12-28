@@ -189,6 +189,7 @@ func (h *Handler) homeExtrasNextBooking(ctx context.Context, actor identity.Prin
 		return nil
 	}
 	return &nextBookingJSON{
+		ID:              booking.ID.String(),
 		Title:           booking.EntryName,
 		StartInput:      booking.Start.Format("2006-01-02T15:04"),
 		EndLabel:        booking.End.Format("15:04"),

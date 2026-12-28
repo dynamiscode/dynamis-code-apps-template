@@ -39,7 +39,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stageExamplesHint: 'Choose an example or enter your own stage name.',
     exampleDiscovery: 'Discovery', exampleProposal: 'Proposal', exampleDelivery: 'Delivery',
     open: 'Open', won: 'Won', lost: 'Lost',
-    status: 'Status', active: 'Active', archived: 'Archived',
+    status: 'Status', active: 'Active', archived: 'Archived', closeHistory: 'Close history',
     up: 'Move up', down: 'Move down', moveTo: 'Move to', moveStage: 'Move stage',
     archive: 'Archive', archiveNoRestore: 'Archived stages cannot currently be restored. Work can still be moved out.',
     archiveConsequence: 'I understand work stays in this stage, but no work can be moved into it:',
@@ -70,7 +70,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     stageExamplesHint: 'Elige un ejemplo o introduce tu propio nombre de etapa.',
     exampleDiscovery: 'Descubrimiento', exampleProposal: 'Propuesta', exampleDelivery: 'Ejecución',
     open: 'Abierta', won: 'Ganada', lost: 'Perdida',
-    status: 'Estado', active: 'Activa', archived: 'Archivada',
+    status: 'Estado', active: 'Activa', archived: 'Archivada', closeHistory: 'Cerrar historial',
     up: 'Subir', down: 'Bajar', moveTo: 'Mover a', moveStage: 'Mover etapa',
     archive: 'Archivar', archiveNoRestore: 'Actualmente no se pueden restaurar las etapas archivadas. Las gestiones todavía se pueden mover fuera de ellas.',
     archiveConsequence: 'Entiendo que las gestiones permanecen en esta etapa, pero no se pueden mover gestiones a ella:',
@@ -94,7 +94,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
-export const settings = defineSettingsPage({ id: 'engagementStages', scope: 'clients', path: '/workspaces/$workspaceId/settings/engagement-stages', label: { en: 'Engagement stages', es: 'Etapas de compromiso' }, order: 30, icon: 'engagementStages', gate: { feature: 'clients', anyPermissions: ['engagement_stages:read'] } })
+export const settings = defineSettingsPage({ id: 'engagementStages', scope: 'clients', path: '/workspaces/$workspaceId/settings/engagement-stages', label: { en: 'Engagement stages', es: 'Etapas de gestión' }, order: 30, icon: 'engagementStages', gate: { feature: 'clients', anyPermissions: ['engagement_stages:read'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/engagement-stages')({
   head: () => ({ meta: [{ title: 'Engagement stages' }] }),
   loader: ({ params }) => {
@@ -136,11 +136,21 @@ function EngagementStagesPage() {
   const [confirmArchiveId, setConfirmArchiveId] = useState('')
   const [archiveChecked, setArchiveChecked] = useState<Record<string, boolean>>({})
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
+  const cancelMoveRef = useRef<HTMLButtonElement>(null)
+  function cancelMove() {
+    if (!pendingMove || busy !== null) return
+    setPendingMove(null)
+    requestAnimationFrame(() => editorRef.current?.focusMoveTrigger(pendingMove.stage.id))
+  }
   const [moveChecked, setMoveChecked] = useState(false)
   const [draftNames, setDraftNames] = useState<Record<string, string>>({})
   const [stageErrors, setStageErrors] = useState<Record<string, string>>({})
 
-  useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  useEffect(() => {
+    if (!error) return
+    setPendingMove(null)
+    errorRef.current?.focus()
+  }, [error])
 
   const context = data.status === 'ok' ? data.context : null
 
@@ -162,7 +172,7 @@ function EngagementStagesPage() {
   const archivedStages = stages.filter((stage) => stage.archived)
   const openStages = activeStages.filter((stage) => stage.kind === 'open')
   const needsOpenStage = activeStages.length > 0 && openStages.length === 0
-  const hasArchived = archivedStages.length > 0
+  const hasArchived = archivedStages.length > 0 || showArchived
   const empty = activeStages.length === 0
 
   function clearNotice() {
@@ -485,6 +495,20 @@ function EngagementStagesPage() {
       ) : null}
     </>
   )
+  const archivedEditor = (
+    <StageEditor
+      mode="manage"
+      stages={[]}
+      archivedStages={archivedStages}
+      labels={editorLabels}
+      readOnly
+      canMove={false}
+      onMove={() => undefined}
+      showGroups={false}
+      showHelp={false}
+      feedback={empty ? undefined : notices}
+    />
+  )
   return (
     <div className="flex flex-col gap-4">
       <a className="underline underline-offset-4 w-fit" href={engagementsHref}>{labels.back}</a>
@@ -497,10 +521,13 @@ function EngagementStagesPage() {
         <p className="mt-2">{labels.help}</p>
 
         {pendingMove ? (
-          <div role="alertdialog" aria-labelledby="confirm-stage-move-title" className="mt-6 flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
-            <h3 id="confirm-stage-move-title" className="text-lg font-bold">{labels.confirmMoveTitle}</h3>
+          <Dialog
+            open title={labels.confirmMoveTitle} closeLabel={labels.cancel}
+            initialFocusRef={cancelMoveRef} onClose={cancelMove} preventClose={busy !== null}
+            className="[overflow-wrap:anywhere]"
+          >
             <dl className="mt-2 grid gap-1">
-              <div className="flex gap-2"><dt className="font-medium">{labels.stage}</dt><dd>{pendingMove.stage.name}</dd></div>
+              <div className="flex gap-2"><dt className="shrink-0 font-medium">{labels.stage}</dt><dd>{pendingMove.stage.name}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.oldKind}</dt><dd>{kindLabel(pendingMove.stage.kind)}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.newKind}</dt><dd>{kindLabel(pendingMove.newKind)}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.affectedCount}</dt><dd>{pendingMove.count}</dd></div>
@@ -532,14 +559,14 @@ function EngagementStagesPage() {
               <button
                 type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy !== null}
               >
-                {labels.confirmMove}
+                {labels.moveStage}
               </button>
-              <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null} onClick={() => setPendingMove(null)}>
+              <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null} ref={cancelMoveRef} onClick={cancelMove}>
                 {labels.cancel}
               </button>
             </div>
             </form>
-          </div>
+          </Dialog>
         ) : null}
 
         {needsOpenStage ? (
@@ -550,6 +577,19 @@ function EngagementStagesPage() {
 
         {empty ? (
           <div className="mt-4 flex flex-col gap-4">
+            {hasArchived ? (
+              <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => setShowArchived(true)}>
+                {editorLabels.archivedTitle} ({archivedStages.length})
+              </button>
+            ) : null}
+            {showArchived ? (
+              <Dialog open aria-label={editorLabels.archivedTitle} closeLabel={labels.closeHistory} onClose={() => setShowArchived(false)}>
+                {archivedEditor}
+                <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => setShowArchived(false)}>
+                  {labels.closeHistory}
+                </button>
+              </Dialog>
+            ) : null}
             {context?.canCreate ? (
               <StageSetup
                 workspaceId={workspaceId}
@@ -598,18 +638,7 @@ function EngagementStagesPage() {
                     <p className="text-sm opacity-80">{labels.filteredEmpty}</p>
                   </div>
                 ) : (
-                  <StageEditor
-                    mode="manage"
-                    stages={[]}
-                    archivedStages={archivedStages}
-                    labels={editorLabels}
-                    readOnly
-                    canMove={false}
-                    onMove={() => undefined}
-                    showGroups={false}
-                    showHelp={false}
-                    feedback={notices}
-                  />
+                  archivedEditor
                 )}
               </div>
             ) : (

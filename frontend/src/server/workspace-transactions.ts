@@ -2,6 +2,9 @@ import { createServerFn } from '@tanstack/react-start'
 import { queryOptions } from '@tanstack/react-query'
 
 import type {
+  CancelTransactionRequest,
+  CheckTransactionRequest,
+  CheckTransactionResult,
   CreateTransactionRequest,
   MutationOutcome,
   PostSelectView,
@@ -158,6 +161,19 @@ export const createWorkspaceTransaction = createServerFn({ method: 'POST' }).mid
   .handler(async ({ data, context }): Promise<WorkspaceTransactionActionOutcome> =>
     postTransactionAction(context, transactionsBase(data.workspaceId), data.body, data.csrf),
   )
+
+export const checkWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
+  .validator((input: { workspaceId: number; requestId: string; cancelIfUncommitted?: boolean; csrf: string }) => input)
+  .handler(async ({ data, context }) => {
+    const body: CheckTransactionRequest | CancelTransactionRequest = data.cancelIfUncommitted === true
+      ? { cancelIfUncommitted: true, requestId: data.requestId }
+      : { checkOnly: true, requestId: data.requestId }
+    return mutateAuthed<CheckTransactionResult>(
+      context,
+      { path: transactionsBase(data.workspaceId), csrf: data.csrf, body },
+      { onUnauthorized: () => clearSessionCookies() },
+    )
+  })
 
 export const voidWorkspaceTransaction = createServerFn({ method: 'POST' }).middleware([sessionMiddleware])
   .validator(

@@ -8,18 +8,19 @@ import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
-import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
+import { detailQuery, obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
 import { comparisonSearch, ComparisonReturn } from '../../../../../components/finance-comparison-return'
 import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/cards/$cardId')({
   validateSearch: z.object({ action: z.enum(['payment', 'statement', 'correction']).optional().catch(undefined), activity: z.enum(['purchases', 'payments', 'statements', 'adjustments']).optional().catch(undefined), ...obligationsSearch, ...comparisonSearch, saved: z.union([z.string(), z.number()]).transform(String).optional().catch(undefined), positionAsOf: z.string().optional().catch(undefined) }),
   staleTime: 0,
-  loader: async ({ params }) => {
+  loaderDeps: ({ search }) => ({ query: detailQuery(search) }),
+  loader: async ({ deps, params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
     const result = await loadCardDetail({ data: { workspaceId, cardId: params.cardId } })
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/cards/${encodeURIComponent(params.cardId)}` })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/cards/${encodeURIComponent(params.cardId)}${deps.query}` })
     return result
   },
   component: CardPage,
@@ -33,7 +34,7 @@ function CardPage() {
   const navigate = useNavigate()
   const router = useRouter()
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards`
-  if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p><Link href={back}>Back to cards</Link>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</Link></p>}</div>
+  if (result.status !== 'ok') return <div><h1>Card unavailable</h1><p>You cannot view this card, or it does not exist.</p>{!search.obligationsKind && <Link href={back}>Back to cards</Link>}<ObligationsReturn workspaceId={workspaceId} search={search} locale={pageLocale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>Back to financial position</Link></p>}</div>
   const { card, corrections, cardPurchases, cardCredits, payments, statements, canCorrect, canPay, canConfirmStatement } = result.data
   const locale = pageLocale
   const es = locale === 'es'
@@ -52,7 +53,7 @@ function CardPage() {
   const payableHref = (payableId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(payableId)}${positionQuery}`
   const { action, activity } = search
   const choose = (next: typeof action) => navigate({ to: '.', search: { ...search, action: next, saved: undefined } })
-  return <div className="space-y-6"><Link href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</Link><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
+  return <div className="space-y-6">{!search.obligationsKind && <Link href={back}>{es ? 'Volver a tarjetas' : 'Back to cards'}</Link>}<ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/><ObligationsReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{card.name}</h1>
     {search.saved === '1' && <p role="status">{es ? 'Tarjeta guardada.' : 'Card saved.'}</p>}
     {search.saved === 'payment' && <p role="status">{es ? 'Pago registrado. Esto no confirma la liquidación bancaria. Puedes comparar un extracto por separado; cancelar o salir no revierte el pago.' : 'Payment recorded. This does not confirm bank settlement. You can compare a statement separately; canceling or leaving will not reverse the payment.'}</p>}
     {search.saved === 'statement' && <p role="status">{es ? 'Comparación de extracto registrada.' : 'Statement comparison recorded.'}</p>}

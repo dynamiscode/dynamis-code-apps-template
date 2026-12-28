@@ -29,6 +29,24 @@ for (const label of (process.env.WEBMCP_BROWSERS || 'chrome').split(',').map((na
         const target = document.querySelector(`[data-webmcp-tool="${name}"]`)
         return target && Object.keys(target).some((key) => key.startsWith('__reactProps$'))
       }, name, { timeout: 120000 })
+      if (path.endsWith('/settings/members')) {
+        await page.locator(`details:has([data-webmcp-tool="${name}"]) > summary`).first().click()
+      }
+      if (name === 'member-role-update-v1') {
+        const form = page.locator('[data-webmcp-tool="member-role-update-v1"]').first()
+        const role = form.locator('select[name="role"]')
+        const consent = form.getByRole('checkbox')
+        const current = await role.inputValue()
+        const next = current === 'admin' ? 'member' : 'admin'
+        if (await consent.count()) throw new Error('Unchanged role asks for confirmation')
+        await role.selectOption(next)
+        await consent.press('Space')
+        if (!await consent.isChecked()) throw new Error('Keyboard confirmation failed')
+        await role.selectOption(current)
+        await role.selectOption(next)
+        if (await consent.isChecked()) throw new Error('Role change retained stale confirmation')
+        await role.selectOption(current)
+      }
       const result = await page.evaluate(webMCPCheck.replace('%s', JSON.stringify(name)))
       if (result.error) throw new Error(`${name}: ${result.error}`)
       if (!result.supported) continue

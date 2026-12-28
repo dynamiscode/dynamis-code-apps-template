@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, rm, readFile, writeFile } from 'node:fs/promises'
@@ -25,11 +26,16 @@ export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
 }
 
-export async function port() {
+export async function reservePort() {
   const server = createServer()
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+  return server
+}
+
+export async function port() {
+  const server = await reservePort()
   const number = server.address().port
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  await server[Symbol.asyncDispose]()
   return number
 }
 
@@ -114,6 +120,8 @@ async function prepareGenerated(capabilities, timings) {
     if (!patched || patched === config || !patched.includes('watch: null')) throw new Error(`fixture vite config watch mitigation was not applied: ${viteConfig}`)
     await writeFile(viteConfig, patched, 'utf8')
     await measure(timings, 'install', () => run('npm', ['ci', '--no-audit', '--no-fund'], frontend))
+    // Direct Vite startup bypasses the generated app's dev script.
+    run('npm', ['run', '--silent', 'settings:generate'], frontend)
     return { dir, source, binaries: new Map() }
   } catch (error) {
     await rm(dir, { recursive: true, force: true })
@@ -146,7 +154,7 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
   const capabilities = app === 'root' ? undefined : capabilitiesFor(app, workspaceFixture, options, setup)
   const processes = []
   const timings = {}
-  let dir, overlayViteCache
+  let dir, overlayViteCache, frontendReservation
   // A Vite process can replace committed optimizer output when it discovers new dependencies.
   assert(!fixtureActive, 'SSR fixtures must run serially')
   fixtureActive = true
@@ -192,7 +200,8 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     } else if (shared || Object.keys(replacements).length > 0) {
       binary = await build(join(dir, 'server'))
     }
-    const frontendPort = await port()
+    frontendReservation = await reservePort()
+    const frontendPort = frontendReservation.address().port
     const backendPort = await port()
     const origin = `http://127.0.0.1:${frontendPort}`
     let backend = `http://127.0.0.1:${backendPort}`
@@ -210,9 +219,11 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
         : rootViteCache ??= await prepareRootViteCache()
       viteArgs.push('--config', join(cache, 'vite.config.mjs'))
     }
+    await frontendReservation[Symbol.asyncDispose]()
     await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin, ...(options.frontendEnv || {}) } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
+    if (frontendReservation?.listening) await frontendReservation[Symbol.asyncDispose]()
     console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
     await stop(processes)
     if (overlayViteCache) await rm(overlayViteCache, { recursive: true, force: true })
@@ -308,7 +319,7 @@ export async function signIn(page, origin, email = owner) {
   return action(page, `sign in ${email}`, async () => {
     await page.goto(`${origin}/login`)
     await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-    await page.waitForFunction(() => { const form = document.querySelector('form:has(#email)'); return !!form && Object.keys(form).some((key) => key.startsWith('__reactProps')) }, null, { timeout: 60000 })
+    await waitForSignIn(page, 60000)
     await page.locator('#email').fill(email)
     await page.locator('#password').fill(password)
     await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })

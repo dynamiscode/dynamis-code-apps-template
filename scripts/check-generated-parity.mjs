@@ -29,7 +29,8 @@ checkMirror(
   "sync the starter fixture from the root fixture",
 );
 checkStarterFrontendTests();
-checkStarterServerMirrors();
+checkStarterMirrors("server", /^server\/[A-Za-z0-9._/-]+$/);
+checkStarterMirrors("ux", /^(components|lib|routes|settings)\/(?:[\w$-]+\/)*[\w-]+\.tsx?$/);
 checkAssistantPanelMocks();
 checkContractArtifact();
 
@@ -146,11 +147,12 @@ function checkStarterFrontendTests() {
   }
 }
 
-function checkStarterServerMirrors() {
-  const manifestRelative = "scripts/starter-server-mirrors.txt";
+function checkStarterMirrors(kind, allowedPath) {
+  const manifestRelative = `scripts/starter-${kind}-mirrors.txt`;
+  const label = `starter ${kind} twin`;
   const manifest = path.join(root, manifestRelative);
   if (!existsSync(manifest)) {
-    failures.push(`starter server twins: missing ${manifestRelative}`);
+    failures.push(`${label}s: missing ${manifestRelative}`);
     return;
   }
   const entries = readFileSync(manifest, "utf8")
@@ -158,13 +160,13 @@ function checkStarterServerMirrors() {
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"));
   if (entries.length === 0) {
-    failures.push(`starter server twins: ${manifestRelative} has no entries`);
+    failures.push(`${label}s: ${manifestRelative} has no entries`);
     return;
   }
   let compared = 0;
   for (const relative of entries) {
-    if (!/^server\/[A-Za-z0-9._/-]+$/.test(relative) || relative.includes("..")) {
-      failures.push(`starter server twins: invalid manifest entry ${relative}`);
+    if (!allowedPath.test(relative) || relative.includes("..")) {
+      failures.push(`${label}s: invalid manifest entry ${relative}`);
       continue;
     }
     const sourceRelative = path.posix.join("frontend/src", relative);
@@ -172,24 +174,24 @@ function checkStarterServerMirrors() {
     const source = path.join(root, sourceRelative);
     const copy = path.join(root, copyRelative);
     if (!existsSync(source)) {
-      failures.push(`starter server twin: missing ${sourceRelative} listed in ${manifestRelative}`);
+      failures.push(`${label}: missing ${sourceRelative} listed in ${manifestRelative}`);
       continue;
     }
     if (!existsSync(copy)) {
-      failures.push(`starter server twin: missing ${copyRelative}; create the starter counterpart or remove ${relative} from ${manifestRelative}`);
+      failures.push(`${label}: missing ${copyRelative}; create the starter counterpart or remove ${relative} from ${manifestRelative}`);
       continue;
     }
     const expected = readFileSync(source, "utf8");
     const actual = readFileSync(copy, "utf8");
     if (expected !== actual) {
       failures.push(
-        `starter server twin: ${copyRelative} drifted from ${sourceRelative} (${firstDifference(expected, actual)}); sync the starter twin from the root file or update ${manifestRelative} if divergence is intentional`,
+        `${label}: ${copyRelative} drifted from ${sourceRelative} (${firstDifference(expected, actual)}); sync the starter twin from the root file or update ${manifestRelative} if divergence is intentional`,
       );
       continue;
     }
     compared += 1;
   }
-  if (compared === entries.length) checks.push(`starter server twins: ${compared} file(s) match root counterparts`);
+  if (compared === entries.length) checks.push(`${label}s: ${compared} file(s) match root counterparts`);
 }
 
 function checkAssistantPanelMocks() {

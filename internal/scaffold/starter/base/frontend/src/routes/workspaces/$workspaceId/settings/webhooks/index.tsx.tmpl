@@ -95,6 +95,10 @@ const LABELS: Record<Locale, Record<string, string>> = {
 
 const rootApi = getRouteApi('__root__')
 
+function focusDeliveryLink(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
+
 export const settings = defineSettingsPage({ id: 'webhooks', scope: 'integrations', path: '/workspaces/$workspaceId/settings/webhooks', label: { en: 'Webhooks', es: 'Webhooks' }, order: 901, icon: 'webhooks', gate: { anyPermissions: ['webhooks:read', 'webhooks:create', 'webhooks:delete', 'webhooks:rotate'] } })
 export const Route = createFileRoute('/workspaces/$workspaceId/settings/webhooks/')({
   head: () => ({ meta: [{ title: 'Webhooks' }] }),
@@ -381,7 +385,7 @@ function WorkspaceWebhooksPage() {
                       {labels.created} {formatTime(locale, item.createdAt)}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={deliveriesHref(item.id)}>{labels.viewDeliveries}</a>
+                      <a ref={focusDeliveryLink} id={`delivery-${item.id}`} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={deliveriesHref(item.id)}>{labels.viewDeliveries}</a>
                       {context.canRotate ? (
                         <button
                           type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy !== null}
