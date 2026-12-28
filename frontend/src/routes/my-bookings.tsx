@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
+import { loginReturnTo } from '../lib/auth-redirects'
 import { z } from 'zod'
 import { QRCodeSVG } from 'qrcode.react'
 import { useLabels, intlLocale, useLocale } from '../lib/locale'
@@ -39,8 +40,17 @@ function CustomerBookingsPage() {
     const id = window.location.hash.slice(1)
     if (id.startsWith('session-') || id === 'sessions-heading') document.getElementById(id)?.focus()
   }, [search.operation, search.saved, search.error])
-  if (data.status === 'signed-out') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-6">{t.signedOut} <a className="underline" href="/login?return_to=%2Fmy-bookings">{t.signIn}</a></p></div>
-  if (data.status === 'unavailable') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p role="alert" className="mt-6">{t.unavailable}</p></div>
+  const query = useLocation({ select: location => location.searchStr })
+  const login = loginReturnTo(search.workspace ? `/my-bookings?workspace=${encodeURIComponent(search.workspace)}` : '/my-bookings')
+  if (data.status === 'signed-out') return <div className="mx-auto w-full max-w-3xl px-4 py-8"><h1 className="text-2xl font-bold">{t.title}</h1><p className="mt-6">{t.signedOut} <a className="underline" href={login}>{t.signIn}</a></p></div>
+  if (data.status === 'unavailable') return <div className="mx-auto w-full max-w-3xl px-4 py-8">
+    <h1 className="text-2xl font-bold">{t.title}</h1>
+    <p role="alert" className="mt-6">{t.unavailable}</p>
+    <div className="mt-4 flex flex-wrap gap-4">
+      <a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-semibold text-primary-foreground" href={`/my-bookings${query}`}>{locale === 'es' ? 'Reintentar' : 'Try again'}</a>
+      <a className="inline-flex min-h-11 items-center underline" href="/">{locale === 'es' ? 'Inicio' : 'Home'}</a>
+    </div>
+  </div>
   const bookings = data.bookings
   const workspace = data.workspace
   const sessions = [...(bookings?.sessions ?? [])].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
@@ -96,7 +106,7 @@ function CustomerBookingsPage() {
     try {
       const outcome = await mutateCustomerBooking({ data: { workspaceId: workspace.id, bookingId: original.id, operation: search.operation, reservationId: search.reservation, targetBookingId: search.targetBookingId, courtesy: search.courtesy === 'yes', idempotencyKey: search.idempotencyKey || data.idempotencyKey!, csrf } })
         .catch(() => ({ status: 0, reservationId: null, errorCode: 'unknown' }))
-      if (outcome.status === 401) { window.location.assign('/login?return_to=%2Fmy-bookings'); return }
+      if (outcome.status === 401) { window.location.assign(login); return }
       if (outcome.status >= 200 && outcome.status < 300) {
         await navigate({ to: '/my-bookings', search: { workspace: workspace.id, saved: search.operation, ...(outcome.reservationId ? { reservation: outcome.reservationId } : {}) } })
         return
@@ -114,7 +124,7 @@ function CustomerBookingsPage() {
     setCodeError(null); setCheckIn(null); setCodeBusy(reservationId)
     try {
       const outcome = await fetchCustomerCheckInCode({ data: { workspaceId: workspace.id, bookingId, reservationId, csrf } })
-      if (outcome.status === 401) { window.location.assign('/login?return_to=%2Fmy-bookings'); return }
+      if (outcome.status === 401) { window.location.assign(login); return }
       if (outcome.code && outcome.expiresAt) {
         setCheckIn({ bookingId, reservationId, code: outcome.code, expiresAt: outcome.expiresAt })
         return
