@@ -38,7 +38,8 @@ import { defineSettingsScope, defineSettingsPage } from '../../../../settings/ty
 const LABELS = withCommonLabels({
     title: 'AI assistant', subtitle: 'Workspace setup',
     signedOut: 'Sign in to view AI settings.',
-    intro: 'Configure optional AI for this workspace. Saving stores this workspace configuration only; it does not contact OpenAI or verify the provider, model, credentials, or deployment. AI stays unavailable to members until installation verification is complete.',
+    saveDetails: 'What gets saved',
+    intro: 'Saving only updates this workspace. It does not contact OpenAI or verify the provider, model, credentials, or deployment.',
     statusTitle: 'AI status',
     statusDisabled: 'Disabled', statusDisabledExplain: 'No AI configuration is saved for this workspace.',
     statusConfigurationIncomplete: 'Configuration incomplete', statusConfigurationIncompleteExplain: 'Some provider, credential, model, or spending configuration is missing. Complete it before enabling AI.',
@@ -47,7 +48,7 @@ const LABELS = withCommonLabels({
     statusActivationBlocked: 'Activation blocked', statusActivationBlockedExplain: 'Your saved preference is enabled, but installation verification has not opened AI for real users. No AI requests are sent.',
     statusEnabled: 'Enabled', statusEnabledExplain: 'Your saved preference is enabled and installation verification is open.',
     savedPreference: 'Saved preference', preferenceEnabled: 'Enabled', preferenceDisabled: 'Disabled',
-    activationGate: 'Installation activation', gateClosed: 'Closed — activation blocked until release verification', gateOpen: 'Open',
+    gateClosed: 'Activation blocked until release verification.', gateOpen: 'This installation allows activation.',
     connectionSection: 'Connection', provider: 'Provider', providerOpenAI: 'OpenAI',
     providerHelp: 'OpenAI is the first approved provider. Saving stores the workspace configuration without contacting OpenAI.',
     apiKey: 'Provider API key', apiKeySaved: 'A provider key is saved.', apiKeyNotSaved: 'No provider key is saved.',
@@ -181,7 +182,8 @@ const LABELS = withCommonLabels({
 }, {
     title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
-    intro: 'Configura la IA opcional para este espacio. Al guardar solo se almacena la configuración del espacio; no se contacta a OpenAI ni se verifican el proveedor, el modelo, las credenciales o el despliegue. La IA sigue no disponible para los miembros hasta que termine la verificación de la instalación.',
+    saveDetails: 'Qué se guarda',
+    intro: 'Al guardar solo se actualiza este espacio. No se contacta a OpenAI ni se verifican el proveedor, el modelo, las credenciales o el despliegue.',
     statusTitle: 'Estado de la IA',
     statusDisabled: 'Desactivada', statusDisabledExplain: 'No hay configuración de IA guardada para este espacio.',
     statusConfigurationIncomplete: 'Configuración incompleta', statusConfigurationIncompleteExplain: 'Falta parte de la configuración del proveedor, la credencial, el modelo o el gasto. Complétala antes de activar la IA.',
@@ -190,7 +192,7 @@ const LABELS = withCommonLabels({
     statusActivationBlocked: 'Activación bloqueada', statusActivationBlockedExplain: 'Tu preferencia guardada está activada, pero la verificación de la instalación no ha abierto la IA para usuarios reales. No se envía ninguna solicitud de IA.',
     statusEnabled: 'Activada', statusEnabledExplain: 'Tu preferencia guardada está activada y la verificación de la instalación está abierta.',
     savedPreference: 'Preferencia guardada', preferenceEnabled: 'Activada', preferenceDisabled: 'Desactivada',
-    activationGate: 'Activación de la instalación', gateClosed: 'Cerrada — activación bloqueada hasta la verificación de la versión', gateOpen: 'Abierta',
+    gateClosed: 'Activación bloqueada hasta verificar la versión.', gateOpen: 'Esta instalación permite la activación.',
     connectionSection: 'Conexión', provider: 'Proveedor', providerOpenAI: 'OpenAI',
     providerHelp: 'OpenAI es el primer proveedor aprobado. Al guardar se almacena la configuración del espacio sin contactar a OpenAI.',
     apiKey: 'Clave de API del proveedor', apiKeySaved: 'Hay una clave del proveedor guardada.', apiKeyNotSaved: 'No hay ninguna clave del proveedor guardada.',
@@ -1202,7 +1204,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} eyebrow={labels.subtitle} description={labels.intro} />
+      <PageHeader title={labels.title} eyebrow={labels.subtitle} />
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -1215,26 +1217,21 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </Alert>
       ) : null}
 
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-status-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="ai-status-heading" className={headingSectionClass}>{labels.statusTitle}</h2>
-            <p className="mt-2 max-w-3xl text-sm" role="status" aria-live="polite">
-              <Badge variant={statusTone}>{statusLabel}</Badge>{statusExplanation ? <span className="ml-2 opacity-80">{statusExplanation}</span> : null}
-            </p>
+      <section className="min-w-0 text-sm" aria-labelledby="ai-status-heading">
+        <div role="status" className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id="ai-status-heading" className="font-medium">{labels.statusTitle}</h2>
+            <Badge variant={statusTone}>{statusLabel}</Badge>
+            {dirty ? <Badge variant="warning">{labels.unsavedBadge}</Badge> : null}
           </div>
-          {dirty ? <Badge variant="warning">{labels.unsavedBadge}</Badge> : null}
+          <p>{labels.savedPreference}: <strong>{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</strong></p>
+          <p>{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</p>
+          {statusExplanation ? <p className="max-w-3xl">{statusExplanation}</p> : null}
         </div>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-          <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.savedPreference}</dt>
-            <dd className="break-words font-medium">{saved.savedEnabled ? labels.preferenceEnabled : labels.preferenceDisabled}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-sm opacity-80">{labels.activationGate}</dt>
-            <dd className="break-words font-medium">{saved.activationGateOpen ? labels.gateOpen : labels.gateClosed}</dd>
-          </div>
-        </dl>
+        <details className="max-w-3xl">
+          <summary className="min-h-11 cursor-pointer py-3 font-medium">{labels.saveDetails}</summary>
+          <p>{labels.intro}</p>
+        </details>
       </section>
 
       <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as AISettingsTab)} className="min-w-0">
