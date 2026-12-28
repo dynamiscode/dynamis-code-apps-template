@@ -451,3 +451,20 @@ switches and a failed list refresh still need browser evidence for task 38.
     Keep an unverified change distinct from a rejected change. Recheck the
     same request after restoring access. Inspect stock and related financial
     records for duplicate effects. Cover both main and generated Inventory.
+
+## Form clarity
+
+70. Independent. The 390px Inventory capture shows unbounded text inputs.
+    Inventory, report filters and settings use the shared sizing class on
+    native controls. Inventory those consumers. Apply the shared control,
+    focus and disabled styles to native fields in both apps. Avoid a second
+    border around composite controls. Verify empty, filled, invalid, disabled,
+    keyboard focus and dark mode in mobile and desktop views.
+71. After 61 and 70, group purchase inputs around item, quantity and cost,
+    then payment. Offer explicit Pay later or Pay now choices. Keep irrelevant
+    fields out of the submitted draft. Preserve values across mode changes,
+    show required details, and verify the bill or movement matches the review.
+    Keep supplier and category setup reachable from the form.
+72. After 71, apply the same clarity checks to sale, correction, cost and
+    consumption forms. Preserve optional receipt and evidence fields. Test
+    changing payment choice after review, long names and decimal precision.
