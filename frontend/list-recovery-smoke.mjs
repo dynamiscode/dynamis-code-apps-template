@@ -63,6 +63,17 @@ try {
       assert.equal(await notes.isChecked(), false)
       assert.equal(await report.isChecked(), true)
     }
+    for (const change of ['keep', 'add', 'clear']) {
+      if (change === 'add') await notes.click()
+      if (change === 'clear') await page.getByRole('button', { name: 'Clear selection' }).click()
+      await page.goForward()
+      await page.getByRole('link', { name: 'Back to files' }).waitFor()
+      await page.goBack()
+      await page.waitForURL(files)
+      await page.waitForFunction(() => document.activeElement?.ariaLabel === 'More actions: fixture-report.txt')
+      assert.equal(await notes.isChecked(), change === 'add')
+      assert.equal(await report.isChecked(), change !== 'clear')
+    }
     if (width === 360) {
       await page.getByRole('button', { name: 'Full table' }).click()
       await columns.waitFor()

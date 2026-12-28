@@ -377,11 +377,17 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   )
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const actorId = Route.useRouteContext().shell?.user.id
+  const restoredKey = useRef<string | null>(null)
   useEffect(() => {
     const origin = history.state?.filesOrigin
-    if (!origin || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
+    if (!origin?.key || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
       origin.workspaceId !== params.workspaceId || data.status !== 'ok' || !data.context.canRead) return
-    history.replaceState({ ...history.state, filesOrigin: undefined }, '')
+    if (restoredKey.current === origin.key) {
+      const ids = data.context.files.filter(file => selectedIds[file.id]).map(file => file.id)
+      history.replaceState({ ...history.state, filesOrigin: { ...origin, ids } }, '')
+      return
+    }
+    restoredKey.current = origin.key
     const ids = new Set(Array.isArray(origin.ids) ? origin.ids : [])
     const visible = data.context.files.filter(file => ids.has(file.id))
     setSelectedIds(Object.fromEntries(visible.map(file => [file.id, true])))
@@ -389,7 +395,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
     const focus = target ?? document.getElementById('file-q')
     focus?.focus()
-  }, [actorId, data, params.workspaceId])
+  }, [actorId, data, params.workspaceId, selectedIds])
 
   useEffect(() => { if (error) { setUploadOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])

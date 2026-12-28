@@ -247,11 +247,13 @@ function FilesPage() {
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   const actorId = rootData?.shell?.user.id
+  const restoredKey = useRef<string | null>(null)
   useEffect(() => {
     const origin = history.state?.filesOrigin
-    if (!origin || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
+    if (!origin?.key || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
       origin.workspaceId !== params.workspaceId || data.status !== 'ok' || !data.context.canRead) return
-    history.replaceState({ ...history.state, filesOrigin: undefined }, '')
+    if (restoredKey.current === origin.key) return
+    restoredKey.current = origin.key
     const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
     const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
     const focus = target ?? document.getElementById('file-q')
