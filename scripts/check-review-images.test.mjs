@@ -17,7 +17,10 @@ test("rejects tracked evidence even when referenced, allowing local captures and
   };
   git("init", "-q");
   const captures = ["ux-evidence/old/a.PNG", "docs/ux-evidence/b.avif", "docs/evidence/c.webp", "docs/reviews/d.svg"];
-  const assets = ["frontend/public/icon.png", "frontend/.storybook/visual-baselines/page.png"];
+  captures.push("docs/ux-tasks.md", "docs/ux-review-810.md", "docs/pr-42-evidence.md", "ux-evidence/money/README.md");
+  captures.push("ux-evidence/session/evidence.md", "docs/evidence/review.md");
+  const assets = ["frontend/public/icon.png", "frontend/.storybook/visual-baselines/page.png",
+    "docs/ux-review.md", "docs/interaction-design.md", "ux-evidence/README.md"];
   for (const name of [...captures, ...assets]) {
     mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     writeFileSync(path.join(root, name), name);

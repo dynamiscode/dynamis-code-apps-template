@@ -93,8 +93,9 @@ function verifyArtifacts(body, run) {
   for (const match of section.matchAll(/^[ \t]*-[ \t]*(Evidence|State):[ \t]*(.*)$/gim)) {
     const value = match[1].toLowerCase() === "state" ? match[2].split("|")[3] ?? "" : match[2];
     links.push(...(value.match(/https:\/\/[^\s)>]+/gi) ?? []));
-    if (links.length > 20) return "ARTIFACT_UNSAFE";
+    if (links.length > 256) return "ARTIFACT_UNSAFE";
   }
+  const targets = new Set();
   let repo;
   for (const link of links) {
     let url;
@@ -111,16 +112,24 @@ function verifyArtifacts(body, run) {
       }
     }
     const prefix = `/${repo}/blob/`;
-    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
+    const lines = /^#L([1-9]\d{0,8})(?:-L([1-9]\d{0,8}))?$/.exec(url.hash);
+    if (url.hash && (!lines || (lines[2] && Number(lines[2]) < Number(lines[1])))) return "ARTIFACT_UNSAFE";
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search ||
         !url.pathname.startsWith(prefix)) return "ARTIFACT_UNSAFE";
     const target = url.pathname.slice(prefix.length);
     const match = /^([0-9a-f]{40})\/([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*)$/.exec(target);
-    if (!match || link !== `https://github.com${prefix}${target}` ||
+    if (!match || link !== `https://github.com${prefix}${target}${url.hash}` ||
         match[2].split("/").some((part) => part === "." || part === "..")) return "ARTIFACT_UNSAFE";
+    targets.add(target);
+    if (targets.size > 20) return "ARTIFACT_UNSAFE";
+  }
+  for (const target of targets) {
+    const sha = target.slice(0, 40);
+    const path = target.slice(41);
     try {
       const file = JSON.parse(run("gh", ["api", "--hostname", "github.com",
-        `repos/${repo}/contents/${match[2]}?ref=${match[1]}`]));
-      if (file?.type !== "file" || file.path !== match[2]) return "ARTIFACT_UNAVAILABLE";
+        `repos/${repo}/contents/${path}?ref=${sha}`]));
+      if (file?.type !== "file" || file.path !== path) return "ARTIFACT_UNAVAILABLE";
     } catch {
       return "ARTIFACT_UNAVAILABLE";
     }

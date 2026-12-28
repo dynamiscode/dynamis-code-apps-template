@@ -157,6 +157,7 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
   let dir, overlayViteCache, frontendReservation
   // A Vite process can replace committed optimizer output when it discovers new dependencies.
   assert(!fixtureActive, 'SSR fixtures must run serially')
+  const existingContexts = new Set(state.browser.contexts())
   fixtureActive = true
   try {
     dir = await mkdtemp(join(temp, 'app-'))
@@ -223,12 +224,17 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin, ...(options.frontendEnv || {}) } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
-    if (frontendReservation?.listening) await frontendReservation[Symbol.asyncDispose]()
+    // Dispose in reverse order even if the journey or an earlier cleanup failed.
+    await using cleanup = new AsyncDisposableStack()
+    cleanup.defer(() => { fixtureActive = false })
+    if (dir) cleanup.defer(() => rm(dir, { recursive: true, force: true }))
+    if (overlayViteCache) cleanup.defer(() => rm(overlayViteCache, { recursive: true, force: true }))
+    cleanup.defer(() => stop(processes))
+    if (frontendReservation?.listening) cleanup.use(frontendReservation)
+    for (const context of state.browser.contexts()) {
+      if (!existingContexts.has(context)) cleanup.defer(() => context.close())
+    }
     console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
-    await stop(processes)
-    if (overlayViteCache) await rm(overlayViteCache, { recursive: true, force: true })
-    if (dir) await rm(dir, { recursive: true, force: true })
-    fixtureActive = false
   }
 }
 

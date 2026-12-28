@@ -23,6 +23,26 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+test('SSR failed journeys close their own pages and release the next fixture', async () => {
+  const [outer, retained] = await contextPage()
+  try {
+    let abandoned, previous
+    await assert.rejects(appFixture('root', false, async (_, file) => {
+      previous = file
+      const [, page] = await contextPage()
+      abandoned = page
+      throw new Error('interrupted journey')
+    }), /interrupted journey/)
+    assert.equal(abandoned.isClosed(), true)
+    assert.equal(retained.isClosed(), false)
+    await appFixture('root', false, async (_, file) => {
+      assert.notEqual(file, previous)
+    })
+  } finally {
+    await outer.close()
+  }
+})
+
 test('SSR stage setup restores only the signed-in actor’s drafts after expiry', async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()

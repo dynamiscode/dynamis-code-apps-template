@@ -9,9 +9,10 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.action == 'edited' && github.run_id || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +28,11 @@ jobs:
       - id: paths
         shell: bash
         run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+      - name: Validate edited pull request title
+        if: github.event_name == 'pull_request' && github.event.action == 'edited'
+        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   ux-review:
     needs: changes
@@ -39,4 +45,6 @@ jobs:
           persist-credentials: false
       - name: Require browser UX evidence
         if: github.event_name == 'pull_request'
-        run: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-current-pr-ux-review.mjs "$GITHUB_EVENT_PATH"

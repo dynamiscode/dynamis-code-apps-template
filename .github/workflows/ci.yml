@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
   merge_group:
   push:
     branches: [main]
@@ -466,6 +466,9 @@ jobs:
       - id: paths
         shell: bash
         run: bash scripts/ci-paths.sh "$GITHUB_EVENT_NAME" >> "$GITHUB_OUTPUT"
+      - name: Check new review artifacts against the PR base
+        if: github.event_name == 'pull_request'
+        run: node scripts/check-review-images.mjs . --pr-merge
 
   accessibility:
     needs: [changes, browser-smoke, browser-regression]
