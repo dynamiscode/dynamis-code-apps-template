@@ -1,5 +1,20 @@
 import { expect, test } from 'bun:test'
-import { decimalAmount, refundBalance, restoreCreate, transactionScope, uncertainWrite } from './transaction-flow'
+import { decimalAmount, refundBalance, restoreCreate, selectionTotals, transactionScope, uncertainWrite } from './transaction-flow'
+
+test('page selection separates currencies, skips voids and withholds incomplete totals', () => {
+  const context = { locale: 'es', currencies: [{ code: 'USD', usable: true, decimals: 2 }, { code: 'JPY', usable: true, decimals: 0 }] }
+  const entry = { currency: 'USD', direction: 'in', amountMinorExact: '9007199254740993' }
+  const voided = { ...entry, voidedAt: '2026-01-02' }
+  expect(selectionTotals([], context)).toEqual([])
+  expect(selectionTotals([voided], context)).toEqual([])
+  expect(selectionTotals([entry, voided, { ...entry, direction: 'out', amountMinorExact: '9007199254740994' },
+    { ...entry, currency: 'JPY', amountMinorExact: '2' }, { ...entry, currency: 'XXX' }], context)).toEqual([
+    { currency: 'USD', incoming: '90071992547409,93', outgoing: '90071992547409,94', net: '−0,01' },
+    { currency: 'JPY', incoming: '2', outgoing: '0', net: '2' },
+    { currency: 'XXX' },
+  ])
+  expect(selectionTotals([entry, { ...entry, amountMinorExact: undefined, amountMinor: 5 }], context)).toEqual([{ currency: 'USD' }])
+})
 
 test('interrupted creates are scoped to one actor, workspace and exact draft', () => {
   expect(transactionScope(1, 2)).not.toBe(transactionScope(2, 2))

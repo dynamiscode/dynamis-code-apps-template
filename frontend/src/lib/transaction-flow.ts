@@ -55,6 +55,26 @@ export function refundBalance(entry: TransactionEntry, refunds: TransactionsCont
   }
 }
 
+export function selectionTotals(entries: TransactionEntry[], { currencies, locale }: TransactionsContext) {
+  const groups = new Map<string, { incoming: bigint, outgoing: bigint, incomplete: boolean }>()
+  for (const entry of entries) {
+    if (entry.voidedAt) continue
+    const group = groups.get(entry.currency) ?? { incoming: 0n, outgoing: 0n, incomplete: false }
+    groups.set(entry.currency, group)
+    if (!entry.amountMinorExact || !/^\d+$/.test(entry.amountMinorExact)) group.incomplete = true
+    else if (entry.direction === 'in') group.incoming += BigInt(entry.amountMinorExact)
+    else group.outgoing += BigInt(entry.amountMinorExact)
+  }
+  return Array.from(groups, ([currency, { incoming, outgoing, incomplete }]) => {
+    const scale = currencies.find(item => item.code === currency && item.usable)?.decimals
+    if (incomplete || scale === undefined) return { currency }
+    const format = (amount: bigint) => amount < 0n
+      ? '−' + decimalAmount(String(-amount), scale, locale)
+      : decimalAmount(String(amount), scale, locale)
+    return { currency, incoming: format(incoming), outgoing: format(outgoing), net: format(incoming - outgoing) }
+  })
+}
+
 export function uncertainWrite(status: number) {
   return status === 408 || status < 200 || status >= 500
 }

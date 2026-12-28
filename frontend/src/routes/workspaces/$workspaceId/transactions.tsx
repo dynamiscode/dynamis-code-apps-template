@@ -1,6 +1,6 @@
 import { RecordViews } from '../../../components/RecordViews'
 import { TransactionOption } from '../../../components/TransactionOption'
-import { decimalAmount, pendingCreate, refundBalance, restoreCreate, transactionScope, uncertainWrite, type FrozenCreate } from '../../../lib/transaction-flow'
+import { decimalAmount, pendingCreate, refundBalance, restoreCreate, selectionTotals, transactionScope, uncertainWrite, type FrozenCreate } from '../../../lib/transaction-flow'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
@@ -709,7 +709,14 @@ function TransactionList() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
-  useEffect(() => { setSelectedIds({}) }, [search.page, search.limit])
+  const pageScope = JSON.stringify(transactionsQueryFor(Number(routeWorkspaceId), {
+    ...search, details: undefined, client_q: undefined, client_page: undefined,
+  }))
+  const [selectionScope, setSelectionScope] = useState(pageScope)
+  if (pageScope !== selectionScope) {
+    setSelectionScope(pageScope)
+    setSelectedIds({})
+  }
   const [notice, setNotice] = useState<React.ReactNode>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
@@ -1650,21 +1657,35 @@ function TransactionList() {
             <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
            ) : (
              <>
-              <RecordSelectionBar count={pageSelected} onClear={() => setSelectedIds({})} />
-              {selectedEntries.length > 1 && (
-                <ul className="divide-y border-y text-sm">
-                  {selectedEntries.map(entry => (
-                    <li key={entry.id} className="flex justify-between gap-2 py-2">
-                      <span className="wrap-anywhere">{entry.description} · {formatDate(entry.occurredOn, locale)} · {entry.clientName} · #{entry.id}</span>
-                      <strong className="tabular-nums">{entry.direction === 'in' ? '+ ' : '− '}{entry.amountFormatted}</strong>
-                    </li>
+              {pageSelected === 0 ? (
+                <button type="button" className="min-h-11 underline" onClick={() => setSelecting(!selecting)}>
+                  {selecting ? (es ? 'Cancelar selección' : 'Cancel selection') : (es ? 'Seleccionar' : 'Select')}
+                </button>
+              ) : (
+                <div className="text-sm wrap-anywhere">
+                  <RecordSelectionBar count={pageSelected} onClear={() => { setSelectedIds({}); setSelecting(false) }} />
+                  {selectionTotals(selectedEntries, txns).map(total => (
+                    <p key={total.currency} className="py-1 tabular-nums">
+                      <strong>{total.currency}</strong> · {total.net === undefined
+                        ? (es ? 'Total no disponible. Falta el importe exacto o la precisión de la moneda.' : 'Total unavailable. Exact amount or currency precision missing.')
+                        : <>{labels.moneyIn} {total.incoming} · {labels.moneyOut} {total.outgoing} · <strong>{es ? 'Neto' : 'Net'} {total.net}</strong></>}
+                    </p>
                   ))}
-                </ul>
+                  {selectedEntries.some(entry => entry.voidedAt) && <p>{es ? 'Los movimientos anulados se excluyen de los totales.' : 'Voided entries are excluded from totals.'}</p>}
+                  <details>
+                    <summary className="cursor-pointer py-3 underline">{es ? 'Comparar selección' : 'Compare selected'}</summary>
+                    <ul className="max-h-64 divide-y overflow-y-auto border-y">
+                      {selectedEntries.map(entry => (
+                        <li key={entry.id} className="flex justify-between gap-2 py-2">
+                          <span>{[entry.description, formatDate(entry.occurredOn, locale), entry.clientName, '#' + entry.id, entry.voidedAt && labels.statusVoided].filter(Boolean).join(' · ')}</span>
+                          <strong className="tabular-nums">{entry.direction === 'in' ? '+ ' : '− '}{entry.amountFormatted}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </div>
               )}
-              <button type="button" aria-pressed={selecting} className="min-h-11 underline" onClick={() => { setSelecting(!selecting); setSelectedIds({}) }}>
-                {selecting ? (es ? 'Terminar selección' : 'Finish selecting') : (es ? 'Seleccionar' : 'Select')}
-              </button>
-              {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Al cambiar de página se limpia la selección.' : 'Current page only. Changing pages clears selection.'}</p>}
+              {selecting && <p className={MUTED_TEXT}>{es ? 'Solo esta página. Cambiar de página, filtros u orden borra la selección.' : 'This page only. Changing pages, filters or sort clears selection.'}</p>}
               <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
                 href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
                   selection: selecting && entrySelection(item),
