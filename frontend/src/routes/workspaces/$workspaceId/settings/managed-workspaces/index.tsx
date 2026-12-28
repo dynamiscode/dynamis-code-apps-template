@@ -25,7 +25,7 @@ type ManagedInvitationsTableFeatures = typeof managedInvitationsTableFeatures
 
 const LABELS = withCommonLabels({
     title: 'Managed workspaces',    signedOut: 'Sign in to view managed workspaces.',
-    denied: 'Managed workspaces not available',    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
+    denied: 'Managed workspaces not available',    workspaces: 'Directly managed', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
     invitationsTable: 'Workspace creation invitations table',
@@ -39,9 +39,9 @@ const LABELS = withCommonLabels({
     connections: 'Connections', limits: 'Limits', features: 'Feature restrictions',
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
 }, {
-    title: 'Espacios de trabajo gestionados',    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
-    denied: 'Espacios de trabajo gestionados no disponibles',    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
-    descendants: 'Otros descendientes gestionados (solo lectura)',
+    title: 'Espacios administrados',    signedOut: 'Inicia sesión para ver los espacios administrados.',
+    denied: 'Espacios administrados no disponibles',    workspaces: 'Administración directa', emptyWorkspaces: 'Todavía no hay espacios administrados.',
+    descendants: 'Otros descendientes administrados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
@@ -80,6 +80,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   },
   component: ManagedWorkspacesPage,
 })
+
+function focusInviteLink(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
 
 function ManagedWorkspacesPage() {
   const loaderData = Route.useLoaderData()
@@ -286,13 +290,13 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
         <p className="mt-2 text-sm text-muted-foreground">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
+            <Link className={`inline-flex min-h-11 items-center ${textLinkClass}`} id="managed-invite" ref={focusInviteLink} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.presetInvite}</Link>
           </p>
         ) : null}
       </section>
 
       <p>
-        <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.presets}</Link>
+        <Link className={`inline-flex min-h-11 items-center ${textLinkClass}`} to="/workspaces/$workspaceId/settings/managed-workspaces/presets" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.presets}</Link>
       </p>
     </div>
   )

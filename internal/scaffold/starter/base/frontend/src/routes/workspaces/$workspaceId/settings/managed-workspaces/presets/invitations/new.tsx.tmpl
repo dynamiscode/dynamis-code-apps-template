@@ -19,6 +19,7 @@ const GRANT_CATEGORIES = ['limits', 'features', 'connections'] as const
 
 const LABELS: Record<Locale, Record<string, string>> = {
   en: {
+    back: 'Back to managed workspaces',
     title: 'Send a preset invitation', subtitle: 'Customize the preset for this invitation, review it, then send it.',
     signedOut: 'Sign in to send a preset invitation.', denied: 'Workspace not available',
     deniedBody: 'Only a managing owner or administrator can send preset invitations.',
@@ -43,6 +44,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     checkFields: 'Check the highlighted fields, then try again.',
   },
   es: {
+    back: 'Volver a espacios administrados',
     title: 'Enviar una invitación con preajuste', subtitle: 'Personaliza el preajuste para esta invitación, revísalo y envíalo.',
     signedOut: 'Inicia sesión para enviar una invitación con preajuste.', denied: 'Espacio de trabajo no disponible',
     deniedBody: 'Solo un propietario o administrador gestor puede enviar invitaciones con preajuste.',
@@ -238,6 +240,7 @@ function PresetInvitationPage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
+        <a className="inline-flex min-h-11 items-center underline underline-offset-4" href={`/workspaces/${context.workspaceId}/settings/managed-workspaces${context.modeEnabled ? '#managed-invite' : ''}`}>{labels.back}</a>
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold">{labels.title}</h1>
         <p className="mt-1 text-sm opacity-80">{context.workspaceName} · {labels.subtitle}</p>
       </header>

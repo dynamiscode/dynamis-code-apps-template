@@ -12,7 +12,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     title: 'Managed workspaces', home: 'Home',
     signedOut: 'Sign in to view managed workspaces.',
     denied: 'Managed workspaces not available', deniedBody: 'This workspace is not available with your current permissions.',
-    workspaces: 'Managed workspaces', emptyWorkspaces: 'No managed workspaces yet.',
+    workspaces: 'Directly managed', emptyWorkspaces: 'No managed workspaces yet.',
     descendants: 'Other managed descendants (read only)',
     invitations: 'Workspace creation invitations', emptyInvitations: 'No creation invitations yet.',
     invitationsTable: 'Workspace creation invitations table',
@@ -27,11 +27,11 @@ const LABELS: Record<Locale, Record<string, string>> = {
     presets: 'Management presets', presetInvite: 'Create an invitation using a preset', presetApply: 'Apply a preset',
   },
   es: {
-    title: 'Espacios de trabajo gestionados', home: 'Inicio',
-    signedOut: 'Inicia sesión para ver los espacios de trabajo gestionados.',
-    denied: 'Espacios de trabajo gestionados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
-    workspaces: 'Espacios de trabajo gestionados', emptyWorkspaces: 'Todavía no hay espacios de trabajo gestionados.',
-    descendants: 'Otros descendientes gestionados (solo lectura)',
+    title: 'Espacios administrados', home: 'Inicio',
+    signedOut: 'Inicia sesión para ver los espacios administrados.',
+    denied: 'Espacios administrados no disponibles', deniedBody: 'Este espacio de trabajo no está disponible con tus permisos actuales.',
+    workspaces: 'Administración directa', emptyWorkspaces: 'Todavía no hay espacios administrados.',
+    descendants: 'Otros descendientes administrados (solo lectura)',
     invitations: 'Invitaciones para crear espacios de trabajo', emptyInvitations: 'Todavía no hay invitaciones de creación.',
     invitationsTable: 'Tabla de invitaciones para crear espacios de trabajo',
     email: 'Correo electrónico', status: 'Estado', expires: 'Vence',
@@ -57,6 +57,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/settings/managed-
   },
   component: ManagedWorkspacesPage,
 })
+
+function focusInviteLink(link: HTMLAnchorElement | null) {
+  if (link && window.location.hash === '#' + link.id) link.focus()
+}
 
 function ManagedWorkspacesPage() {
   const data = Route.useLoaderData()
@@ -182,13 +186,13 @@ function ManagedWorkspacesPage() {
         <p className="mt-2 text-sm opacity-80">{labels.offerExplanation}</p>
         {overview.modeEnabled ? (
           <p className="mt-2">
-            <a className="underline underline-offset-4" href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" id="managed-invite" ref={focusInviteLink} href={`${base}/presets/invitations/new`}>{labels.presetInvite}</a>
           </p>
         ) : null}
       </section>
 
       <p>
-        <a className="underline underline-offset-4" href={`${base}/presets`}>{labels.presets}</a>
+        <a className="inline-flex min-h-11 items-center underline underline-offset-4" href={`${base}/presets`}>{labels.presets}</a>
       </p>
     </div>
   )

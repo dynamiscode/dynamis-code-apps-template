@@ -11,6 +11,55 @@ import { appFixture, assertNoOverflow, contextPage, member, owner, setupHarness,
 before(setupHarness)
 after(teardownHarness)
 
+for (const app of ['root', 'generated-identity']) {
+  test(`SSR managed invitations in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    const [context, page] = await contextPage(360, 880)
+    try {
+      const { workspace_id, user_id } = db.prepare("SELECT workspace_id, user_id FROM workspace_members WHERE role='owner'").get()
+      db.prepare("UPDATE users SET locale='es' WHERE id=?").run(user_id)
+      const stamp = new Date().toISOString()
+      const name = 'AdministraciónRegional'.repeat(4)
+      const { id } = db.prepare('INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id').get(name, stamp)
+      db.prepare('INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at) VALUES (?, ?, ?)').run(id, workspace_id, stamp)
+      const email = 'operaciones'.repeat(5) + '@administracion.example.org'
+      db.prepare(`INSERT INTO managed_workspace_invitations (managing_workspace_id, invited_by_user_id, email, created_at, expires_at)
+        VALUES (?, ?, ?, ?, ?)`).run(workspace_id, user_id, email, stamp, new Date(Date.now() + 86400000).toISOString())
+      await signIn(page, origin)
+      const url = `${origin}/workspaces/${workspace_id}/settings/managed-workspaces`
+      for (const width of [360, 1280]) {
+        await page.setViewportSize({ width, height: 880 })
+        await page.goto(url)
+        await page.getByRole('rowheader', { name: email }).waitFor()
+        await page.getByRole('heading', { name: 'Administración directa' }).waitFor()
+        await page.getByRole('link', { name }).waitFor()
+        assert.equal(await page.getByRole('link', { name: 'Aplicar un preajuste' }).count(), 1)
+        await assertNoOverflow(page, 'managed invitations')
+        const invite = page.getByRole('link', { name: 'Crear una invitación con un preajuste' })
+        const presets = page.getByRole('link', { name: 'Preajustes de administración', exact: true }).last()
+        await invite.focus()
+        await page.keyboard.press('Tab')
+        assert.ok(await presets.evaluate(link => link.matches(':focus')))
+        await page.keyboard.press('Shift+Tab')
+        assert.ok(await invite.evaluate(link => link.matches(':focus')))
+        for (const link of [invite, presets]) assert.ok((await link.boundingBox()).height >= 44)
+        await page.keyboard.press('Enter')
+        await page.waitForURL('**/presets/invitations/new')
+        await page.locator('h1:focus').waitFor()
+        const back = page.getByRole('link', { name: 'Volver a espacios administrados' })
+        assert.match(await back.getAttribute('href'), /#managed-invite$/)
+        await back.press('Enter')
+        await page.waitForURL('**#managed-invite')
+        await page.locator('#managed-invite:focus').waitFor()
+      }
+    } finally {
+      db.close()
+      await context.close()
+    }
+  }))
+}
+
+
 const stripeEvent = `{"id":"evt_synthetic","object":"event","type":"refund.updated","account":null,"livemode":false,"created":1700000000,"api_version":"2026-10-28.endive","data":{"object":{"id":"re_synthetic","object":"refund","status":"pending","amount":123,"currency":"usd","payment_intent":"pi_synthetic","charge":"ch_synthetic"}}}`
 
 const seal = (plain, version = 2, key = Buffer.alloc(32)) => {

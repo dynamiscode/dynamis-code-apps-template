@@ -22,8 +22,8 @@ const LABELS = createLabels({
   applyPreset: 'Apply a preset',
   newInvitation: 'New invitation',
 }, {
-  back: 'Volver a espacios de trabajo gestionados',
-  title: 'Espacios de trabajo gestionados',
+  back: 'Volver a espacios administrados',
+  title: 'Espacios administrados',
   targetLabel: 'Espacio de trabajo destino',
   readOnly: 'Solo lectura',
   targetSection: 'Secciones del espacio de trabajo destino',
@@ -102,7 +102,7 @@ function ManagedWorkspacesLayout() {
       <header className="flex flex-col gap-2">
         {targetId || onPresets || onPresetsIndex ? (
           <p className="text-sm">
-            <Link className={navLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>
+            <Link className={navLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" hash={onInvitation ? 'managed-invite' : undefined} activeOptions={{ exact: true }} params={{ workspaceId }}>
               <span aria-hidden="true">{'← '}</span>{labels.back}
             </Link>
           </p>
