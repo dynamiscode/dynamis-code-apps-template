@@ -12,6 +12,7 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/catalog"
 	"example.com/dynamis-code/apps-template/internal/clients"
+	"example.com/dynamis-code/apps-template/internal/currency"
 	"example.com/dynamis-code/apps-template/internal/engagement"
 	"example.com/dynamis-code/apps-template/internal/files"
 	"example.com/dynamis-code/apps-template/internal/finance"
@@ -144,6 +145,11 @@ func seed() error {
 			return e
 		}
 	}
+	if os.Getenv("MONEY_FIXTURE") == "1" {
+		if err := currency.NewService(db, auth).SetCurrencies(ctx, actor, owner.WorkspaceID, []currency.Currency{{Code: "USD", Decimals: 2, Default: true}, {Code: "EUR", Decimals: 2}}); err != nil {
+			return fmt.Errorf("fixture currencies: %w", err)
+		}
+	}
 	if err := seedClosing(ctx, finance.NewService(db, auth), ts, actor, owner.WorkspaceID, closingClient); err != nil {
 		return fmt.Errorf("closing fixture: %w", err)
 	}
@@ -207,5 +213,52 @@ func seedClosing(ctx context.Context, s *finance.Service, ts *transactions.Servi
 		return err
 	}
 	_, err = s.Transfer(ctx, actor, workspace, finance.TransferInput{AccountID: bank.ID, DestinationAccountID: cash.ID, Amount: "200.00", Locale: "en", EffectiveOn: "2021-12-01", Reason: "Synthetic transfer", OperationKey: "closing-transfer", ExpectedBalanceMinor: fmt.Sprint(bank.BalanceMinor), ExpectedRevision: fmt.Sprint(bank.Revision), ExpectedDestinationBalanceMinor: fmt.Sprint(cash.BalanceMinor), ExpectedDestinationRevision: fmt.Sprint(cash.Revision)})
+	if err != nil || os.Getenv("MONEY_FIXTURE") != "1" {
+		return err
+	}
+	return seedMoney(ctx, s, actor, workspace, client, supplier.ID, category.ID.String(), bank.ID)
+}
+
+func seedMoney(ctx context.Context, s *finance.Service, actor identity.Principal, workspace identity.WorkspaceID, client int64, supplier finance.SupplierID, category string, account finance.AccountID) error {
+	const start = "2024-01-01"
+	const due = "2024-02-01"
+	_, err := s.CreateReceivable(ctx, actor, workspace, finance.ReceivableInput{
+		ClientID: client, Amount: "125.00", Currency: "USD", Locale: "en", IssueOn: start, DueOn: due, Reason: "Overdue invoice", OperationKey: "fixture-overdue",
+	})
+	if err != nil {
+		return fmt.Errorf("overdue invoice: %w", err)
+	}
+	bill, err := s.CreatePayable(ctx, actor, workspace, finance.PayableInput{
+		SupplierID: supplier, Amount: "100.00", Currency: "USD", Locale: "en", EffectiveOn: start, DueOn: due, Reason: "Supplier invoice", CategoryID: category, DocumentNumber: "PARTIAL-1", OperationKey: "fixture-partial",
+	})
+	if err != nil {
+		return fmt.Errorf("supplier bill: %w", err)
+	}
+	bank, _, err := s.Get(ctx, actor, workspace, account)
+	if err != nil {
+		return err
+	}
+	_, err = s.PayPayable(ctx, actor, workspace, finance.PayablePaymentInput{
+		PayableID: bill.ID, AccountID: account, Amount: "25.00", Currency: "USD", Locale: "en", EffectiveOn: due, CategoryID: category, MethodID: "cash", Reason: "First payment", OperationKey: "fixture-first-payment",
+		ExpectedOutstandingMinor: "10000", ExpectedAccountBalanceMinor: fmt.Sprint(bank.BalanceMinor), ExpectedAccountRevision: fmt.Sprint(bank.Revision),
+	})
+	if err != nil {
+		return fmt.Errorf("partial payment: %w", err)
+	}
+	debt, err := s.CreateDebt(ctx, actor, workspace, finance.DebtInput{
+		Counterparty: "Fixture lender", Direction: "owe", Principal: "500.00", Currency: "USD", Locale: "en", StartOn: start, Reason: "Existing loan", OperationKey: "fixture-loan",
+	})
+	if err != nil {
+		return fmt.Errorf("loan: %w", err)
+	}
+	_, err = s.SaveDebtInstallment(ctx, actor, workspace, debt.ID, 0, finance.DebtInstallmentInput{
+		DueOn: due, Principal: "100.00", Locale: "en", OperationKey: "fixture-installment", ExpectedRevision: debt.Revision,
+	})
+	if err != nil {
+		return fmt.Errorf("installment: %w", err)
+	}
+	_, err = s.CreateCard(ctx, actor, workspace, finance.CardCreateInput{
+		Name: "Fixture euro card", Currency: "EUR", Amount: "60.00", Locale: "en", OpeningOn: start, Reference: "Synthetic statement", Reason: "Opening balance", Attested: true, OperationKey: "fixture-card",
+	})
 	return err
 }

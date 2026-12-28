@@ -8,12 +8,17 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { acquireBrowserLock } from './browser-lock.mjs'
+import { acquireBrowserLock, browserStackStatus } from './browser-lock.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+if (process.argv.includes('--status')) {
+  console.log(JSON.stringify(browserStackStatus()))
+  process.exit(0)
+}
+const frontendPort = await freePort()
 let releaseBrowserLock
 try {
-  releaseBrowserLock = acquireBrowserLock('table-browser-fixture')
+  releaseBrowserLock = acquireBrowserLock('table-browser-fixture', { worktree: root, port: frontendPort })
 } catch (error) {
   console.error(error.message)
   process.exit(1)
@@ -76,12 +81,11 @@ async function ready(url) {
 }
 
 const backendPort = await freePort()
-const frontendPort = await freePort()
 const backend = `http://127.0.0.1:${backendPort}`
 const origin = `http://127.0.0.1:${frontendPort}`
 const binary = path.join(work, 'server')
 run('go', ['build', '-o', binary, './cmd/server'])
-const fixture = JSON.parse(run('go', ['run', './scripts/table-browser-fixture.go'], { SQLITE_PATH: db, STORAGE_LOCAL_PATH: storage }))
+const fixture = JSON.parse(run('go', ['run', './scripts/table-browser-fixture.go'], { MONEY_FIXTURE: process.argv.includes('--money') ? '1' : '0', SQLITE_PATH: db, STORAGE_LOCAL_PATH: storage }))
 start(binary, [], { cwd: root, env: { ...baseEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: db, STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: storage, HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, PRIVATE_UI_SERVICE_CREDENTIAL: credential }, stdio: ['ignore', 'ignore', 'inherit'] })
 await ready(`${backend}/health/ready`)
 const viteConfig = path.join(work, 'vite.config.mjs')
