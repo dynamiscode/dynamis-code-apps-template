@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, assertNoOverflow, contextPage, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, member, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
@@ -238,6 +238,73 @@ for (const app of ['root', 'generated']) {
       }
     }, true)
   })
+}
+
+for (const app of ['generated-full', 'root']) {
+  test(`SSR audit and delivery history in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    try {
+      const { workspace } = db.prepare("SELECT workspace_id AS workspace FROM workspace_members WHERE role='owner'").get()
+      const settings = `${origin}/workspaces/${workspace}/settings`
+      const stamp = new Date().toISOString()
+      const hook = db.prepare(`INSERT INTO webhooks (workspace_id,name,url,secret_ciphertext,events,created_at)
+        VALUES (?,'Local history','https://history.invalid','private-marker','["client.created"]',?) RETURNING id`).get(workspace, stamp)
+      for (const code of ['workspace.member.roles_changed', 'invitation.resent', 'custom.unknown']) {
+        db.prepare(`INSERT INTO audit_events (event_type,auth_method,workspace_id,target_type,action,outcome,metadata,created_at)
+          VALUES (?,'test',?,'workspace',?,'success','{"private-marker":true}',?)`).run(code, workspace, code, stamp)
+      }
+      for (const code of ['client.created', 'custom.unknown']) {
+        const event = db.prepare('INSERT INTO webhook_events (workspace_id,event_type,created_at) VALUES (?,?,?) RETURNING id').get(workspace, code, stamp)
+        db.prepare(`INSERT INTO webhook_deliveries (webhook_id,event_id,event_type,payload,attempt_count,status,created_at,delivered_at)
+          VALUES (?,?,?,'{"private-marker":true}',1,'delivered',?,?)`).run(hook.id, event.id, code, stamp, stamp)
+      }
+      let deliveries
+      for (const [email, locale, width] of [[owner, 'en', 1440], [owner, 'es', 360], [member, 'en', 360]]) {
+        db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, email)
+        const [context, page] = await contextPage(width, 880)
+        try {
+          await signIn(page, origin, email)
+          await page.goto(`${settings}/audit`)
+          if (email === member) {
+            for (const history of ['Audit', 'Delivery']) {
+              if (history === 'Delivery') await page.goto(deliveries)
+              await page.getByText(`${history} history is not available with your current permissions.`).waitFor()
+              assert.equal(await page.locator('tbody tr').count(), 0)
+            }
+            continue
+          }
+          const es = locale === 'es'
+          const table = page.locator('table')
+          await table.getByText(es ? 'Reenviar invitación' : 'Resend invitation').waitFor()
+          await table.getByText(es ? 'Cambiar roles del miembro' : 'Change member roles').waitFor()
+          if (app === 'root' && !es) {
+            await page.locator('button[aria-label="Columns"]').click()
+            await page.locator('#audit-columns li').filter({ hasText: 'Action' }).getByRole('checkbox').click()
+            await table.locator('th').filter({ hasText: 'Action' }).waitFor({ state: 'detached' })
+            await page.keyboard.press('Escape')
+          }
+          await table.locator('code').filter({ hasText: 'invitation.resent' }).waitFor()
+          assert.match(await table.innerText(), /custom\.unknown/)
+          assert.doesNotMatch(await page.content(), /private-marker/)
+          await assertNoOverflow(page, 'audit history')
+          await page.goto(`${settings}/webhooks`)
+          const link = page.locator('a[id^="delivery-"]')
+          await link.press('Enter')
+          await table.getByText(es ? 'Crear cliente' : 'Create client').waitFor()
+          deliveries = page.url()
+          assert.match(await table.innerText(), /custom\.unknown/)
+          assert.doesNotMatch(await page.content(), /private-marker/)
+          await assertNoOverflow(page, 'delivery history')
+          await page.getByText(es ? 'Volver a webhooks' : 'Back to webhooks', { exact: true }).first().press('Enter')
+          await page.waitForFunction(() => document.activeElement.id.startsWith('delivery-'))
+        } finally {
+          await context.close()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }, true))
 }
 
 test('SSR workspace export limit', { timeout: 900_000 }, async () => {
