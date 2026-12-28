@@ -19,7 +19,9 @@ observed outcome and remaining gaps. A layout sweep alone cannot close a task.
 | 8 | Recheck shared navigation | None | Exercise Settings, Account, Money, Engagements, case recovery and Search on touch and keyboard. Verify long labels, denial, no matches, retry and filtered return. |
 | 9 | Audit remaining routes by outcome | None | Reconcile the [route inventory](design-map.es.md) with live routes. Cover home, notifications, conversations, workspace settings, team, communications, data, integrations, admin, access, invitations, portal and forms. Include direct links and object details. Add one task per finding with reproduction and acceptance. |
 | 10 | Establish transaction outcome evidence | None | Trace the write contract through the server and storage. A timeout after commit must never create a duplicate. A different user or workspace cannot inspect another operation. Test a lost response, replay, denial, and a conflicting payload. |
-| 11 | Qualify the release | 1–10 and resulting fixes | Independent reviewers reproduce each changed journey on the final tree. Run focused regressions and the fast gate. Publish evidence and correct the PR record only after all applicable states pass. |
+| 11 | Preserve edit and void attempts | None | Prevent pending dismissal or preserve the attempted values, reason and original revision across closing or remounting the detail. Recheck on a revision change. |
+| 12 | Resolve interrupted submissions | 10, 11 | Bind the pending operation to actor and workspace before submitting. Verify it after reload or in a second tab. Separate a committed write with a failed refresh from an unconfirmed write. Never retry with a new identifier. |
+| 13 | Qualify the release | 1–12 and resulting fixes | Independent reviewers reproduce each changed journey on the final tree. Run focused regressions and the fast gate. Publish evidence and correct the PR record only after all applicable states pass. |
 
 ## Qualification
 
@@ -44,3 +46,20 @@ dimensions to pass. Never average away a failure.
   command. Scheduling renders plain text for a missing destination.
 - Task 7. A manual ledger check cannot establish whether a specific request
   committed. Keep uncertain writes locked. Task 10 covers authoritative recovery.
+- Tasks 3–5, `f09c0880`. Owner browser checks passed at 360 and 1280 px in
+  English for explicit searches, clearing, reload, sort, page size and browser
+  Back. Review found the separate in-app return link lost the explicit clear.
+  No empty file store or existing booking was available in the fixture.
+- Task 3 follow-up, `0b119247`. The visible Back link lost `all=1` before
+  the fix. The revised browser smoke passed at both widths after sharing
+  the destination across all four client entry points.
+- Tasks 6–7, `9204c26f`. Chromium at 360 × 800, English owner. Switching
+  either way required a new amount. Aborting the response after one POST
+  retained the locked create draft and offered a separate ledger tab. The lock
+  lasts for the mounted page only. Precision variants and corrections need proof.
+  The combined fast check passed on this clean revision.
+- Task 10 research. The shared use-case cache saves after the handler returns.
+  It cannot establish the outcome if the process stops after commit. Evaluate
+  storing a scoped operation receipt atomically with the entry and audit event.
+  Require current authorization on lookup. Prove rollback, concurrency, changed
+  payload rejection, write-only access and isolation on SQLite and PostgreSQL.
