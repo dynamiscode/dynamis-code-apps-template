@@ -1140,3 +1140,16 @@ This estimate is provisional until browser verification.
   During a pending save, discard was unavailable. After refresh, Back,
   Discard and re-entry, the draft no longer appeared. Live server errors,
   restricted roles and physical touch remain unverified.
+- 142, `b5e26292`. The narrow English and Spanish fixtures displayed
+  translated classifications. Action identifiers moved into Details.
+  The service still supplies the action title. The Spanish example
+  contained an English title. Independent source review estimated 8/10
+  because several controls shared the same accessible name.
+
+143. After 140, exercise a failed settings refresh with two drafts.
+     Preserve edits on a temporary outage, prevent stale saves and remove
+     restricted content when authorization changes. From Budget, trigger
+     an access-only validation error and verify focus in Access.
+144. After 142, identify each exception by action and visible state in
+     the accessible name. Announce risk even with the risk column hidden.
+     Check English and Spanish in the main and generated routes.
