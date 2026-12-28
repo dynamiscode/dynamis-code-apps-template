@@ -22,6 +22,34 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+test('SSR stage setup preserves independent drafts and opens creation in place', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const [context, page] = await contextPage(1280, 800)
+    try {
+      await signIn(page, origin)
+      await page.goto(`${origin}/workspaces/${workspace}/engagements/new`)
+      await waitForInteractiveShell(page)
+      const first = page.locator('input[data-stage-name]').first()
+      const flows = page.getByRole('button', { name: 'Use this flow' })
+      await first.fill('First draft')
+      await flows.nth(1).click()
+      await first.fill('Second draft')
+      await flows.first().click()
+      assert.equal(await first.inputValue(), 'First draft')
+      await flows.nth(1).click()
+      assert.equal(await first.inputValue(), 'Second draft')
+      const save = page.getByRole('button', { name: 'Use these stages' })
+      await save.click()
+      await page.locator('#stages-ready-title').waitFor()
+      await page.getByRole('button', { name: 'Create engagement', exact: true }).click()
+      await page.locator('#engagement-stage').waitFor()
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR stage moves return focus and archived history stays reachable during setup', async () => {
   await appFixture('root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
-import { Link, useBlocker } from '@tanstack/react-router'
+import { getRouteApi, Link, useBlocker, useLocation } from '@tanstack/react-router'
+import { goToLogin } from '../../../../lib/auth-redirects'
 import { Badge } from '../../../../components/ui/badge'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import {
@@ -132,7 +133,7 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     backToEngagements: 'Back to engagements',
     firstStage: 'New engagements will start in {name}.',
     leaveTitle: 'Discard unsaved stage changes?',
-    leaveBody: 'Your stage edits for this flow will be lost.',
+    leaveBody: 'You’ll lose unsaved stage changes in every flow.',
     discard: 'Discard changes',
     keepEditing: 'Keep editing',
     noScriptNotice: 'JavaScript is required to edit stages here. Open Manage stages to use the native stage forms.',
@@ -197,7 +198,7 @@ const SETUP_COPY: Record<Locale, SetupCopy> = {
     backToEngagements: 'Volver a gestiones',
     firstStage: 'Las nuevas gestiones empezarán en {name}.',
     leaveTitle: '¿Descartar los cambios sin guardar de las etapas?',
-    leaveBody: 'Se perderán tus cambios en las etapas de este flujo.',
+    leaveBody: 'Perderás los cambios sin guardar en todos los flujos.',
     discard: 'Descartar cambios',
     keepEditing: 'Seguir editando',
     noScriptNotice: 'Se necesita JavaScript para editar etapas aquí. Abre Gestionar etapas para usar los formularios nativos de etapas.',
@@ -357,6 +358,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const [savedStages, setSavedStages] = useState<StageEditorStage[]>([])
   const [busy, setBusy] = useState(false)
   const savingRef = useRef(false)
+  const signingIn = useRef(false)
   const [notice, setNotice] = useState<{ text: string; variant?: 'default' | 'success' | 'warning' } | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveErrorRetryable, setSaveErrorRetryable] = useState(false)
@@ -364,7 +366,9 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const keepEditingRef = useRef<HTMLButtonElement>(null)
   const editorRef = useRef<StageEditorHandle>(null)
-  const engagementStagesPage = settingsPageById.engagementStages
+  const permissions = getRouteApi('__root__').useLoaderData()?.shell?.currentWorkspace?.permissions
+  const path = useLocation({ select: (location) => location.pathname.replace(/\/$/, '') })
+  const engagementStagesPage = path.endsWith('/settings/engagement-stages') ? null : settingsPageById.engagementStages
 
   const activeEntry = drafts[activeFlow]
   const activeStages = activeEntry.stages
@@ -392,6 +396,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   useEffect(() => {
     if (!unsavedChanges) return
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (signingIn.current) return
       event.preventDefault()
       event.returnValue = ''
     }
@@ -438,7 +443,8 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
       if (result.status === 'ok') {
         setLoaded(result)
       } else if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements`)}`
+        signingIn.current = true
+        goToLogin(window.location.pathname + window.location.search)
       } else {
         setLoadFailed(true)
       }
@@ -598,7 +604,8 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         return
       }
       if (outcome.status === 401) {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements`)}`
+        signingIn.current = true
+        goToLogin(window.location.pathname + window.location.search)
         return
       }
       const code = outcome.problem?.code
@@ -719,7 +726,9 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         ) : null}
         {notice ? <StageEditorNotice variant={notice.variant ?? 'success'}>{notice.text}</StageEditorNotice> : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" className="min-h-11" onClick={onCreate}>{copy.create}</Button>
+          {permissions?.includes('engagements:create') ? (
+            <Button type="button" className="min-h-11" onClick={onCreate}>{copy.create}</Button>
+          ) : null}
           {engagementStagesPage ? (
             <SettingsLink
               workspaceId={String(workspaceId)}
@@ -729,13 +738,13 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
               {copy.manageStages}
             </SettingsLink>
           ) : null}
-          <Link
+          {!path.endsWith('/engagements') && permissions?.includes('engagements:read') ? <Link
             className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}
             to="/workspaces/$workspaceId/engagements"
             params={{ workspaceId: String(workspaceId) }}
           >
             {copy.backToEngagements}
-          </Link>
+          </Link> : null}
         </div>
       </section>
     )

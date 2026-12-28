@@ -3,7 +3,7 @@ import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
 import { useEffect, useImperativeHandle, type Ref, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { createFileRoute, useBlocker, useNavigate, getRouteApi, redirect } from '@tanstack/react-router'
+import { createFileRoute, useBlocker, useNavigate, useRouter, getRouteApi, redirect } from '@tanstack/react-router'
 import { createNewEngagement, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import { loadEngagementStages } from '../../../../server/engagement-stages'
 import { createNewClient } from '../../../../server/client-new'
@@ -159,6 +159,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   useEffect(() => { onBusyChange?.(busy || quickBusy) }, [busy, quickBusy, onBusyChange])
   const dirty = name !== '' || clientId !== (initial?.selectedClient?.id ?? '') || stageId !== '' || notes !== '' || quickName !== ''
   const navigate = useNavigate()
+  const router = useRouter()
   const blocker = useBlocker({
     shouldBlockFn: () => true,
     disabled: !dirty || submitted,
@@ -398,7 +399,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
             locale={locale}
             canReadStages
             onSaved={() => undefined}
-            onCreate={() => window.location.reload()}
+            onCreate={() => { void router.invalidate() }}
           />
         )}
       </div>

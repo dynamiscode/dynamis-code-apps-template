@@ -329,7 +329,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }, [workspaceId, workspacePath, knownClients, createdClients])
 
   const stages = serverStages
-  const stageContext = stageContextQuery.data?.status === 'ok' ? stageContextQuery.data.context : null
+  const stageContext = stages.length === 0 && stageContextQuery.data?.status === 'ok' ? stageContextQuery.data.context : null
   const knownActiveStages = stageContext ? stageContext.stages.filter((stage) => !stage.archived) : null
   const openStages = knownActiveStages ? knownActiveStages.filter((stage) => stage.kind === 'open') : stages
   const noOpenStage = openStages.length === 0
@@ -366,7 +366,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             locale={locale}
             canReadStages
             onSaved={() => { void queryClient.invalidateQueries({ queryKey: ['workspace-engagements', { workspaceId }] }) }}
-            onCreate={() => window.location.reload()}
+            onCreate={() => { void queryClient.invalidateQueries({ queryKey: ['new-engagement', { workspaceId }] }) }}
           />
         ) : (
           <section aria-labelledby="no-open-stage-title" className="rounded-md border border-border bg-card text-card-foreground">
