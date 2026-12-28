@@ -257,7 +257,7 @@ for (const app of ['root', 'generated-finance']) {
           }
           await page.route('**/*', interrupt)
           await page.getByRole('button', { name: bill ? 'Save bill' : 'Confirm', exact: true }).click()
-          await page.getByRole('heading', { name: 'Result unknown' }).waitFor()
+          await page.getByRole('heading', { name: bill ? 'Supplier bill creation unconfirmed' : 'Planned expense creation unconfirmed' }).waitFor()
           for (const width of [360, 1280]) {
             await page.setViewportSize({ width, height: 812 })
             await assertNoOverflow(page, `${list} recovery at ${width}`)
@@ -283,6 +283,36 @@ for (const app of ['root', 'generated-finance']) {
             await page.locator('#supplierId').selectOption({ label: 'Oak supplier' })
             await page.locator('[name=documentNumber]').fill(reference.toLowerCase())
             await page.getByText('Possible duplicate').waitFor()
+            setGrants(db, workspace, [...grants, { Permission: 'suppliers:create' }])
+            await go(page, start)
+            await hydrated(page, '#supplierId')
+            await page.locator('[name=documentNumber]').fill('CEDAR-42')
+            await page.locator('#amount').fill('32.50')
+            const search = page.getByRole('searchbox', { name: 'Find supplier by name' })
+            await search.fill('Cedar')
+            writes = 0
+            await page.route('**/*', interrupt)
+            await page.getByRole('button', { name: /Create and select/ }).click()
+            await page.getByRole('alert').filter({ hasText: /supplier/i }).first().waitFor()
+            for (const width of [360, 1280]) {
+              await page.setViewportSize({ width, height: 812 })
+              await assertNoOverflow(page, `supplier recovery at ${width}`)
+              if (process.env.RECOVERY_SCREENSHOTS) await page.screenshot({ path: `${process.env.RECOVERY_SCREENSHOTS}/${app}-supplier-${width}.png`, fullPage: true })
+            }
+            assert.equal(await page.getByRole('heading', { name: 'Supplier creation unconfirmed' }).count(), 1)
+            await search.clear()
+            await page.getByRole('alert').getByText('Cedar', { exact: true }).waitFor()
+            setGrants(db, workspace, grants)
+            await page.getByRole('button', { name: 'Refresh suppliers' }).click()
+            await page.locator('#supplierId:focus').waitFor()
+            await page.locator('#supplierId').selectOption({ label: 'Oak supplier' })
+            await search.fill('Ced')
+            await page.locator('#supplierId').selectOption({ label: 'Cedar' })
+            assert.equal(await page.locator('[name=documentNumber]').inputValue(), 'CEDAR-42')
+            assert.equal(await page.locator('#amount').inputValue(), '32.50')
+            assert.equal(await page.getByRole('button', { name: /Create and select/ }).count(), 0)
+            assert.equal(writes, 1)
+            await page.unroute('**/*', interrupt)
           }
         }
       } finally {

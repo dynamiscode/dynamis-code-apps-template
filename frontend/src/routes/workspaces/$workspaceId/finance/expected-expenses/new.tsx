@@ -79,7 +79,7 @@ function Page() {
   } finally { setBusy(false) }
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
- if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
+ if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1 className="text-2xl font-semibold">{t('Planned expense creation unconfirmed', 'Registro de gasto previsto sin confirmar')}</h1>
   <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
   {review && <dl className="grid gap-3 break-words">{review.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
   <a className={buttonVariants({ className: 'min-h-11' })} href={back} target="_blank" rel="noopener">{t('Check forecast (new tab)', 'Ver previsión (otra pestaña)')}</a>

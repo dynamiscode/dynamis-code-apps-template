@@ -53,7 +53,8 @@ function Page() {
   const [values, setValues] = useState<Record<string, string>>({ supplierId: '', documentNumber: '', amount: '', currency: '', effectiveOn: '', dueOn: '', categoryId: '', classification: 'variable', reason: '' })
   const [query, setQuery] = useState('')
   const [added, setAdded] = useState<{ id: string; name: string }[]>([])
-  const [supplierUnknown, setSupplierUnknown] = useState(false)
+  const [supplierUnknown, setSupplierUnknown] = useState('')
+  const [refreshed, setRefreshed] = useState<typeof added | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unknown, setUnknown] = useState<PayableDetailRow[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -76,10 +77,29 @@ function Page() {
         setValue('supplierId', outcome.id)
         setQuery('')
       } else if (outcome.status === 'signed-out') goToLogin(`${base}/new`)
-      else if (outcome.status === 'unknown' || outcome.status === 'saved') setSupplierUnknown(true)
+      else if (outcome.status === 'unknown' || outcome.status === 'saved') setSupplierUnknown(name)
       else setError(outcome.message)
-    } catch { setSupplierUnknown(true) }
+    } catch { setSupplierUnknown(name) }
     finally { setBusy(false) }
+  }
+  const refreshSuppliers = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    setValue('supplierId', '')
+    setRefreshed([])
+    try {
+      const list = await loadSupplierList({ data: { workspaceId: Number(workspaceId), archived: false } })
+      if (list.status === 'signed-out') return goToLogin(`${base}/new`)
+      if (list.status !== 'ok' || !list.data.canRead) {
+        setError(t('Suppliers are unavailable.', 'Los proveedores no están disponibles.'))
+        return
+      }
+      setRefreshed(list.data.suppliers)
+      document.getElementById('supplierId')?.focus()
+    } catch {
+      setError(t('Could not refresh suppliers. Try again.', 'No se pudieron actualizar los proveedores. Inténtalo de nuevo.'))
+    } finally { setBusy(false) }
   }
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -112,7 +132,7 @@ function Page() {
       setUnknown(submitted)
     } finally { setBusy(false) }
   }
-  if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
+  if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link><h1 className="text-2xl font-semibold">{t('Supplier bill creation unconfirmed', 'Registro de factura de proveedor sin confirmar')}</h1>
     <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill list before continuing. No new request will be sent.', 'Verifica la lista de facturas antes de continuar. No se reenviará la operación.')}</div>
     <dl className="grid gap-3 break-words">{unknown.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
     <a className={buttonVariants({ className: 'min-h-11' })} href={`${base}?filter=all`} target="_blank" rel="noopener">{t('Check all bills (new tab)', 'Ver todas las facturas (otra pestaña)')}</a>
@@ -121,12 +141,19 @@ function Page() {
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="payable-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     <DeferredSection promise={result.options} retry={() => loadPayableFormOptions(Number(workspaceId), `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/new`)} loadingLabel={t('Loading supplier, currency and category options…', 'Cargando proveedores, monedas y categorías…')} errorMessage={t('Supplier, currency and category options could not be loaded.', 'No se pudieron cargar los proveedores, monedas y categorías.')} retryLabel={t('Try again', 'Volver a intentar')}>
       {({ suppliers, currencies, categories, canCreateSupplier }) => {
-        const matches = [...suppliers, ...added].filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
+        const matches = (refreshed ?? [...suppliers, ...added]).filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
         return <>
         <label className="block">{t('Find supplier by name','Buscar proveedor por nombre')}
           <Input type="search" maxLength={200} disabled={busy} value={query} onChange={event => { setQuery(event.target.value); setValue('supplierId', '') }} />
         </label>
-        {supplierUnknown && <p role="alert">{t('Result unknown. Check suppliers before continuing.', 'Resultado desconocido. Verifica los proveedores antes de continuar.')} <Link href={`/workspaces/${workspaceId}/finance/suppliers`}>{t('Suppliers','Proveedores')}</Link></p>}
+        {supplierUnknown && !values.supplierId && <section className="space-y-2 rounded-md border px-4 py-3">
+          <div role="alert" className="break-words">
+            <h2 className="text-lg font-semibold">{t('Supplier creation unconfirmed', 'Creación de proveedor sin confirmar')}</h2>
+            {t('Refresh the list and select the supplier. This will not create it again.', 'Actualiza la lista y selecciona el proveedor. No se volverá a crear.')} <strong>{supplierUnknown}</strong>
+          </div>
+          <Button type="button" className="min-h-11" disabled={busy} onClick={() => void refreshSuppliers()}>{t('Refresh suppliers', 'Actualizar proveedores')}</Button>
+          {refreshed && !busy && !error && <p role="status">{matches.length} {t('matches', 'coincidencias')}</p>}
+        </section>}
         <form className="space-y-4" onSubmit={event => { void submit(event) }}>
         <div><label htmlFor="supplierId">{t('Supplier', 'Proveedor')}</label><select id="supplierId" name="supplierId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.supplierId} onChange={event => setValue('supplierId', event.target.value)}><option value="">{t('Select supplier', 'Selecciona proveedor')}</option>{matches.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         {canCreateSupplier && query.trim() && !supplierUnknown && <div>
