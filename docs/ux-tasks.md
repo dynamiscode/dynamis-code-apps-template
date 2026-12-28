@@ -385,3 +385,15 @@ switches and a failed list refresh still need browser evidence for task 38.
     Keep the pending operation identifiable across dismissal. Verify server
     outcome before authorizing another write. Prove the stock quantity and
     financial effect changed only once. Include permission loss and retry.
+
+## Generated app quality
+
+63. Independent. Reproduce the generated finance typecheck with a standalone
+    install and generated routes. Separate duplicate dependency errors from
+    broken navigation. Fix the root and client destination search contracts
+    and unavailable assistant settings targets. Smoke-test actual links in
+    minimal and full builds. Never suppress router checks.
+64. After 63, qualify generated reminder forms, client actions, Scheduling
+    and receipt fields. Check typed values and actual validation failures
+    against authorized and denied fixtures. Compare the generated route
+    and component contracts with their source templates.
