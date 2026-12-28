@@ -24,6 +24,7 @@ import type {
   WorkspaceSchedulingContext,
 } from '../../../server/private-ui-types'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
+import { loadClientBookings } from '../../../server/client-bookings'
 {{if .GroupSessions}}import { loadGroupRoster } from '../../../server/group-scheduling'
 import { loadGroupSessionFollowUps } from '../../../server/follow-ups'
 import { loadWorkspaceClients } from '../../../server/clients'
@@ -122,17 +123,16 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     client: typeof search.client === 'string' ? search.client : undefined,
     list: typeof search.list === 'string' ? search.list : undefined,
     period: search.period === 'past' ? 'past' : 'upcoming',
-    page: Number.isInteger(Number(search.page)) && Number(search.page) > 0 && Number(search.page) <= 100000 ? String(search.page) : undefined,
+    page: Number.isInteger(Number(search.page)) && Number(search.page) > 0 && Number(search.page) <= 100000 ? String(Number(search.page)) : undefined,
     booking: typeof search.booking === 'string' ? search.booking : undefined,
     returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined,
     groupResource: typeof search.groupResource === 'string' ? search.groupResource : undefined,
     groupSession: typeof search.groupSession === 'string' ? search.groupSession : undefined,
     groupClientSearch: typeof search.groupClientSearch === 'string' ? search.groupClientSearch : undefined,
   }),
-{{if .GroupSessions}}  loaderDeps: ({ search }) => ({ groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
-{{end}}
+  loaderDeps: ({ search }) => ({ client: search.client, groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
-  loader: async ({ params{{if .GroupSessions}}, deps{{end}} }) => {
+  loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return { status: 'denied' as const }
@@ -140,6 +140,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     if (result.status === 'signed-out') {
       throw redirect({ href: `/login?return_to=${encodeURIComponent(returnTo)}` })
     }
+    const canReturn = result.status === 'ok' && deps.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(deps.client)
+      ? (await loadClientBookings({ data: { workspaceId, clientId: deps.client, period: 'upcoming', page: 1, limit: 1 } })).status === 'ok'
+      : false
 {{if .GroupSessions}}    const visible = result.status === 'ok' && result.context.resources.some((resource) => resource.bookings.some((booking) => booking.id === deps.groupSession && booking.status === 'group'))
     const roster = visible && deps.groupSession ? await loadGroupRoster({ data: { workspaceId, bookingId: deps.groupSession } }) : null
     const followUps = roster?.status === 'ok' && roster.reservations.length > 0
@@ -147,8 +150,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
       : null
     const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
       ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
-    return { ...result, roster, clients, followUps }
-{{else}}    return result
+    return { ...result, roster, clients, followUps, canReturn }
+{{else}}    return { ...result, canReturn }
 {{end}}  },
   remountDeps: ({ params }) => params.workspaceId,
   component: SchedulingPage,
@@ -368,7 +371,7 @@ function SchedulingPage() {
 
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
   const bookingFilters = { ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}) }
-  const clientReturn = search.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(search.client) ? {
+  const clientReturn = 'canReturn' in data && data.canReturn && search.client ? {
     label: labels.backToBookings,
     fields: { client: search.client, ...bookingFilters, ...(search.page ? { page: search.page } : {}) },
     href: `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...bookingFilters, ...(search.page ? { booking_page: search.page } : {}) })}`,
@@ -615,7 +618,7 @@ function SchedulingPage() {
                   {canCreateBooking ? (
                     <>
                       <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{hasDraft(resource.id) ? labels.resumeBooking : labels.book}</Button>
-                      <Dialog open={bookingResource === resource.id} onClose={closeBooking} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+                      <Dialog closeOnBackdropClick open={bookingResource === resource.id} onClose={closeBooking} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
                       <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <input type="hidden" name="intent" value="book" />

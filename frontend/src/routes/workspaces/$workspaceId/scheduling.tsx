@@ -39,6 +39,7 @@ import type {
 import { loadGroupRoster } from '../../../server/group-scheduling'
 import { loadGroupSessionFollowUps } from '../../../server/follow-ups'
 import { loadWorkspaceClients } from '../../../server/clients'
+import { loadClientBookings } from '../../../server/client-bookings'
 import { GroupSessionCreate, GroupSessionDetail } from '../../../components/GroupSessionViews'
 import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
@@ -145,7 +146,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     groupSession: z.string().optional(),
     groupClientSearch: z.string().optional(),
   }),
-  loaderDeps: ({ search }) => ({ groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
+  loaderDeps: ({ search }) => ({ client: search.client, groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
   loader: async ({ params, context, deps }) => {
     const workspaceId = parseRouteId(params.workspaceId)
@@ -164,7 +165,10 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
       : null
     const clients = visible && result.status === 'ok' && result.context.canReserveGroup && deps.groupClientSearch
       ? await loadWorkspaceClients({ data: { workspaceId, q: deps.groupClientSearch, limit: 50 } }) : null
-    return { ...result, roster, clients, followUps }
+    const canReturn = result.status === 'ok' && deps.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(deps.client)
+      ? (await loadClientBookings({ data: { workspaceId, clientId: deps.client, period: 'upcoming', page: 1, limit: 1 } })).status === 'ok'
+      : false
+    return { ...result, roster, clients, followUps, canReturn }
   },
   pendingComponent: RoutePending,
   errorComponent: ({ error, reset }) => <RouteError title="Something went wrong" message={error instanceof Error && error.message ? error.message : 'Unable to load this page. Please try again.'} onReset={reset} />,
@@ -414,7 +418,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const zone = context?.timeZone ?? ''
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
   const bookingFilters = { ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}) }
-  const clientReturn = search.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(search.client) ? {
+  const clientReturn = 'canReturn' in loaderData && loaderData.canReturn && search.client ? {
     label: labels.backToBookings,
     fields: { client: search.client, ...bookingFilters, ...(search.page ? { page: search.page } : {}) },
     href: `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...bookingFilters, ...(search.page ? { booking_page: search.page } : {}) })}`,
