@@ -938,3 +938,17 @@ blocking findings require another pass.
      when payment fields disappear. Verify the other actor sees no draft.
 119. After 117, check the generated app's native return during an outage,
      then sign out or switch accounts and check receipt isolation.
+
+## Location and discovery
+
+120. After 8, replace raw dynamic breadcrumb segments with accessible
+     localized names. Use authorized route data where available and a
+     safe object type otherwise. Never render tokens, internal keys or
+     inaccessible names. Link only to real parent pages. Check Clients,
+     Engagements, Files versions, cases, account and nested Settings,
+     including generated profiles with optional modules turned off.
+121. After 8, audit the active Money and Engagements navigation during
+     scrolling, at 200% zoom and with Spanish labels. Verify keyboard,
+     touch and direct entry. Keep the location visible without crowding
+     the work area. Check that a menu can always be dismissed and that
+     users can reach the first and last activity from the current page.
