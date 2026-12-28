@@ -11,11 +11,11 @@ import { InternalLink as Link } from '../-internal-link'
 import type { PrincipalMovement } from '../../../../../server/finance-debts'
 import { detailQuery, type ObligationsContext } from '../../../../../components/finance-obligations-return'
 
-export function PrincipalForm({result, workspaceId, returnTo, obligationsKind, page, inline}: {
+export function PrincipalForm({result, workspaceId, returnTo, search = {}, page, inline}: {
  result: Awaited<ReturnType<typeof loadFinanceList>>
  workspaceId: string
  returnTo: string
- obligationsKind?: ObligationsContext['obligationsKind']
+ search?: ObligationsContext & { positionAsOf?: string }
  page: number
  inline?: {
   direction: 'in' | 'out'
@@ -29,7 +29,7 @@ export function PrincipalForm({result, workspaceId, returnTo, obligationsKind, p
  const pageLocale = useLocale()
  const navigate=useNavigate()
  const list=`/workspaces/${encodeURIComponent(workspaceId)}/finance/debts`
- const back=returnTo?`${list}/${returnTo}${detailQuery({obligationsKind})}`:list
+ const back=returnTo?`${list}/${returnTo}${detailQuery(search)}`:list
  const [blocked,setBlocked]=useState(false)
  const es=result.status==='ok'&&pageLocale==='es'
  const [draft,setDraft]=useState({accountId:'',direction:inline?.direction ?? 'in',amount:inline?.amount ?? '',effectiveOn:inline?.date ?? '',reference:'',reason:''})
@@ -38,7 +38,12 @@ export function PrincipalForm({result, workspaceId, returnTo, obligationsKind, p
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
  if(result.status!=='ok'||!result.data.canRead||!result.csrf)return <div><h1>Record principal movement</h1><p>Account information is unavailable or you do not have permission.</p>{inline && !blocked ? <button type="button" disabled={busy} onClick={inline.cancel}>{es?'Volver al préstamo':'Back to loan'}</button> : <Link href={back}>Back to debt</Link>}</div>
  const csrf=result.csrf; const operationKey=result.operationKey; const accounts=result.data.accounts; const workspaceIdNum=Number(workspaceId)
- const pageHref=(n:number)=>`${list}/movement?${new URLSearchParams({page:String(n),...(returnTo?{returnTo}:{}),...(obligationsKind?{obligationsKind}:{})})}`
+ const pageHref = (n: number) => {
+   const query = new URLSearchParams(detailQuery(search))
+   if (returnTo) query.set('returnTo', returnTo)
+   query.set('page', String(n))
+   return `${list}/movement?${query}`
+ }
  const field=(key:'amount'|'effectiveOn'|'reference'|'reason')=>({value:draft[key],disabled:busy,'aria-describedby':error?'movement-error':undefined,onChange:(event:{target:{value:string}})=>setDraft(current=>({...current,[key]:event.target.value}))})
  async function reviewDraft(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (busy) return

@@ -3202,6 +3202,22 @@ for (const app of ['root', 'generated-finance']) {
         await loanLink.click()
         await wait(page, `document.body.textContent.includes('Record principal repayment')`, 'principal repayment page missing')
         assert.equal(await page.locator('#record-principal-repayment').count(), 1)
+        if (app === 'root') {
+          const movement = page.getByRole('link', { name: 'Record a principal movement first' })
+          assert.equal(new URL(await movement.getAttribute('href'), origin).searchParams.get('obligationsCutoff'), '2024-11-30')
+          await movement.click()
+          await page.getByRole('link', { name: 'Back to debt', exact: true }).click()
+          await movement.click()
+          await page.locator('#accountId').selectOption(accountId)
+          await page.locator('#amount').fill('1.00')
+          await page.locator('#effectiveOn').fill('2024-12-04')
+          await page.locator('#reference').fill('Loan proceeds')
+          await page.locator('#reason').fill('Historical loan proceeds')
+          await page.locator('button[value="review"]').click()
+          await page.locator('button[value="save"]').click()
+          await movement.waitFor()
+          assert.equal(new URL(page.url()).searchParams.get('obligationsCutoff'), '2024-11-30')
+        }
         await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
         await wait(page, `document.querySelector('input[name="cutoff"]')?.value === '2024-11-30'`, 'loan return lost the cutoff')
 
