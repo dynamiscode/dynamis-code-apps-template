@@ -76,6 +76,23 @@ async function downloadFrom(page, trigger) {
   }
 }
 
+async function selectBalance(page, base, task, record) {
+  await go(page, base)
+  const trigger = page.getByRole('button', { name: 'Record', exact: true })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Record an operation' })
+  await dialog.getByRole('button', { name: 'Planned expenses, loans and accounts' }).click()
+  await dialog.getByRole('link', { name: 'Create account' }).focus()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await wait(page, `document.activeElement?.textContent === 'Record'`, 'Record did not regain focus')
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'New receivable or bill' }).click()
+  await dialog.getByRole('link', { name: task, exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByRole('main').getByRole('link', { name: record }).click()
+}
+
 async function createAccount(page, origin, workspace, { name, amount, date, reference = 'Opening evidence' }) {
   return action(page, 'create account', async () => {
     await go(page, `${origin}/workspaces/${workspace}/finance/accounts/new`)
@@ -971,6 +988,7 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Debt saved.') && document.body.textContent.includes('Debt supplier') && document.body.textContent.includes('12.34') && document.body.textContent.includes('We owe')`, 'opening debt was not created')
         const debtURL = page.url()
         await assertNoOverflow(page, 'debt detail overflows at 320px')
+        if (app === 'root') await selectBalance(page, base, 'Repay a loan', /Debt supplier/)
 
         await page.getByRole('link', { name: 'Record a principal movement first', exact: true }).click()
         await page.locator('#accountId').selectOption({ label: 'Debt cash · USD' })
@@ -2062,6 +2080,7 @@ for (const app of ['root', 'generated-finance']) {
           if (amount !== '40.00') await wait(page, `document.body.textContent.includes('Review before confirming')`, 'payment review missing')
         })
 
+        if (app === 'root') await selectBalance(page, base, 'Pay a bill', /Timber & <supply>/)
         await pay('20.00', '2020-01-03', 'Historical partial payment')
         assert.match(await page.locator('main').innerText(), /Due after payment\s+30\.00 USD/)
         await wait(page, `document.body.textContent.includes('Payable till')`, 'payment review did not identify account')
@@ -2484,6 +2503,7 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('form:has(input[name="expectedRevision"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Receipt recorded.')`, 'receipt not recorded')
         })
+        if (app === 'root') await selectBalance(page, `${origin}/workspaces/${workspace}/finance`, 'Collect a payment', /Receipt client/)
         await record('40.00', 'partial-1')
         await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')

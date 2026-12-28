@@ -101,7 +101,8 @@ function MoneyOverview() {
   const permissions = new Set(workspace?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
   const finance = features.has('finance')
-  const reports = workspace && moneyLinks(workspace, locale).more.find(item => item.href.endsWith('/reports'))
+  const money = workspace && moneyLinks(workspace, locale)
+  const reports = money?.destination('finance/reports')
   const base = `/workspaces/${encodeURIComponent(workspaceId)}`
   const { from = '', to = '', breakdown, currency } = Route.useSearch()
   const range = { from, to }
@@ -192,9 +193,10 @@ function MoneyOverview() {
         {reports && <Link className="py-2 text-sm underline" href={reports.href}>{reports.label}</Link>}
       </header>
       {finance && !can('finance_accounts:read') && <div className="flex flex-wrap gap-4 text-sm underline">
-        {can('finance_accounts:create') && <Link href={base + '/finance/accounts/new'}>{t('Create account','Crear cuenta')}</Link>}
-        {(can('suppliers:read') || can('suppliers:create')) && <Link href={base + '/finance/suppliers'}>{t('Suppliers','Proveedores')}</Link>}
-        {can('payables:read') && <Link href={base + '/finance/expected-expenses'}>{t('Expected expenses','Gastos previstos')}</Link>}
+        {(['finance/accounts/new', 'finance/suppliers', 'finance/expected-expenses'] as const).map(path => {
+          const item = money?.destination(path)
+          return item && <Link key={path} href={item.href}>{item.label}</Link>
+        })}
       </div>}
       {finance && can('finance_accounts:read') && (
         <section className="space-y-2">

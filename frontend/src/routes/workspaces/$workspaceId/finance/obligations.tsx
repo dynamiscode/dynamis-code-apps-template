@@ -92,9 +92,9 @@ function ObligationsPage() {
   useEffect(() => { setColumnPrefs(result.columns) }, [result.columns])
   const navigate = Route.useNavigate()
   const workspace = Route.useRouteContext().shell?.workspaces.find(w => String(w.id) === workspaceId)
-  const links = workspace ? moneyLinks(workspace, locale).more : []
-  const contextual = (path: string) => {
-    const item = links.find(link => link.href === base + '/' + path)
+  const money = workspace && moneyLinks(workspace, locale)
+  const contextual = (path: 'payables' | 'suppliers' | 'expected-expenses' | 'cards' | 'debts') => {
+    const item = money?.destination(`finance/${path}`)
     return item && <Link className="py-2 text-sm underline" href={item.href}>{item.label}</Link>
   }
   const collections = !search.cutoff && search.kind === 'receivables'
@@ -191,7 +191,7 @@ function ObligationsPage() {
             void navigate({ search: { kind } })
           }}>
             <option value="">{t('Payments due','Pagos por vencer y vencidos')}</option>
-            {links.some(item => item.href === base + '/receivables') && <option value="receivables">{t('Receivables','Por cobrar')}</option>}
+            {money?.destination('finance/receivables') && <option value="receivables">{t('Receivables','Por cobrar')}</option>}
             {Object.entries(kinds).map(([key,title]) => <option key={key} value={key}>{title}</option>)}
           </select>
         </label>
