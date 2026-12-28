@@ -74,6 +74,11 @@ function CustomerBookingsPage() {
     ? eligible(original) && (search.courtesy !== 'yes' || data.courtesy?.status === 'available')
     : reservation && reservation.id === search.reservation && (search.operation === 'cancel' || validMove))
   const back = new URLSearchParams({ workspace: workspace?.id ?? '' })
+  const backFocus = original && (reservation || upcoming.includes(original)) ? 'session-' + encodeURIComponent(original.id) : 'sessions-heading'
+  if (search.operation === 'reserve' && original && validReview && search.courtesy === 'yes') {
+    back.set('booking', original.id)
+    back.set('courtesy', 'yes')
+  }
   if (search.operation === 'move' && validMove && reservation && target) {
     back.set('booking', reservation.bookingId)
     back.set('reservation', reservation.id)
@@ -137,7 +142,7 @@ function CustomerBookingsPage() {
           {search.operation === 'reserve' && search.courtesy === 'yes' && <p className="mt-2">{t.complimentary}</p>}
           <form className="mt-4" noValidate onSubmit={(event) => { event.preventDefault(); void confirmOperation() }}><button className="min-h-11 rounded-md border border-input px-4" type="submit" disabled={busy}>{t.confirm} {search.operation === 'reserve' ? t.reserve : search.operation === 'cancel' ? t.cancel : t.move}</button></form>
         </> : <p className="mt-3">{t.unavailableSelection}</p>}
-        <p className="mt-3"><a className="underline" href={`/my-bookings?${back}#${original ? 'session-' + encodeURIComponent(original.id) : 'sessions-heading'}`}>{t.back}</a></p>
+        <p className="mt-3"><a className="underline" href={`/my-bookings?${back}#${backFocus}`}>{t.back}</a></p>
       </section>}
       <section className="mt-6" aria-labelledby="courtesy-heading"><h2 id="courtesy-heading" className="text-xl font-semibold">{t.courtesy}</h2><p>{t[data.courtesy.status]}{data.courtesy.bookingId && <> · <a className="underline" href={`#session-${encodeURIComponent(data.courtesy.bookingId)}`}>{t.source}</a></>}</p></section>
       {clientError(codeError)}
