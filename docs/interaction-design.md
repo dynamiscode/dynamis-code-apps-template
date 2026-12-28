@@ -64,6 +64,21 @@ and desktop views with long labels, empty sections and populated rows. Check
 column changes, comparison, exact amounts, actions and return. Mark untested
 paths pending.
 
+## Location and return
+
+- Use the active route and its authorized data for the current record.
+  If the name is unavailable, use a localized object type. Never turn a
+  URL parameter into visible text. Check direct entry, failed loads and
+  a switch between records. Only link to parents the app actually serves.
+- Keep the workspace name and active activity visible after the header
+  wraps. Check both languages at 320px, 640×320 and desktop. Scroll down
+  and reopen each menu after reaching its last item. Verify the first
+  choice is visible, Escape returns focus and no sticky control covers
+  the focused item. Test actual browser zoom separately from reflow.
+- Use one page title. Give each group a distinct purpose. Keep return
+  links reachable by keyboard and restore focus to the initiating action.
+  Test both the main app and the smallest starter that supports the route.
+
 ## Actions in compact lists
 
 For a new list or a change to an existing list, trace one real record at
