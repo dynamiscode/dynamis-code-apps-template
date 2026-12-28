@@ -72,6 +72,7 @@ type Entry struct {
 }
 
 type Input struct {
+	RequestID       string            `json:"-"`
 	Description     string            `json:"description"`
 	Direction       string            `json:"direction"`
 	AmountMinor     int64             `json:"amountMinor"`
@@ -149,6 +150,9 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	}
 	defer tx.Rollback()
 	entry, err := s.createInTx(ctx, tx, actor, workspace, input)
+	if err == nil && entry.ID == 0 && input.RequestID != "" {
+		return Entry{}, identity.ErrForbidden
+	}
 	if err != nil || entry.ID == 0 {
 		return Entry{}, err
 	}
@@ -159,6 +163,17 @@ func (s *Service) create(ctx context.Context, actor identity.Principal, workspac
 	}
 	if !readable {
 		return Entry{}, nil
+	}
+	if input.RequestID != "" {
+		// Re-read current values and visibility even when recovering an older creation.
+		entries, err := s.List(ctx, actor, workspace, ListFilter{Page: 1, Limit: 1, EntryID: entry.ID})
+		if errors.Is(err, identity.ErrForbidden) {
+			return Entry{}, nil
+		}
+		if err != nil || len(entries) == 0 {
+			return Entry{}, err
+		}
+		return entries[0], nil
 	}
 	return s.visibleEntry(ctx, actor, workspace, readPlan, entry)
 }
@@ -172,18 +187,26 @@ func (s *Service) CreateInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	return s.createInTx(ctx, tx, actor, workspace, input)
 }
 
-func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, input Input) (Entry, error) {
-	principal := actor
+func (s *Service) authorizeCreate(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
 	createPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:create")
 	if err != nil || !createPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
-		return Entry{}, identity.ErrForbidden
+		return identity.ErrForbidden
 	}
 	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
 	if err != nil {
-		return Entry{}, err
+		return err
 	}
 	if !available {
-		return Entry{}, identity.ErrForbidden
+		return identity.ErrForbidden
+	}
+	return nil
+}
+
+func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, input Input) (Entry, error) {
+	principal := actor
+	err := s.authorizeCreate(ctx, tx, actor, workspace)
+	if err != nil {
+		return Entry{}, err
 	}
 	if input.RefundOfEntryID != 0 {
 		if err := s.requireAllRefundsReadable(ctx, tx, actor, workspace); err != nil {
@@ -266,6 +289,17 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 			return Entry{}, ErrInvalidInput
 		}
 	}
+	if input.ClientID != nil {
+		if err := s.requireClientRead(ctx, tx, actor, workspace, *input.ClientID); err != nil {
+			return Entry{}, err
+		}
+	}
+	if input.RequestID != "" {
+		id, err := claimCreate(ctx, tx, workspace, actor.UserID, input)
+		if err != nil || id != 0 {
+			return Entry{ID: id, CreatedBy: actor.UserID}, err
+		}
+	}
 	currencies, err := currency.List(ctx, tx, workspace)
 	if err != nil {
 		return Entry{}, err
@@ -297,11 +331,6 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 		return Entry{}, ErrInvalidInput
 	} else if err != nil {
 		return Entry{}, err
-	}
-	if input.ClientID != nil {
-		if err := s.requireClientRead(ctx, tx, actor, workspace, *input.ClientID); err != nil {
-			return Entry{}, err
-		}
 	}
 	var categoryName string
 	if input.CategoryID != nil {
@@ -364,6 +393,11 @@ func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	err = tx.QueryRowContext(ctx, `INSERT INTO transactions_entries (workspace_id, direction, amount_minor, currency, payment_method, occurred_on, client_id, note, created_by, created_at, replaces_entry_id, refund_of_entry_id, category_id, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,0),NULLIF($12,0),$13,$14) RETURNING id`, workspace, entry.Direction, entry.AmountMinor, entry.Currency, entry.PaymentMethod, entry.OccurredOn, entry.ClientID, entry.Note, entry.CreatedBy, now.Format(time.RFC3339Nano), entry.ReplacesEntryID, entry.RefundOfEntryID, entry.CategoryID, entry.Description).Scan(&entry.ID)
 	if err != nil {
 		return Entry{}, err
+	}
+	if input.RequestID != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE transactions_create_receipts SET entry_id = $4 WHERE workspace_id = $1 AND user_id = $2 AND request_id = $3`, workspace, actor.UserID, input.RequestID, entry.ID); err != nil {
+			return Entry{}, err
+		}
 	}
 	if err := s.auth.RecordAuditInTx(ctx, tx, identity.AuditEvent{EventType: "transactions.entry.created", ActorUserID: principal.UserID, AuthMethod: principal.AuthMethod, WorkspaceID: workspace, TargetType: "transactions_entry", TargetKey: int64(entry.ID), Action: "transactions.entry.create", Outcome: "success", Metadata: "{}", CreatedAt: now}); err != nil {
 		return Entry{}, err

@@ -3478,6 +3478,45 @@
         ],
         "type": "object"
       },
+      "CheckTransactionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "checkOnly": {
+            "const": true,
+            "type": "boolean"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/TransactionRequestID"
+          }
+        },
+        "required": [
+          "checkOnly",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "CheckTransactionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "committed": {
+            "description": "False means unknown. A request may still be in flight.",
+            "type": "boolean"
+          },
+          "ok": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "committed",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "TransactionRequestID": {
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+        "type": "string"
+      },
       "CreateTransactionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3527,6 +3566,9 @@
           },
           "replacesEntryId": {
             "type": "string"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/TransactionRequestID"
           }
         },
         "required": [
@@ -38993,7 +39035,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateTransactionRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateTransactionRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CheckTransactionRequest"
+                  }
+                ]
               }
             }
           },
@@ -39004,11 +39053,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TransactionActionResult"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TransactionActionResult"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CheckTransactionResult"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Transaction recorded (entry is null when the creator cannot read it back)"
+            "description": "Transaction recorded or replayed (entry null without read access), or receipt checked"
           },
           "400": {
             "$ref": "#/components/responses/Problem"
@@ -39020,6 +39076,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
             "$ref": "#/components/responses/Problem"
           },
           "422": {

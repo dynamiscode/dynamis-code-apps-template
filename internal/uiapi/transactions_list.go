@@ -1,10 +1,13 @@
 package uiapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/transactions"
+	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
 // Transactions list contract (DCS-406): the browser returns only to
@@ -34,6 +38,7 @@ type transactionService interface {
 	UserDisplayNames(ctx context.Context, ids []identity.UserID) (map[identity.UserID]string, error)
 	ListSetup(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, request transactions.ListSetupRequest) (transactions.ListSetup, error)
 	Create(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input transactions.Input) (transactions.Entry, error)
+	CreateCommitted(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, key string) (bool, error)
 	Void(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, reason, kind string) (transactions.Entry, error)
 	Update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, input transactions.UpdateInput) (transactions.Entry, error)
 }
@@ -247,6 +252,8 @@ func (h *Handler) txnError(w http.ResponseWriter, r *http.Request, err error) {
 		writeProblem(w, http.StatusNotFound, "transaction-not-found", "The requested transaction was not found.", requestID(r))
 	case errors.Is(err, transactions.ErrActiveRefunds):
 		writeProblem(w, http.StatusConflict, "active-refunds", "Void this receipt's active refunds first, then try again.", requestID(r))
+	case errors.Is(err, usecases.ErrIdempotencyConflict):
+		writeProblem(w, http.StatusConflict, "idempotency_conflict", "The request ID was already used with different input.", requestID(r))
 	case errors.Is(err, transactions.ErrConflict):
 		writeProblem(w, http.StatusConflict, "edit-conflict", "This entry changed. Review the current value and retry your change.", requestID(r))
 	case errors.Is(err, identity.ErrForbidden):
@@ -558,7 +565,11 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, result)
 }
 
+var createRequestID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
 type createTransactionRequestJSON struct {
+	CheckOnly       bool   `json:"checkOnly"`
+	RequestID       string `json:"requestId"`
 	Description     string `json:"description"`
 	Direction       string `json:"direction"`
 	Amount          string `json:"amount"`
@@ -572,6 +583,30 @@ type createTransactionRequestJSON struct {
 	Note            string `json:"note"`
 	ReplacesEntryID string `json:"replacesEntryId"`
 	RefundOfEntryID string `json:"refundOfEntryId"`
+}
+
+func decodeCreateBody(r io.Reader) (createTransactionRequestJSON, error) {
+	var body createTransactionRequestJSON
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return body, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return body, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		return body, err
+	}
+	_, keyed := fields["requestId"]
+	_, check := fields["checkOnly"]
+	if keyed != (body.RequestID != "") || keyed && !createRequestID.MatchString(body.RequestID) ||
+		check != body.CheckOnly || check && (!keyed || len(fields) != 2) {
+		return body, transactions.ErrInvalidInput
+	}
+	return body, nil
 }
 
 type transactionActionResultJSON struct {
@@ -622,13 +657,22 @@ func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var body createTransactionRequestJSON
-	if !decodeTxnBody(w, r, &body) {
+	body, err := decodeCreateBody(http.MaxBytesReader(w, r.Body, 1<<16))
+	if err != nil {
+		h.txnError(w, r, transactions.ErrInvalidInput)
+		return
+	}
+	if body.CheckOnly {
+		committed, err := h.transactions.CreateCommitted(r.Context(), principal, workspaceID, body.RequestID)
+		if err != nil {
+			h.txnError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]bool{"ok": true, "committed": committed})
 		return
 	}
 	currencyCode := strings.ToUpper(strings.TrimSpace(body.Currency))
 	var amount int64
-	var err error
 	switch body.AmountMode {
 	case "", "decimal":
 		locale := body.AmountLocale
@@ -646,6 +690,7 @@ func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := transactions.Input{
+		RequestID:   body.RequestID,
 		Description: body.Description, Direction: body.Direction, AmountMinor: amount,
 		Currency: currencyCode, PaymentMethod: body.PaymentMethod, OccurredOn: body.OccurredOn, Note: body.Note,
 	}
