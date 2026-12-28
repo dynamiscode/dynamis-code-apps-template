@@ -164,7 +164,7 @@ starter-webmcp-smoke:
 	./scripts/starter-webmcp-smoke.sh
 
 accessibility-smoke:
-	cd frontend && node --test accessibility-origin-guard.test.mjs accessibility-smoke.test.mjs
+	cd frontend && node --test accessibility-origin-guard.test.mjs accessibility-smoke.test.mjs browser-smoke.test.mjs
 	./scripts/accessibility-smoke.sh
 
 browser-smoke: accessibility-smoke webmcp-smoke starter-webmcp-smoke browser-regression
