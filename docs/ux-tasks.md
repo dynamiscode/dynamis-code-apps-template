@@ -1340,3 +1340,33 @@ Six receivable journeys passed across the two profiles. Both reviewers
 rated board and balance/history 10/10 for these paths. Correction review
 scored 8/10 and 9/10 before task 172. A generated screenshot exposed
 the repeated breadcrumb label in 173.
+
+Both reviewers subsequently cleared 172 and 173. The generated
+320px review showed Money, Receivables and Receivable. The main and
+generated paid retry checks passed. Partial payment retry still needs
+its own browser check.
+
+## Preventing recurring failures
+
+The review of `origin/main..78cfafae` covered the subjects and file
+lists of 271 commits. There were 135 fixes, 92 documentation changes,
+23 test commits, 19 features, one refactor and one merge. File lists
+overlap. 104 touched the starter and 96 touched both the starter and
+`frontend/src`. These counts direct inspection. They do not measure
+defects or prove that the two implementations should always match.
+
+174. After 166, move wrapping, short-screen scrolling and action sizing
+     into the confirmation components. Reproduce with a second caller
+     without custom styles. Verify focus, safe dismissal and access to
+     both buttons in a short viewport across profiles.
+175. After 173, check deliberately identical UX sources in the existing
+     parity gate. Prove a missing or changed copy fails before browser
+     testing. Keep SDK-specific and templated differences explicit.
+176. After 169, give browser drivers a shared observable sign-in
+     readiness check. Exercise keyboard and standard sign-in without
+     reading private React properties. Preserve the separate test for
+     typing while scripts are delayed.
+177. After 164, switch account, workspace or parent on a mounted form.
+     Verify a missing draft cannot inherit the previous scope's values.
+     Preserve drafts for the original scope. Test missing storage,
+     re-entry, submit and discard without moving secrets into storage.
