@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import ts from 'typescript'
 
 const workspace = 'routes/workspaces/$workspaceId'
 const settings = `${workspace}/settings`
@@ -9,6 +10,69 @@ const shared = [
   `${settings}/ownership`, `${settings}/email`,
 ]
 const starter = '../../internal/scaffold/starter/'
+
+function literal(element, key) {
+  const attr = element.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.text === key)
+  const value = attr?.initializer
+  if (!value) return ''
+  const expr = ts.isJsxExpression(value) ? value.expression : value
+  return expr && ts.isStringLiteralLike(expr) ? expr.text.toLowerCase() : ''
+}
+
+const credentials = new Set([
+  'password', 'currentpassword', 'newpassword', 'passwordconfirmation', 'smtppassword',
+  'apikey', 'apisecret', 'apitoken', 'webhooksecret', 'secretaccesskey', 'clientsecret',
+  'csrf', 'csrftoken', 'reviewtoken', 'consequencetoken', 'setuptoken',
+])
+
+function unsafeForms(source) {
+  const file = ts.createSourceFile('forms.tsx', source, ts.ScriptTarget.Latest)
+  const lines = new Set()
+  function visit(node, form) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      if (!form || literal(form, 'method') === 'post') return
+      const name = literal(node, 'name').replace(/[-_]/g, '')
+      if (literal(node, 'type') === 'password' || credentials.has(name)) {
+        lines.add(file.getLineAndCharacterOfPosition(form.getStart(file)).line + 1)
+      }
+      return
+    }
+    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(file) === 'form') {
+      form = node.openingElement
+    }
+    ts.forEachChild(node, child => visit(child, form))
+  }
+  visit(file)
+  return [...lines]
+}
+
+test('only a literal POST on the enclosing form protects sensitive fields', () => {
+  expect(unsafeForms(`<>
+    <Input type="password" />
+    <form method="get"><input name="tokenId"/><input name="token_id"/><input name="query"/></form>
+    <form onSubmit={() => save()} method={'POST'}><Input name="apiKey"/></form>
+    <form data-method="post"><Input type='password'/></form>
+    <form method={method}><form.AppField name={'api_key'} /></form>
+    <form method="get"><input name="csrf" method="post"/></form>
+    <form>{ready && <input name="reviewToken"/>}</form>
+  </>`)).toEqual([5, 6, 7, 8])
+})
+
+test('new sensitive forms in the app and scaffold require native POST', () => {
+  const failures = []
+  for (const root of ['frontend/src', 'internal/scaffold/starter/base/frontend/src', 'internal/scaffold/starter/capabilities/*/app/frontend/src']) {
+    const files = new Bun.Glob(root + '/**/*.{tsx,tsx.tmpl}')
+    let count = 0
+    for (const path of files.scanSync(import.meta.dir + '/../..')) {
+      const source = readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
+      if (!/<form[\s>]/.test(source)) continue
+      count++
+      for (const line of unsafeForms(source)) failures.push(`${path}:${line}`)
+    }
+    expect(count, root).toBeGreaterThan(0)
+  }
+  expect(failures).toEqual([])
+})
 
 function checkPost(path, field) {
   test(`${path} uses native POST for ${field ?? 'all forms'}`, () => {
