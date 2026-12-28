@@ -59,6 +59,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
     bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
     book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
+    resumeBooking: 'Resume booking', discardDraft: 'Discard draft',
     invalidBooking: 'Enter a valid start time.',
     noDuration: 'This item has no duration.',
     outsideHours: 'The booking is outside working hours.',
@@ -97,6 +98,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
     bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
     book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
+    resumeBooking: 'Continuar reserva', discardDraft: 'Descartar borrador',
     invalidBooking: 'Introduce una hora de inicio válida.',
     noDuration: 'Este elemento no tiene duración.',
     outsideHours: 'La reserva está fuera del horario de trabajo.',
@@ -148,6 +150,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     return { ...result, roster, clients, followUps }
 {{else}}    return result
 {{end}}  },
+  remountDeps: ({ params }) => params.workspaceId,
   component: SchedulingPage,
 })
 
@@ -310,6 +313,17 @@ function SchedulingPage() {
     )
   }
 
+  const hasDraft = (id: string) => Boolean(bookingStart[id] || bookingEngagement[id] ||
+    (bookingEntry[id] ?? entries[0]?.id) !== entries[0]?.id)
+
+  const closeBooking = () => { setBookingResource(null); setError(null) }
+  const clearBooking = (id: string) => {
+    closeBooking()
+    setBookingEntry(({ [id]: _, ...rest }) => rest)
+    setBookingStart(({ [id]: _, ...rest }) => rest)
+    setBookingEngagement(({ [id]: _, ...rest }) => rest)
+  }
+
   const onBook = (event: FormEvent, resource: SchedulingResource) => {
     event.preventDefault()
     const entryId = bookingEntry[resource.id] ?? entries[0]?.id ?? ''
@@ -323,7 +337,7 @@ function SchedulingPage() {
           csrf,
         },
       }),
-      () => { setBookingResource(null); setBookingEntry((prev) => ({ ...prev, [resource.id]: entries[0]?.id ?? '' })); setBookingStart((prev) => ({ ...prev, [resource.id]: '' })); setBookingEngagement((prev) => ({ ...prev, [resource.id]: '' })) },
+      () => clearBooking(resource.id),
     )
   }
 
@@ -591,8 +605,8 @@ function SchedulingPage() {
 {{end}}
                   {canCreateBooking ? (
                     <>
-                      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
-                      <Dialog open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
+                      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{hasDraft(resource.id) ? labels.resumeBooking : labels.book}</Button>
+                      <Dialog open={bookingResource === resource.id} onClose={closeBooking} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
                         {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{error}</div> : null}
                       <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(e) => onBook(e, resource)}>
                         <input type="hidden" name="intent" value="book" />
@@ -619,7 +633,7 @@ function SchedulingPage() {
                           />
                         </div>
                         {engagements.length > 0 ? (
-                          <Collapsible trigger={labels.advanced} panelClassName="mt-3">
+                          <Collapsible trigger={labels.advanced} defaultOpen={Boolean(bookingEngagement[resource.id])} panelClassName="mt-3">
                             {engagementSelect({
                               id: `booking-new-engagement-${resource.id}`,
                               value: bookingEngagement[resource.id] ?? '',
@@ -629,7 +643,8 @@ function SchedulingPage() {
                         ) : null}
                         <div className="flex flex-wrap gap-2">
                           <Button type="submit" className="min-h-11" disabled={busy !== null}>{labels.book}</Button>
-                          <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => { setBookingResource(null); setError(null); setBookingEntry((prev) => ({ ...prev, [resource.id]: entries[0]?.id ?? '' })); setBookingStart((prev) => ({ ...prev, [resource.id]: '' })); setBookingEngagement((prev) => ({ ...prev, [resource.id]: '' })) }}>{labels.cancel}</Button>
+                          <Button type="button" variant="secondary" disabled={busy !== null} onClick={closeBooking}>{labels.cancel}</Button>
+                          {hasDraft(resource.id) ? <Button type="button" variant="ghost" disabled={busy !== null} onClick={() => clearBooking(resource.id)}>{labels.discardDraft}</Button> : null}
                         </div>
                       </form>
                       </Dialog>

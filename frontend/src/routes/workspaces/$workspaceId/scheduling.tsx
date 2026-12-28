@@ -75,6 +75,7 @@ const LABELS = withCommonLabels({
   invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
   bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
   book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
+  resumeBooking: 'Resume booking', discardDraft: 'Discard draft',
   invalidBooking: 'Enter a valid start time.',
   noDuration: 'This item has no duration.',
   outsideHours: 'The booking is outside working hours.',
@@ -112,6 +113,7 @@ const LABELS = withCommonLabels({
   invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
   bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
   book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
+  resumeBooking: 'Continuar reserva', discardDraft: 'Descartar borrador',
   invalidBooking: 'Introduce una hora de inicio válida.',
   noDuration: 'Este elemento no tiene duración.',
   outsideHours: 'La reserva está fuera del horario de trabajo.',
@@ -695,25 +697,27 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   {context.canCreateGroup && enabled ? <a href={`${base}?groupResource=${encodeURIComponent(resource.id)}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{labels.groupCreate}</a> : null}
 
                   {canCreateBooking ? (
-                    <>
-                      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={() => { setError(null); setBookingResource(resource.id) }}>{labels.book}</Button>
-                      <Dialog surface="panel" open={bookingResource === resource.id} onClose={() => { setBookingResource(null); setError(null) }} title={`${labels.book}: ${resource.name}`} closeLabel={labels.cancel} size="sm" preventClose={busy !== null}>
-                        {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
-                        {bookingResource === resource.id ? <BookEntryForm
-                        workspaceId={workspaceId}
-                        csrf={csrf}
-                        resourceId={resource.id}
-                        initialEntryId={entries[0]?.id ?? ''}
-                        entryOptions={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
-                        engagementOptions={engagements.length > 0 ? engagementOptions : null}
-                        labels={labels}
-                        zone={zone}
-                        disabled={busy !== null}
-                        onBook={bookMutation.mutate}
-                        onCancel={() => { setBookingResource(null); setError(null) }}
-                      /> : null}
-                      </Dialog>
-                    </>
+                    <BookEntryForm
+                      key={`${workspaceId}:${resource.id}`}
+                      open={bookingResource === resource.id}
+                      onOpen={() => { setError(null); setBookingResource(resource.id) }}
+                      resourceName={resource.name}
+                      workspaceId={workspaceId}
+                      csrf={csrf}
+                      resourceId={resource.id}
+                      initialEntryId={entries[0]?.id ?? ''}
+                      entryOptions={entries.map((entry) => ({ value: entry.id, label: entry.name }))}
+                      engagementOptions={engagements.length > 0 ? engagementOptions : null}
+                      labels={labels}
+                      zone={zone}
+                      disabled={busy !== null}
+                      onBook={(vars, reset) => bookMutation.mutate(vars, {
+                        onSuccess: ({ status }) => { if (status >= 200 && status < 300) reset() },
+                      })}
+                      onCancel={() => { setBookingResource(null); setError(null) }}
+                    >
+                      {bookingResource === resource.id && error ? <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{error}</div> : null}
+                    </BookEntryForm>
                   ) : null}
 
                   {context.canReadHours ? (
@@ -858,6 +862,10 @@ function LinkBookingForm(props: {
 }
 
 function BookEntryForm(props: {
+  open: boolean
+  onOpen: () => void
+  resourceName: string
+  children: ReactNode
   workspaceId: number
   csrf: string
   resourceId: string
@@ -867,7 +875,7 @@ function BookEntryForm(props: {
   labels: Record<string, string>
   zone: string
   disabled: boolean
-  onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) => void
+  onBook: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }, reset: () => void) => void
   onCancel: () => void
 }) {
   const { labels } = props
@@ -879,49 +887,60 @@ function BookEntryForm(props: {
         resourceId: props.resourceId,
         csrf: props.csrf,
         body: { entryId: value.entryId, start: value.start, engagementId: value.engagementId === '' ? null : value.engagementId },
-      })
+      }, () => form.reset())
     },
   })
     return (
-    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
-      <form.AppForm>
-        <input type="hidden" name="csrf" value={props.csrf} />
-        <input type="hidden" name="intent" value="book" />
-        <input type="hidden" name="resource_id" value={props.resourceId} />
-        <div>
-          <form.AppField name="entryId">
-            {(field) => (
-              <SelectField
-                id={`booking-entry-${props.resourceId}`} name="entry_id" required
-                label={labels.entry} labelClassName={formLabelClass} className={FIELD_CLASS}
-                items={props.entryOptions}
-              />
-            )}
-          </form.AppField>
-        </div>
-        <div>
-          <form.AppField name="start">
-            {(field) => (
-              <field.TextField
-                id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
-                label={`${labels.start} (${props.zone})`} labelClassName={formLabelClass} className={FIELD_CLASS}
-              />
-            )}
-          </form.AppField>
-        </div>
-        {props.engagementOptions !== null ? (
-          <Collapsible trigger={labels.advanced} panelClassName="mt-3">
-            <form.AppField name="engagementId">
-              {() => <ComboboxField id={`booking-new-engagement-${props.resourceId}`} name="engagement_id" label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS} items={props.engagementOptions ?? []} />}
-            </form.AppField>
-          </Collapsible>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <form.SubmitButton className="min-h-11" disabled={props.disabled}>{labels.book}</form.SubmitButton>
-          <Button type="button" variant="secondary" disabled={props.disabled} onClick={props.onCancel}>{labels.cancel}</Button>
-        </div>
-      </form.AppForm>
-    </form>
+    <>
+      <Button variant="secondary" size="sm" className="scheduling-js-only min-h-11 w-fit" onClick={props.onOpen}>
+        <form.Subscribe selector={state => state.isDefaultValue}>{empty => empty ? labels.book : labels.resumeBooking}</form.Subscribe>
+      </Button>
+      <Dialog surface="panel" closeOnBackdropClick open={props.open} onClose={props.onCancel} title={`${labels.book}: ${props.resourceName}`} closeLabel={labels.cancel} size="sm" preventClose={props.disabled}>
+        {props.children}
+        <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+          <form.AppForm>
+            <input type="hidden" name="csrf" value={props.csrf} />
+            <input type="hidden" name="intent" value="book" />
+            <input type="hidden" name="resource_id" value={props.resourceId} />
+            <div>
+              <form.AppField name="entryId">
+                {(field) => (
+                  <SelectField
+                    id={`booking-entry-${props.resourceId}`} name="entry_id" required
+                    label={labels.entry} labelClassName={formLabelClass} className={FIELD_CLASS}
+                    items={props.entryOptions}
+                  />
+                )}
+              </form.AppField>
+            </div>
+            <div>
+              <form.AppField name="start">
+                {(field) => (
+                  <field.TextField
+                    id={`booking-new-start-${props.resourceId}`} name="start" type="datetime-local" required
+                    label={`${labels.start} (${props.zone})`} labelClassName={formLabelClass} className={FIELD_CLASS}
+                  />
+                )}
+              </form.AppField>
+            </div>
+            {props.engagementOptions !== null ? (
+              <Collapsible trigger={labels.advanced} defaultOpen={Boolean(form.state.values.engagementId)} panelClassName="mt-3">
+                <form.AppField name="engagementId">
+                  {() => <ComboboxField id={`booking-new-engagement-${props.resourceId}`} name="engagement_id" label={labels.engagement} labelClassName={formLabelClass} className={FIELD_CLASS} items={props.engagementOptions ?? []} />}
+                </form.AppField>
+              </Collapsible>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <form.SubmitButton className="min-h-11" disabled={props.disabled}>{labels.book}</form.SubmitButton>
+              <Button type="button" variant="secondary" disabled={props.disabled} onClick={props.onCancel}>{labels.cancel}</Button>
+              <form.Subscribe selector={state => state.isDefaultValue}>
+                {empty => empty ? null : <Button type="button" variant="ghost" disabled={props.disabled} onClick={() => { form.reset(); props.onCancel() }}>{labels.discardDraft}</Button>}
+              </form.Subscribe>
+            </div>
+          </form.AppForm>
+        </form>
+      </Dialog>
+    </>
   )
 }
 
