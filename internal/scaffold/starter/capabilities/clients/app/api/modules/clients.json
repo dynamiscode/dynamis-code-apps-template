@@ -4,7 +4,7 @@
   "info": {
     "title": "Dynamis Code Apps Template API",
     "version": "1.0.0",
-    "description": "Stable v1 REST contract. Additive changes preserve authorization, ordering, errors, and side effects. Breaking changes require a new version or published migration window. Query collections use bounded filters, literal search, deterministic sorting, and opaque query-bound cursors. Errors use RFC 9457 Problem Details. See docs/api.md for the human-readable reference."
+    "description": "Stable v1 REST contract. Additive changes preserve authorization, ordering, errors, and side effects. Breaking changes require a new version or published migration window. Query collections use bounded filters, literal search, deterministic sorting, and opaque query-bound cursors. Errors use RFC 9457 Problem Details. See docs/contracts/api.md for the human-readable reference."
   },
   "paths": {
     "/api/v1/intake/{token}": {
@@ -2116,7 +2116,7 @@
       "ClientFilter": {
         "name": "filter",
         "in": "query",
-        "description": "Optional condition as field:operator:value. May repeat; conditions combine with AND. A field may repeat in REST v1. is_empty takes an empty value and matches absent, null, or empty values. Common text fields (displayName, email, phone, notes) take equals or contains. Custom fields are named by short ID. Text takes equals or contains, case-insensitive for ASCII letters. Number and date take equals, before, after, or between (value from,to, inclusive). createdAt and updatedAt accept RFC3339 timestamp values with equals, before, after, or between. Before and after are strict. Yes/no takes equals with true or false. Single choice takes equals with one or more comma-separated option IDs. Equals on a number compares canonical decimal text, so 10.0 matches 10. Operators are documented in docs/api.md.",
+        "description": "Optional condition as field:operator:value. May repeat; conditions combine with AND. A field may repeat in REST v1. is_empty takes an empty value and matches absent, null, or empty values. Common text fields (displayName, email, phone, notes) take equals or contains. Custom fields are named by short ID. Text takes equals or contains, case-insensitive for ASCII letters. Number and date take equals, before, after, or between (value from,to, inclusive). createdAt and updatedAt accept RFC3339 timestamp values with equals, before, after, or between. Before and after are strict. Yes/no takes equals with true or false. Single choice takes equals with one or more comma-separated option IDs. Equals on a number compares canonical decimal text, so 10.0 matches 10. Operators are documented in docs/contracts/api.md.",
         "schema": {
           "type": "string",
           "minLength": 1

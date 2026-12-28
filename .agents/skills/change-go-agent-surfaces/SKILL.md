@@ -5,8 +5,8 @@ description: Add or change Dynamis Code MCP tools or remote CLI commands while p
 
 # Change Go Agent Surfaces
 
-Read [AGENTS.md](../../../AGENTS.md), [API](../../../docs/api.md),
-[MCP](../../../docs/mcp.md), and [CLI](../../../docs/cli.md), then inspect the
+Read [AGENTS.md](../../../AGENTS.md), [API](../../../docs/contracts/api.md),
+[MCP](../../../docs/contracts/mcp.md), and [CLI](../../../docs/contracts/cli.md), then inspect the
 shared use case and contracts involved.
 
 ## Outcome

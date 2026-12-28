@@ -137,7 +137,7 @@ test("revision updates validate actual commits and preserve review evidence", ()
   const cases = [
     { name: "test-only", changes: { "internal/example_test.go": "updated" }, passes: true },
     { name: "workflow-only", changes: { ".github/workflows/check.yml": "updated" }, passes: true },
-    { name: "attested workflow tooling", changes: { ".githooks/pre-push": "updated", "Makefile": "updated", "docs/ux-review.md": "updated", "scripts/scaffold-smoke.sh": "updated", "scripts/webmcp-smoke.sh": "updated", "scripts/check-pr-ux-review.mjs": "updated" }, passes: true },
+    { name: "attested workflow tooling", changes: { ".githooks/pre-push": "updated", "Makefile": "updated", "docs/design/review.md": "updated", "scripts/scaffold-smoke.sh": "updated", "scripts/webmcp-smoke.sh": "updated", "scripts/check-pr-ux-review.mjs": "updated" }, passes: true },
     { name: "workflow tooling and UI", changes: { "Makefile": "updated", "frontend/src/routes/login.tsx": "updated" } },
     { name: "UX review tooling", changes: { "scripts/check-current-pr-ux-review.mjs": "updated", "scripts/ui-sdk-verify.mjs": "updated" }, passes: true },
     { name: "UX review tooling and UI", changes: { "scripts/ui-sdk-verify.mjs": "updated", "frontend/src/routes/login.tsx": "updated" } },

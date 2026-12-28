@@ -5,7 +5,7 @@ description: Design, change, or evaluate browser user journeys, navigation, layo
 
 # UX workflow
 
-Follow [UX standard](../../../docs/ux.md), [decision guide](../../../docs/ux-decisions.md), and [browser review](../../../docs/ux-review.md). Existing code is evidence, not proof of usability. Work within the repository's architecture, accessibility, authorization, and progressive-enhancement contracts.
+Follow [UX standard](../../../docs/design/interaction.md#design-for-the-task), [decision guide](../../../docs/design/interaction.md#decide-before-building), and [browser review](../../../docs/design/review.md). Existing code is evidence, not proof of usability. Work within the repository's architecture, accessibility, authorization, and progressive-enhancement contracts.
 
 Use quick checks during iteration. Follow the browser review gate for UX-path PRs, releases and requested reviews.
 
@@ -27,4 +27,4 @@ complement, not replace, review.
 
 1. Apply [evaluation](references/evaluation.md) from three perspectives: journey, interaction and visual hierarchy, and accessibility and implementation. Use the [worked review](references/review-example.md) to distinguish source findings from browser proof. When authorized, independent reviewers can own separate perspectives; otherwise record three distinct passes and state they are not independent.
 2. For the deep/release path, drive each affected journey in the real application. Review desktop and narrow screens and risk-relevant roles and states. Preserve SSR with hydrated JavaScript, accessible controls, keyboard/focus behavior, validation and error recovery; no-JavaScript operation is not required (ADR 0036). Use keyboard and applicable accessibility checks. Fix findings and repeat affected journeys.
-3. For the deep/release path, record revision, viewport, role, actions, outcomes, evidence, and unresolved findings as required by [browser review](../../../docs/ux-review.md). If rendered review is unavailable for that gate, report blocked; source inspection, screenshots alone, and automated tests do not establish usability. Ordinary fast PRs do not need a rendered record after every push.
+3. For the deep/release path, record revision, viewport, role, actions, outcomes, evidence, and unresolved findings as required by [browser review](../../../docs/design/review.md). If rendered review is unavailable for that gate, report blocked; source inspection, screenshots alone, and automated tests do not establish usability. Ordinary fast PRs do not need a rendered record after every push.

@@ -1,6 +1,6 @@
 ---- MODULE SignInMfa ----
 (*
-Browser sign-in when a second factor is enrolled (docs/authentication.md, "MFA and passkeys").
+Browser sign-in when a second factor is enrolled (docs/contracts/authentication.md, "MFA and passkeys").
 A login challenge is active, consumed (a factor was accepted), expired (5 minutes), or locked
 (5 failed attempts). Only an active challenge accepts a code.
 *)

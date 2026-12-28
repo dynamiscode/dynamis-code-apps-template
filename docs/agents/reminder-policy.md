@@ -10,5 +10,5 @@ When a spec or ticket introduces or changes reminders, record the decisions for:
 - Existing bookings, including whether and how to backfill reminders.
 
 Treat these as questions to resolve, not default behavior. For the current
-scheduling reminder policy, see [capabilities](../capabilities.md).
+scheduling reminder policy, see [capabilities](../template/capabilities.md).
 

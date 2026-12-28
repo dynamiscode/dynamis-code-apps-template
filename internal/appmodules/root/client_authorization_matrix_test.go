@@ -1391,7 +1391,7 @@ func TestClientAuthorizationIsolatesWorkspaces(t *testing.T) {
 					wantOwn = http.StatusForbidden
 				}
 				if surface.name == "appctl" {
-					wantOwn = 4 // exit status for not found, per docs/cli.md
+					wantOwn = 4 // exit status for not found, per docs/contracts/cli.md
 				}
 				ownWorkspace := f.a
 				beforeOwn := matrixRecords(t, f)

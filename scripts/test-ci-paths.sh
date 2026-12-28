@@ -49,14 +49,14 @@ while IFS='|' read -r case_name path web ux run docs full go checks scaffold con
   expect pull_request '' "$web" "$ux" "$run" "$docs" "$full" "$go" "$checks" "$scaffold" "$container" "$js"
 done <<'CASES'
 root docs|README.md|false|false|false|true|false|false|false|false|false|false
-docs only|docs/operations.md|false|false|false|true|false|false|false|false|false|false
+docs only|docs/operations/operations.md|false|false|false|true|false|false|false|false|false|false
 review screenshot|ux-evidence/old/a.png|false|false|false|true|false|false|true|false|false|false
 review notes|ux-evidence/run/evidence.md|false|false|false|true|false|false|true|false|false|false
 review archive|docs/ux-evidence/a.jpg|false|false|false|true|false|false|true|false|false|false
 review script|ux-evidence/test.js|true|true|true|false|false|false|false|false|false|false
 visual baseline|FIXTURE_FRONTEND/.storybook/visual-baselines/ui.png|true|true|true|false|false|false|true|false|false|true
 release version|VERSION|false|false|false|true|false|false|false|false|false|false
- scaffold guidance|docs/development.md|false|false|true|true|false|false|false|false|false|false
+ scaffold guidance|docs/development/development.md|false|false|true|true|false|false|false|false|false|false
 pr template|.github/pull_request_template.md|false|false|true|true|false|false|false|false|false|false
 browser helper|scripts/browser-lock.mjs|true|true|true|false|false|false|true|false|false|true
 frontend code|FIXTURE_FRONTEND/src/example.tsx|true|true|true|false|false|false|true|false|false|true
@@ -93,8 +93,8 @@ full_label="$work/full-label.json"
 printf '%s\n' '{"pull_request":{"labels":[{"name":"full-ci"}]}}' > "$full_label"
 case_name='full-ci label ignored for docs'
 git checkout -q --detach "$base"
-mkdir -p docs
-printf 'change\n' > docs/operations.md
+mkdir -p docs/operations
+printf 'change\n' > docs/operations/operations.md
 merge_pr
 expect pull_request "$full_label" false false false true false false false false false false
 

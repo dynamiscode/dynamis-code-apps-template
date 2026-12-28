@@ -208,9 +208,9 @@ scaffold-generate-smoke:
 # Excluded (CI-only): workflow-check, vuln-check, docker-smoke, accessibility-smoke,
 # webmcp-smoke, scaffold-smoke (full multi-app live smoke; see scaffold-generate-smoke),
 # browser-regression, and the Postgres job. browser-regression stays CI-only because it
-# needs the separate Playwright Chromium install (see docs/development.md) and drives
+# needs the separate Playwright Chromium install (see docs/development/development.md) and drives
 # real browser servers with a 15m timeout; run `make browser-regression` explicitly
-# after installing the driver. See docs/development.md.
+# after installing the driver. See docs/development/development.md.
 ci-local: frontend-deps lint test-unit race deps-check generate-check build secret-check migration-history-check scaffold-generate-smoke
 
 # fast-check is the default local verification: static/type checks, non-service

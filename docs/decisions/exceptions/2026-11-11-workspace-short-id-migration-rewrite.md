@@ -1,7 +1,7 @@
 # Exception: forward-only migrations rewritten for workspace short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)); applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)); applied
   migrations 000002 through 000016 and 000018 are rewritten in place. Issue #190
   extends the same rewrite to item keys: `items.id` becomes an integer key, and
   `item_events.item_id` and `public_links.item_id` become integer references.
@@ -26,7 +26,7 @@ KEY` on SQLite, `BIGINT GENERATED ALWAYS AS IDENTITY` on PostgreSQL) and every
 leave the `TEXT` workspace keys in the historical schema and add a conversion
 across sixteen tables. The issue accepts a reset of local development databases
 instead. Verification: the full suite passes on SQLite and on a fresh pinned
-PostgreSQL 14.24 container (see [capabilities](../../capabilities.md#workspace-short-id-evidence)).
+PostgreSQL 14.24 container (see [capabilities](../../template/verification-history.md#workspace-short-id-evidence)).
 
 Issue #193 extends the same in-place rewrite of migration 000002 to give
 `workspace_members`, `invitations`, and `api_tokens` integer keys. Their
@@ -46,7 +46,7 @@ databases need the same reset described below.
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - The migration runner renders the one dialect-specific fragment per driver and
   is covered by SQLite and PostgreSQL tests from a fresh database.
 
@@ -61,7 +61,7 @@ the release notes state the reset requirement. Review on or before 2027-02-09.
 - Issue #190 item-key extension: `go test -count=1 ./...` passed on SQLite;
   `go test -p 1 -count=1` passed on a fresh PostgreSQL 14.24 container for the
   items, sharing, database, maintenance, identity, portability, and files
-  packages. See [capabilities](../../capabilities.md#item-short-id-evidence).
+  packages. See [capabilities](../../template/verification-history.md#item-short-id-evidence).
 - `go test -count=1 ./...` passed on SQLite.
 - `POSTGRES_TEST_URL` set to a fresh PostgreSQL container, `go test -p 1 -count=1 ./...`
   passed.

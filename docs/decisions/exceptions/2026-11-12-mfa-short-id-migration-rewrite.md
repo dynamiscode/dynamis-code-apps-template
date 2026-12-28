@@ -1,7 +1,7 @@
 # Exception: forward-only migration 000015 rewritten for MFA passkey short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)); applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)); applied
   migration 000015 is rewritten in place. Its `mfa_passkeys` primary key changes
   from `TEXT` to an integer key. The `mfa_challenges` and `mfa_recovery_codes`
   keys, and the `sessions` columns in the same file, are unchanged.
@@ -26,7 +26,7 @@ ADR 0009 short ID under the `mfa_passkey` type code in list and removal response
 other table references `mfa_passkeys`, so the rewrite touches only that table. It follows
 the reset approach of the workspace exception
 ([2026-11-11-workspace-short-id-migration-rewrite](2026-11-11-workspace-short-id-migration-rewrite.md)).
-Verification is in [capabilities](../../capabilities.md#mfa-passkey-short-id-evidence).
+Verification is in [capabilities](../../template/verification-history.md#mfa-passkey-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -47,7 +47,7 @@ Verification is in [capabilities](../../capabilities.md#mfa-passkey-short-id-evi
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - The migration runner renders the integer key per driver and is covered by a
   SQLite schema test and an isolated PostgreSQL schema test from a fresh
   database.
@@ -63,4 +63,4 @@ the release notes state the reset requirement. Review on or before 2027-02-10.
 ## Verification
 
 - Verification results are recorded in
-  [capabilities](../../capabilities.md#mfa-passkey-short-id-evidence).
+  [capabilities](../../template/verification-history.md#mfa-passkey-short-id-evidence).

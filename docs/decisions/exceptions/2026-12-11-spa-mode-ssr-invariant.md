@@ -1,6 +1,6 @@
 # Exception: SPA mode in place of SSR-always
 
-- Profile and requirement: TanStack Start frontend — SSR service and SSR/BFF boundary ([ADR 0021](../0021-tanstack-start-frontend.md)); deferred trigger for SPA mode (START-22 / UNBLOCK-R6) in [capabilities ledger](../../capabilities.md#deferred-capabilities).
+- Profile and requirement: TanStack Start frontend — SSR service and SSR/BFF boundary ([ADR 0021](../0021-tanstack-start-frontend.md)); deferred trigger for SPA mode (START-22 / UNBLOCK-R6) in [capabilities ledger](../../template/capabilities.md#deferred-capabilities).
 - Status: proposed
 - Responsible owner: repository maintainer
 - Approving maintainer: not approved — unsigned draft prepared 2026-12-11; no approval text is recorded

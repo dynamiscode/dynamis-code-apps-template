@@ -3,21 +3,21 @@
 Check `git status` and preserve unrelated work. Use the [task index](docs/README.md)
 to open the relevant contract and skill. Trace callers and tests before editing.
 Implemented contracts, migrations and accepted [decisions](docs/decisions/README.md)
-take precedence over skills. Review against [coding standards](CODING_STANDARDS.md).
+take precedence over skills. Review against [coding standards](docs/development/standards.md).
 
 ## Boundaries
 
-- Follow [architecture](docs/architecture.md). Pass workspace scope explicitly.
+- Follow [architecture](docs/architecture/architecture.md). Pass workspace scope explicitly.
   Deny by default in shared policy. Never log or commit credentials, authorization
   headers, session or invitation values, connection strings or signed URLs.
 - MCP tools never access SQL or run arbitrary shell commands. Use SSE for
   one-way updates. Require measured bidirectional needs for WebSockets.
-  Require an accepted [capability trigger](docs/capabilities.md) before adding
+  Require an accepted [capability trigger](docs/template/capabilities.md) before adding
   an ORM, DI container, broker, cache, protocol or backend service.
 - Build browser UI in TanStack Start SSR with React, shadcn/ui and Vercel UI SDK
   (not Vercel AI SDK). Go pages and HTMX are migration sources only.
   Follow [ADR 0021](docs/decisions/0021-tanstack-start-frontend.md) and the
-  [private UI API](docs/private-ui-api.md). For AI follow
+  [private UI API](docs/contracts/private-ui-api.md). For AI follow
   [ADR 0029](docs/decisions/0029-ai-integration-amendment-proposed.md).
 - Record approved [exceptions](docs/decisions/exceptions/README.md) before
   deviating. Expired exceptions fail. Only record approval explicitly granted
@@ -25,18 +25,18 @@ take precedence over skills. Review against [coding standards](CODING_STANDARDS.
 
 ## Change triggers
 
-- Browser journeys: follow [interaction design](docs/interaction-design.md)
-  and use the [isolated fixture](docs/development.md#change-workflow).
+- Browser journeys: follow [interaction design](docs/design/interaction.md)
+  and use the [isolated fixture](docs/development/development.md#change-workflow).
   Keep synthetic fixtures out of production.
-  For shared controls check [navigation](docs/design-language.md#navigation-patterns)
+  For shared controls check [navigation](docs/design/visual-language.md#navigation-patterns)
   and test a second consumer. For meaningful changes use `ux-workflow` and
-  [UX review](docs/ux-review.md). For UI SDK work use `ui-sdk` and its
-  [installed documentation](docs/ui-sdk.md#sources-and-version-pin).
+  [UX review](docs/design/review.md). For UI SDK work use `ui-sdk` and its
+  [installed documentation](docs/design/ui-sdk.md#sources-and-version-pin).
 - Frontend server changes: sync starter counterparts in the same commit.
   After scaffold template edits run `make scaffold-smoke`.
-- Tests and CI: follow [test practices](docs/development.md#test-and-ci-practices).
+- Tests and CI: follow [test practices](docs/development/development.md#test-and-ci-practices).
   Run `make fast-check` by default, `make full-check` for releases.
 - PRs: run `make pre-pr` on a clean commit. Use the [PR template](.github/pull_request_template.md)
-  and [merge guidance](docs/development.md#pull-requests-and-merge-guidance).
+  and [merge guidance](docs/development/development.md#pull-requests-and-merge-guidance).
   Validate UX records locally for UX-path changes or when a record is present.
   In parallel worktrees leave CHANGELOG.md to merge or release aggregation.

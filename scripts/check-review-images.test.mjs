@@ -21,7 +21,7 @@ test("rejects tracked evidence even when referenced, allowing local captures and
   captures.push("ux-evidence/session/evidence.md", "docs/evidence/review.md");
   captures.push("ux-evidence/session/results.JSON", "docs/reviews/run.log");
   const assets = ["frontend/public/icon.png", "frontend/.storybook/visual-baselines/page.png",
-    "docs/ux-review.md", "docs/interaction-design.md", "ux-evidence/README.md"];
+    "docs/design/review.md", "docs/design/interaction.md", "ux-evidence/README.md"];
   for (const name of [...captures, ...assets]) {
     mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
     writeFileSync(path.join(root, name), name);

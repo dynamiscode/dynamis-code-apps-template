@@ -2,7 +2,7 @@ package identity
 
 import "testing"
 
-// Expected grants follow the workspace permissions table in docs/authentication.md.
+// Expected grants follow the workspace permissions table in docs/contracts/authentication.md.
 var authorizationMatrix = map[Permission][4]bool{
 	WorkspaceRead:     {true, true, true, true},
 	MembersRead:       {true, true, true, true},

@@ -15,7 +15,7 @@ parameter in `WWW-Authenticate`. The Go SDK (`auth` and `oauthex`, already in
 bearer API tokens, with read and write scopes enforced by the shared item use
 cases.
 
-No accepted trigger in [capabilities](../capabilities.md) covers MCP OAuth
+No accepted trigger in [capabilities](../template/capabilities.md) covers MCP OAuth
 discovery. This record is written against a maintainer request to demonstrate
 applicable SDK capabilities in the template, so the feature is optional and
 disabled unless an operator configures it. The maintainer accepted this trigger

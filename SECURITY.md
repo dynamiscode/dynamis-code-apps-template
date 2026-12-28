@@ -97,4 +97,4 @@ Exit 2 means the inventory or review is invalid or unavailable. A changed head
 or merge commit invalidates the review; rerun and reassess each finding. The
 command only reads GitHub data and never dismisses or modifies alerts.
 
-Release verification is documented in [docs/release.md](docs/release.md).
+Release verification is documented in [docs/template/release.md](docs/template/release.md).

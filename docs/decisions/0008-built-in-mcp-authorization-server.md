@@ -44,7 +44,7 @@ Benefits: any login method works with MCP, with no external identity provider
 and no OIDC dependency. Revocation is immediate, and no signing keys are managed.
 
 Costs: a new table set and migration (`000016`), with export, retention, and
-deletion obligations recorded in [data lifecycle](../data-lifecycle.md). Consent
+deletion obligations recorded in [data lifecycle](../contracts/data-lifecycle.md). Consent
 pages need localization and accessibility work. Expired-record pruning is not yet
 implemented and is tracked as follow-up.
 

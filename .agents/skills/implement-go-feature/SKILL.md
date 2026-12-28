@@ -6,7 +6,7 @@ description: Add or change an ordinary Dynamis Code Go vertical feature across s
 # Implement Go Feature
 
 Read [AGENTS.md](../../../AGENTS.md),
-[architecture](../../../docs/architecture.md), and the matching route in
+[architecture](../../../docs/architecture/architecture.md), and the matching route in
 [docs/README.md](../../../docs/README.md).
 
 ## Outcome
@@ -42,7 +42,7 @@ For browser changes follow [ux-workflow](../ux-workflow/SKILL.md).
 
 ## Verify and stop
 
-Run focused tests and the [applicable checks](../../../docs/development.md#checks).
+Run focused tests and the [applicable checks](../../../docs/development/development.md#checks).
 Stop on a contract conflict, missing workspace boundary, unclear
 destructive behavior, or missing canonical contract. Report blockers instead of
 inventing policy.

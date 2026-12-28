@@ -7,7 +7,7 @@
   `DATABASE_URL` for a single instance. The rule "PostgreSQL is required before
   multiple instances" is unchanged, and the full template is single-instance
   only. The minimal template, manual Compose, and the "SQLite: one instance"
-  guidance in [deployment](../../deployment.md) are unchanged.
+  guidance in [deployment](../../operations/deployment.md) are unchanged.
 - Status: accepted
 - Responsible owner: David Londono (@davidlondono)
 - Approving maintainer: David Londono (@davidlondono), approved 2026-11-13
@@ -34,7 +34,7 @@ are "recommended."
 - The one-click deploy schedules no backups.
 - No SQLite-to-PostgreSQL migration tool exists. Workspace export/import covers
   items only (1,000 records, 4 MiB) and omits memberships, audit events, and
-  credentials ([data lifecycle](../../data-lifecycle.md#portability)).
+  credentials ([data lifecycle](../../contracts/data-lifecycle.md#portability)).
 - Postgres connections are not TLS-enforced; the network layer encrypts them.
 - The full deploy is single-instance only.
 
@@ -44,8 +44,8 @@ These are planned for the docs follow-up described in #260 and are not in the
 repository yet:
 
 - The full template's docs label the deploy single-instance.
-- Backups and TLS are recommended in [deployment](../../deployment.md) and
-  [operations](../../operations.md), replacing the current "must" wording.
+- Backups and TLS are recommended in [deployment](../../operations/deployment.md) and
+  [operations](../../operations/operations.md), replacing the current "must" wording.
 - The minimal SQLite template remains the default one-click path.
 - The exception is linked from the deployment docs.
 

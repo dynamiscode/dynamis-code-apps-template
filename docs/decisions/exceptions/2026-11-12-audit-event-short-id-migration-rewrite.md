@@ -1,7 +1,7 @@
 # Exception: forward-only migration 000002 rewritten in place for audit event short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)); applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)); applied
   migration 000002 is rewritten in place to change `audit_events.id` from `TEXT`
   to an integer key. The `sessions` table in the same file is unchanged.
 - Status: accepted (approved by repository owner 2026-11-12)
@@ -27,7 +27,7 @@ identifiers is an open owner decision, so `sessions` keeps its `TEXT` key.
 
 The rewrite follows the reset approach of the earlier exceptions, including
 [2026-11-11-workspace-short-id-migration-rewrite](2026-11-11-workspace-short-id-migration-rewrite.md).
-Verification is in [capabilities](../../capabilities.md#audit-event-short-id-evidence).
+Verification is in [capabilities](../../template/verification-history.md#audit-event-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -41,7 +41,7 @@ Verification is in [capabilities](../../capabilities.md#audit-event-short-id-evi
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - `TestSQLiteAuditTablesUseIntegerPrimaryKeys` and
   `TestPostgresAuditTablesUseIntegerPrimaryKeys` check the key type on both databases.
 - `TestSQLiteAuditKeysAreNeverReused` checks that a deleted maximum audit key is not
@@ -56,4 +56,4 @@ the release notes state the reset requirement. Review on or before 2027-02-10.
 ## Verification
 
 - Verification results are recorded in
-  [capabilities](../../capabilities.md#audit-event-short-id-evidence).
+  [capabilities](../../template/verification-history.md#audit-event-short-id-evidence).

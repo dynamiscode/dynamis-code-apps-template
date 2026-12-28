@@ -8,7 +8,7 @@ export type OIDCInitiationOutcome =
   | { outcome: 'unavailable' }
 
 // Cookie names follow the DCS-357 callback contract in
-// docs/private-ui-api.md: oidc_flow/oidc_browser/oidc_state/oidc_verifier/
+// docs/contracts/private-ui-api.md: oidc_flow/oidc_browser/oidc_state/oidc_verifier/
 // oidc_nonce/oidc_return, set beside each other at transaction expiry. The
 // callback forwards them to Go and clears them on completion.
 const flowCookie = (name: string, value: string, expires: Date) =>

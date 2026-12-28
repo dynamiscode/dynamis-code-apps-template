@@ -1,7 +1,7 @@
 # Exception: forward-only migrations rewritten for audit, idempotency, and job keys
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)) and the
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)) and the
   ADR 0009 rule that a stored entity ID is an integer key with a short-ID public
   form ([ADR 0009](../0009-short-id-codec.md)). Applied migrations 000002
   (`audit_events`), 000003 (`idempotency_records`), 000010 (`background_jobs`),
@@ -72,7 +72,7 @@ grants are keyed in three different tables, so a two-value kind would let the
 same integer key from two tables collide. Each kind is the registered type code
 of its table. This needs owner approval.
 
-Verification is in [capabilities](../../capabilities.md#audit-and-idempotency-short-id-evidence).
+Verification is in [capabilities](../../template/verification-history.md#audit-and-idempotency-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -141,4 +141,4 @@ Review on or before 2027-02-11.
 ## Verification
 
 - Verification results are recorded in
-  [capabilities](../../capabilities.md#audit-and-idempotency-short-id-evidence).
+  [capabilities](../../template/verification-history.md#audit-and-idempotency-short-id-evidence).
