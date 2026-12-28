@@ -5,7 +5,7 @@ import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { SelectField, useAppForm } from '../../../../lib/app-form'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -335,13 +335,14 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
 }) {
   const labels = useLabels(LABELS)
   const [busy, setBusy] = useState(false)
+  const cancelRef = useRef<(() => void) | null>(null)
   const query = useQuery({ ...newEngagementOptions({ workspaceId }), retry: false })
   useEffect(() => {
     if (query.data?.status === 'signed-out') goToLogin(`/workspaces/${workspaceId}/engagements/new`)
   }, [query.data, workspaceId])
 
   return (
-    <Dialog surface="panel" open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+    <Dialog surface="panel" open closeOnBackdropClick onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
       {query.isPending ? <p role="status">{labels.loading}</p> : query.isError ? (
         <div role="alert">
           <p>{labels.loadFailed}</p>
@@ -355,7 +356,7 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
           search={{}}
           onClose={onClose}
           onCreated={onCreated}
-          onBusyChange={setBusy}
+          cancelRef={cancelRef} onBusyChange={setBusy}
         />
       ) : query.data.status === 'denied' ? <p role="alert">{labels.deniedBody}</p> : null}
     </Dialog>

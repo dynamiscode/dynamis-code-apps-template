@@ -4,9 +4,9 @@ import { Combobox } from '../../../../components/ui/combobox'
 import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useImperativeHandle, type Ref, useRef, useState, type MouseEvent } from 'react'
 import { useSelector } from '@tanstack/react-form'
-import { createFileRoute, Link, useBlocker, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient, useSuspenseQuery, type QueryClient } from '@tanstack/react-query'
 import { UserPlus } from 'lucide-react'
 import { z } from 'zod'
@@ -136,13 +136,14 @@ function NewEngagementPage() {
   return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
 }
 
-export function NewEngagementContent({ workspaceIdNum, loaderData, params, search, onCreated, onClose, onBusyChange }: {
+export function NewEngagementContent({ workspaceIdNum, loaderData, params, search, onCreated, onClose, cancelRef, onBusyChange }: {
   workspaceIdNum: number
   loaderData: NewEngagementView
   params: { workspaceId: string }
   search: { client?: string; q?: string; page?: number }
   onCreated?: () => void
   onClose?: () => void
+  cancelRef?: Ref<() => void>
   onBusyChange?: (busy: boolean) => void
 }) {
   const navigate = useNavigate()
@@ -156,6 +157,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
     newEngagementOptions({ workspaceId: workspaceIdNum, client: search.client, q: search.q, page: search.page }),
   )
   const data = queryData.status !== 'signed-out' ? queryData : loaderData
+  const rootData = getRouteApi('__root__').useLoaderData()
   const locale = useLocale()
   const initial = data.status === 'ok' ? data : null
   const labels = applyWorkspaceTerms(LABELS[locale], locale, initial?.context.workItemLabelSingular, initial?.context.workItemLabelPlural)
@@ -189,7 +191,9 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
-  const backHref = engagementsPath
+  const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
+  const backHref = canRead ? engagementsPath : workspacePath
+  const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
   const serverStages = data.status === 'ok' ? data.stages : []
 
   const form = useAppForm(busyFormOptions({
@@ -207,8 +211,8 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           const engagement = outcome.result.engagement
           // Write-only creators cannot read the list, so return them home.
           await navigate(engagement.id
-            ? { to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } }
-            : { to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
+            ? { ignoreBlocker: true, to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } }
+            : { ignoreBlocker: true, to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
         if (outcome.problem) {
@@ -246,35 +250,23 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   // first open stage), so an untouched form is clean.
   const dirty = useSelector(form.store, (state) =>
     state.values.name !== '' || state.values.clientId !== (initial?.selectedClient?.id ?? '') || state.values.stageId !== (initial?.stages[0]?.id ?? '') || state.values.notes !== '')
-  const showDirtyWarning = dirty && !busy && !submitted
-  // ROUTER-37: block client-side nav while dirty, surfacing the same discard
-  // dialog. The native beforeunload effect below stays the document-nav guard
-  // (enableBeforeUnload:false); clean/busy/submitted keeps showDirtyWarning
-  // false, so clean and post-success navigation stay free.
   const shouldBlockNav = useCallback(() => true, [])
   const blocker = useBlocker({
     shouldBlockFn: shouldBlockNav,
-    disabled: !showDirtyWarning || Boolean(onClose),
-    enableBeforeUnload: false,
+    disabled: !dirty || submitted || newClientOpen,
     withResolver: true,
   })
   useEffect(() => {
-    if (blocker.status === 'blocked') setConfirmDiscard(true)
-  }, [blocker.status])
+    if (blocker.status !== 'blocked') return
+    if (busy) blocker.reset()
+    else setConfirmDiscard(true)
+  }, [blocker, busy])
 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) { setAdvancedOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (confirmDiscard) keepRef.current?.focus() }, [confirmDiscard])
 
-  useEffect(() => {
-    if (!showDirtyWarning) return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [showDirtyWarning])
+  useImperativeHandle(cancelRef, () => onCancel)
 
   const stageContextQuery = useQuery({
     ...engagementStagesOptions({ workspaceId }),
@@ -287,31 +279,36 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }
 
   function guardDiscard(event: MouseEvent) {
-    if (!dirty || busy) return
+    if (!dirty && !(busy || newClientOpen)) return
     event.preventDefault()
-    setConfirmDiscard(true)
+    onCancel()
   }
 
   function onCancel() {
-    if (busy) return
-    if (onClose) { onClose(); return }
+    if (busy || newClientOpen) return
     if (dirty) { setConfirmDiscard(true); return }
-    void navigate({ to: '/workspaces/$workspaceId/engagements', params: { workspaceId: params.workspaceId } })
+    leave()
+  }
+
+  function leave() {
+    if (onClose) { onClose(); return }
+    void navigate({
+      to: canRead ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
+      params, ignoreBlocker: true,
+    })
   }
 
   function onDiscard(event: MouseEvent) {
+    event.preventDefault()
     setConfirmDiscard(false)
-    if (blocker.status === 'blocked') {
-      // Proceed to the blocked destination instead of the anchor's href.
-      event.preventDefault()
-      blocker.proceed()
-    }
+    if (blocker.status === 'blocked') blocker.proceed()
+    else leave()
   }
 
   function onKeepEditing() {
     setConfirmDiscard(false)
     if (blocker.status === 'blocked') blocker.reset()
-    nameRef.current?.focus()
+    requestAnimationFrame(() => nameRef.current?.focus())
   }
 
   const searchClients = useCallback(async (query: string) => {
@@ -344,7 +341,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
     const header = !onClose ? (
       <>
         <p>
-          <Link className="text-primary underline underline-offset-4" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
+          <a href={backHref} className="text-primary underline underline-offset-4">{backLabel}</a>
         </p>
         <div>
           <h1 className={headingPageClass}>{labels.create}</h1>
@@ -396,7 +393,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       {!onClose ? (
         <>
           <p>
-            <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a>
+            <a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{backLabel}</a>
           </p>
           <div>
             <h1 className={headingPageClass}>{labels.create}</h1>
@@ -438,7 +435,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       ) : null}
 
 
-      <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
+      <section inert={confirmDiscard} aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-card text-card-foreground'}>
         <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form className="flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
@@ -577,6 +574,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       </section>
       <NewClientDialog
         open={newClientOpen}
+        parentDraft={{ dirty, labels }}
         onClose={() => setNewClientOpen(false)}
         workspaceId={workspaceId}
         csrf={csrf}

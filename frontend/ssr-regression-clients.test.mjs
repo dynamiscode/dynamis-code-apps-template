@@ -76,6 +76,54 @@ after(async () => {
   await teardownHarness()
 })
 
+test('engagement draft survives panel dismissal until discarded', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const { id } = db.prepare('SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
+      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", id)
+      return id
+    })
+    const [context, page] = await openTab(origin, owner, { width: 1280 })
+    try {
+      await go(page, `${origin}/workspaces/${workspace}/engagements?q=Draft`)
+      await waitHydrated(page)
+      const list = page.url()
+      await page.getByRole('link', { name: 'Create engagement' }).first().click()
+      const name = page.locator('#engagement-name')
+      await name.fill('Draft')
+      await page.locator('#engagement-client').click()
+      await page.getByRole('button', { name: 'New client' }).click({ timeout: 5000 })
+      const client = page.locator('input[name="display_name"]')
+      await client.fill('Draft client')
+      await page.keyboard.press('Escape')
+      await page.getByText('Keep editing').click({ timeout: 4000 })
+      assert.equal(await client.inputValue(), 'Draft client')
+      await page.keyboard.press('Escape')
+      await page.getByText('Discard changes').click()
+      await client.waitFor({ state: 'hidden' })
+      assert.equal(await name.inputValue(), 'Draft')
+      assert.ok(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))))
+      for (const dismiss of [
+        () => page.getByRole('button', { name: 'Cancel' }).click(),
+        () => page.keyboard.press('Escape'),
+        () => page.getByRole('button', { name: 'Close', exact: true }).click(),
+        () => page.mouse.click(10, 200),
+      ]) {
+        await dismiss()
+        await page.getByText('Keep editing').click({ timeout: 4000 })
+        assert.equal(await name.inputValue(), 'Draft')
+        await page.locator('#engagement-name:focus').waitFor({ timeout: 4000 })
+      }
+      await page.keyboard.press('Escape')
+      await page.getByText('Discard changes').click()
+      await name.waitFor({ state: 'hidden' })
+      assert.equal(page.url(), list)
+    } finally {
+      await context.close()
+    }
+  })
+})
+
 test('SSR client context journey', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => db.prepare(`SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id)

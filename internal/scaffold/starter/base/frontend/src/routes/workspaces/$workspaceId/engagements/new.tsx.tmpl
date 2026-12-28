@@ -2,8 +2,8 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input } from '../../../../components/ui/input'
 import { Select } from '../../../../components/ui/select'
 import { Textarea } from '../../../../components/ui/textarea'
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
+import { useEffect, useImperativeHandle, type Ref, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { createFileRoute, useBlocker, useNavigate, getRouteApi, redirect } from '@tanstack/react-router'
 import { createNewEngagement, loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import { loadEngagementStages } from '../../../../server/engagement-stages'
 import { createNewClient } from '../../../../server/client-new'
@@ -114,11 +114,12 @@ function NewEngagementPage() {
   return <NewEngagementContent data={data} params={params} />
 }
 
-export function NewEngagementContent({ data, params, onClose, onCreated, onBusyChange }: {
+export function NewEngagementContent({ data, params, onClose, onCreated, cancelRef, onBusyChange }: {
   data: NewEngagementLoadResult
   params: { workspaceId: string }
   onClose?: () => void
   onCreated?: () => void
+  cancelRef?: Ref<() => void>
   onBusyChange?: (busy: boolean) => void
 }) {
   const rootData = rootApi.useLoaderData()
@@ -156,8 +157,18 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
   const [stageLookup, setStageLookup] = useState<{ active: boolean; open: boolean } | null>(null)
 
   useEffect(() => { onBusyChange?.(busy || quickBusy) }, [busy, quickBusy, onBusyChange])
-  const dirty = name !== '' || clientId !== '' || stageId !== '' || notes !== ''
-  const showDirtyWarning = dirty && !busy && !submitted
+  const dirty = name !== '' || clientId !== (initial?.selectedClient?.id ?? '') || stageId !== '' || notes !== '' || quickName !== ''
+  const navigate = useNavigate()
+  const blocker = useBlocker({
+    shouldBlockFn: () => true,
+    disabled: !dirty || submitted,
+    withResolver: true,
+  })
+  useEffect(() => {
+    if (blocker.status !== 'blocked') return
+    if (busy || quickBusy) blocker.reset()
+    else setConfirmDiscard(true)
+  }, [blocker, busy, quickBusy])
 
   useEffect(() => { setEnhanced(true) }, [])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -184,15 +195,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
     return () => { active = false }
   }, [data])
 
-  useEffect(() => {
-    if (!showDirtyWarning) return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [showDirtyWarning])
+  useImperativeHandle(cancelRef, () => onCancel)
 
   if (data.status === 'denied') {
     return (
@@ -209,19 +212,41 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
   const workspacePath = `/workspaces/${encodeURIComponent(params.workspaceId)}`
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
-  const backHref = engagementsPath
+  const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
+  const backHref = canRead ? engagementsPath : workspacePath
+  const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
 
   function guardDiscard(event: MouseEvent) {
-    if (!dirty || busy) return
+    if (!dirty && !(busy || quickBusy)) return
     event.preventDefault()
-    setConfirmDiscard(true)
+    onCancel()
   }
 
   function onCancel() {
     if (busy || quickBusy) return
-    if (onClose) { onClose(); return }
     if (dirty) { setConfirmDiscard(true); return }
-    window.location.href = backHref
+    leave()
+  }
+
+  function leave() {
+    if (onClose) { onClose(); return }
+    void navigate({
+      to: canRead ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
+      params, ignoreBlocker: true,
+    })
+  }
+
+  function onDiscard(event: MouseEvent) {
+    event.preventDefault()
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') blocker.proceed()
+    else leave()
+  }
+
+  function onKeepEditing() {
+    setConfirmDiscard(false)
+    if (blocker.status === 'blocked') blocker.reset()
+    requestAnimationFrame(() => nameRef.current?.focus())
   }
 
   async function reloadPicker(search: string, page: number) {
@@ -307,7 +332,10 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
         if (onCreated) { onCreated(); return }
         const engagement = outcome.result.engagement
         // Write-only creators cannot read the list, so return them home.
-        window.location.href = engagement.id ? engagementsPath : workspacePath
+        await navigate({
+          to: engagement.id ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
+          params, ignoreBlocker: true,
+        })
         return
       }
       if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
@@ -334,7 +362,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
   if (noOpenStage) {
     const header = !onClose ? (
       <>
-        <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a></p>
+        <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{backLabel}</a></p>
         <div><h1 className="text-2xl font-bold">{labels.create}</h1><p className="text-sm opacity-80">{labels.title}</p></div>
       </>
     ) : null
@@ -381,7 +409,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
     <div className="flex flex-col gap-6">
       {!onClose ? (
         <>
-          <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{labels.back}</a></p>
+        <p><a href={backHref} className="text-primary underline underline-offset-4" onClick={guardDiscard}>{backLabel}</a></p>
           <div><h1 className="text-2xl font-bold">{labels.create}</h1><p className="text-sm opacity-80">{labels.title}</p></div>
         </>
       ) : null}
@@ -402,7 +430,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
             <a
               href={backHref}
               className={buttonVariants({ variant: 'destructive', className: 'min-h-11' })}
-              onClick={() => setConfirmDiscard(false)}
+              onClick={onDiscard}
             >
               {labels.discard}
             </a>
@@ -410,7 +438,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
               ref={keepRef}
               type="button"
               variant="outline" className="min-h-11"
-              onClick={() => { setConfirmDiscard(false); nameRef.current?.focus() }}
+              onClick={onKeepEditing}
             >
               {labels.keepEditing}
             </Button>
@@ -419,7 +447,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, onBusyC
       ) : null}
 
 
-      <section aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-surface text-foreground'}>
+      <section inert={confirmDiscard} aria-labelledby="new-engagement-title" className={onClose ? undefined : 'rounded-md border border-border bg-surface text-foreground'}>
         <div className={onClose ? undefined : 'p-6 sm:p-8'}>
           <h2 id="new-engagement-title" className="sr-only">{labels.create}</h2>
           <form className="flex flex-col gap-4" noValidate onSubmit={(event) => void onSubmit(event)}>

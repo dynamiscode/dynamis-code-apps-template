@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useSelector } from '@tanstack/react-form'
 import { applyProblem, busyFormOptions, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { createNewClient } from '../../../../server/client-new'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, useBlocker } from '@tanstack/react-router'
 import { useLabels, type Locale } from '../../../../lib/locale'
 import { useFormDraft, clearStringDraft } from '../../../../lib/form-draft'
 import { goToLogin } from '../../../../lib/auth-redirects'
@@ -51,13 +51,14 @@ type FieldErrors = { displayName?: string; email?: string }
 
 const rootApi = getRouteApi('__root__')
 
-export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, returnTo }: {
+export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, returnTo, parentDraft }: {
   open: boolean
   onClose: () => void
   workspaceId: number
   csrf: string
   onCreated: (client: CreatedClient) => void
   returnTo?: string
+  parentDraft?: { dirty: boolean; labels: { unsaved: string; discard: string; keepEditing: string } }
 }) {
   const labels = useLabels(LABELS)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -146,13 +147,36 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   // close keeps it stored so it can be resumed, including after re-login.
   const cancelDialog = () => { if (draftKey) clearStringDraft(draftKey); form.reset(); setAdvancedOverride(null); onClose() }
   const advancedOpen = advancedOverride ?? Boolean(error || advancedFilled)
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const keepRef = useRef<HTMLButtonElement>(null)
+  const dirty = Object.values(values).some(Boolean)
+  const blocker = useBlocker({
+    shouldBlockFn: () => true,
+    disabled: !open || !parentDraft || (!dirty && !parentDraft.dirty),
+    withResolver: true,
+  })
+  const confirming = confirmCancel || blocker.status === 'blocked'
+  useEffect(() => { if (confirming) keepRef.current?.focus() }, [confirming])
+
+  function requestClose(close: () => void) {
+    if (busy) return
+    if (parentDraft && dirty) { setConfirmCancel(true); return }
+    close()
+  }
+
+  function keepEditing() {
+    if (blocker.status === 'blocked') blocker.reset()
+    setConfirmCancel(false)
+    requestAnimationFrame(() => nameRef.current?.focus())
+  }
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={confirming ? keepEditing : () => requestClose(onClose)}
       title={labels.newClient}
       surface="panel"
+      closeOnBackdropClick={Boolean(parentDraft)}
       titleId={ids.title}
       closeLabel={labels.close}
       size="sm"
@@ -160,6 +184,19 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
       initialFocusRef={nameRef}
     >
 
+        {confirming && parentDraft ? (
+          <div role="alertdialog" aria-labelledby={ids.title + '-discard'} className="space-y-3">
+            <h2 id={ids.title + '-discard'}>{parentDraft.labels.unsaved}</h2>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={buttonVariants({ variant: 'destructive' })} onClick={() => {
+                setConfirmCancel(false)
+                cancelDialog()
+                if (blocker.status === 'blocked') blocker.proceed()
+              }}>{parentDraft.labels.discard}</button>
+              <button ref={keepRef} type="button" className={buttonVariants({ variant: 'outline' })} onClick={keepEditing}>{parentDraft.labels.keepEditing}</button>
+            </div>
+          </div>
+        ) : null}
         {error ? (
           <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
             <span>{error}</span>
@@ -172,7 +209,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
           </div>
         ) : null}
 
-        <form className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+        <form inert={confirming} className="flex flex-col gap-4" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
           <input type="hidden" name="csrf" value={csrf} />
           <div className={formFieldClass}>
             <label htmlFor={ids.name} className={formLabelClass}>{labels.displayName}</label>
@@ -262,7 +299,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
             <button type="submit" className={buttonVariants({ variant: 'default', className: 'min-h-11' })} disabled={busy} aria-busy={busy || undefined}>
               {labels.create}
             </button>
-            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={cancelDialog}>
+            <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} disabled={busy} onClick={() => requestClose(cancelDialog)}>
               {labels.cancel}
             </button>
             {busy ? <span role="status" aria-live="polite" className="text-sm">{labels.saving}</span> : null}

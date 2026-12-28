@@ -7,7 +7,7 @@ import { badgeVariants } from '../../../../components/ui/badge'
 import { Select } from '../../../../components/ui/select'
 import { Input as ShadcnInput, InputClear, InputGroup } from '../../../../components/ui/input'
 import { buttonVariants } from '../../../../components/ui/button'
-import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { Dialog } from '../../../../components/ui/dialog'
 import { loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
@@ -205,6 +205,7 @@ function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
+  const cancelRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     let active = true
@@ -219,11 +220,11 @@ function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
   }, [workspaceId, attempt])
 
   return (
-    <Dialog open onClose={onClose} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
+    <Dialog open onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
       {failed ? (
         <div role="alert"><p>{labels.loadFailed}</p><button type="button" onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</button></div>
       ) : data ? (
-        <NewEngagementContent data={data} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} onBusyChange={setBusy} />
+        <NewEngagementContent data={data} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} cancelRef={cancelRef} onBusyChange={setBusy} />
       ) : <p role="status">{labels.loading}</p>}
     </Dialog>
   )
