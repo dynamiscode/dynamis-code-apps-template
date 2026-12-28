@@ -121,7 +121,7 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, 'http://proxy.invalid').pathname
     const creating = request.method === 'POST' && pathname.endsWith('/finance/receivables')
-    if (dropCorrection.denyLookup && /\/clients(?:\/[^/]+\/detail)?$/.test(pathname)) {
+    if (dropCorrection.denyLookup && /\/clients(?:\?.*\bq=|\/[^/]+\/detail$)/.test(request.url)) {
       response.writeHead(403)
       response.end()
       return
@@ -2343,14 +2343,14 @@ for (const app of ['root', 'generated-finance']) {
           const listURL = `${origin}/workspaces/${workspace}/finance/receivables`
           await go(page, listURL)
           await page.getByText('Filter by client', { exact: true }).click()
-          await page.locator('select[name="age"]').selectOption('30')
+          await page.locator('select[name="status"]').selectOption('open')
           dropCorrection.denyLookup = true
           await page.getByRole('searchbox', { name: 'Search by name' }).fill('Receivable')
           await page.getByText('Clients unavailable').waitFor()
           dropCorrection.denyLookup = false
           await page.getByRole('button', { name: 'Retry', exact: true }).click()
           await page.getByRole('button', { name: /Receivable client/ }).click()
-          assert.equal(await page.locator('select[name="age"]').inputValue(), '30')
+          assert.equal(await page.locator('select[name="status"]').inputValue(), 'open')
           const chosen = await page.locator('input[name="clientId"]').inputValue()
           assert.ok(chosen)
           await page.locator('#engagement').selectOption({ index: 1 })
