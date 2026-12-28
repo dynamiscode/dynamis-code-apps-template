@@ -17,7 +17,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -634,8 +634,10 @@ function WorkspaceMembersPage() {
           </Link>
         ) : undefined}
       />
-      <p className={MUTED_TEXT}>{labels.roleHelp}</p>
-      {members.canTransfer ? <p className={MUTED_TEXT}>{labels.transferConsequence}</p> : null}
+      <details className="text-sm">
+        <summary className="min-h-11 cursor-pointer content-center font-medium">{locale === 'es' ? 'Cómo funcionan los roles' : 'How roles work'}</summary>
+        <p className={MUTED_TEXT}>{labels.roleHelp}</p>
+      </details>
       {members.pendingOwnership === 'outgoing' ? (
         <p role="status" className="text-sm">
           {labels.pendingOutgoing}
@@ -674,7 +676,7 @@ function WorkspaceMembersPage() {
         </ul>
       ) : null}
       <div className="flex flex-wrap items-end gap-3">
-        <ServerColumnSelector
+        {members.members.length > 0 && <ServerColumnSelector
           workspaceId={workspaceId}
           listKey="members"
           csrf={data.csrf}
@@ -684,7 +686,7 @@ function WorkspaceMembersPage() {
           locale={locale}
           panelId="members-columns"
           onColumnsChange={setColumnPrefs}
-        />
+        />}
         <form method="get" action={pagePath}>
           <label htmlFor="member-search" className="block font-medium">{labels.search}</label>
           <Input id="member-search" name="q" type="search" defaultValue={search.q ?? ''} placeholder={labels.searchPlaceholder} className="mt-1 min-h-11" />
@@ -750,17 +752,17 @@ function WorkspaceMembersPage() {
       ) : (
         <>
         <p id="members-table-scroll" className="sr-only">{labels.tableScroll}</p>
-        <div className="max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
-          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
+        <div className="@container max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
+          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} [overflow-wrap:anywhere] [&_td]:align-top [&_thead_a]:whitespace-nowrap @max-3xl:block @max-3xl:[&_thead]:block @max-3xl:[&_thead_tr]:flex @max-3xl:[&_thead_tr]:flex-wrap @max-3xl:[&_thead_th]:p-1! @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_td]:block @max-3xl:[&_td]:py-1! @max-3xl:[&_tbody_tr]:py-3`}>
             <caption className="sr-only">{labels.title}</caption>
             <thead>
               <tr>
                 {table.getHeaderGroups()[0]?.headers.map((header) => (
-                  <th key={header.id} scope="col" aria-sort={seededSorting[0]?.id === header.column.id ? (seededSorting[0].desc ? 'descending' : 'ascending') : undefined}>
+                  <th key={header.id} scope="col" className={header.column.id === 'id' ? '@max-3xl:sr-only' : undefined} aria-sort={seededSorting[0]?.id === header.column.id ? (seededSorting[0].desc ? 'descending' : 'ascending') : undefined}>
                     {header.column.id === 'id' ? (
                       <table.FlexRender header={header} />
                     ) : (
-                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} className="inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                      <Link to="/workspaces/$workspaceId/settings/members" params={{ workspaceId: String(workspaceId) }} search={sortSearch(search, header.column.id)} className="inline-flex min-h-11 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                         <table.FlexRender header={header} />
                         {seededSorting[0]?.id === header.column.id ? (
                           seededSorting[0].desc ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />
@@ -771,7 +773,7 @@ function WorkspaceMembersPage() {
                     )}
                   </th>
                 ))}
-                <th scope="col"><span className="sr-only">{labels.actions}</span></th>
+                <th scope="col" className="@max-3xl:sr-only"><span className="sr-only">{labels.actions}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -786,10 +788,12 @@ function WorkspaceMembersPage() {
                   members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
                 const showRemoveForm =
                   members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
                   <tr key={member.id}>
-                    {row.getAllCells().map((cell) => (
-                      <td key={cell.id} className="[overflow-wrap:anywhere]">
+                    {row.getAllCells().map((cell, index) => (
+                      <td key={cell.id} className={cell.column.id === 'email' ? 'font-semibold' : cell.column.id === 'role' ? 'whitespace-nowrap' : undefined}>
+                        <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{columns[index]?.label}: </span>
                         <table.FlexRender cell={cell} />
                       </td>
                     ))}
@@ -803,7 +807,7 @@ function WorkspaceMembersPage() {
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (
-                                  <Badge key={name} >
+                                  <Badge key={name} className="max-w-full whitespace-normal">
                                     {name}
                                   </Badge>
                                 ))}
@@ -811,23 +815,35 @@ function WorkspaceMembersPage() {
                             )}
                           </p>
                         ) : null}
-                        {showRoleForm ? (
-                          <MemberRoleForm member={member} labels={labels} subject={subject} onRoleChange={submitRoleChange} />
-                        ) : null}
-                        {showRemoveForm ? (
-                          <MemberRemoveForm member={member} labels={labels} subject={subject} onRemove={submitRemove} />
-                        ) : null}
-                        {members.canTransfer && member.role !== 'owner' && !isSelf ? (
-                          <Link
-                            to="/workspaces/$workspaceId/settings/ownership"
-                            params={{ workspaceId: String(workspaceId) }}
-                            search={{ memberId: String(member.id) }}
-                            className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
-                            data-webmcp-tool="ownership-transfer-v1"
-                            data-webmcp-id={member.shortId}
-                          >
-                            {labels.transfer}
-                          </Link>
+                        {showRoleForm || showRemoveForm || showTransfer ? (
+                          <details>
+                            <summary className="min-h-11 cursor-pointer content-center font-medium underline underline-offset-4">
+                              {locale === 'es' ? 'Gestionar acceso' : 'Manage access'}<span className="sr-only"> · {member.email}</span>
+                            </summary>
+                            <div className="mt-2 flex flex-col gap-4">
+                              {showRoleForm ? (
+                                <MemberRoleForm member={member} labels={labels} subject={subject} onRoleChange={submitRoleChange} />
+                              ) : null}
+                              {showRemoveForm ? (
+                                <MemberRemoveForm member={member} labels={labels} subject={subject} onRemove={submitRemove} />
+                              ) : null}
+                              {showTransfer ? (
+                                <>
+                                  <p className="text-sm text-muted-foreground">{labels.transferConsequence}</p>
+                                  <Link
+                                    to="/workspaces/$workspaceId/settings/ownership"
+                                    params={{ workspaceId: String(workspaceId) }}
+                                    search={{ memberId: String(member.id) }}
+                                    className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}
+                                    data-webmcp-tool="ownership-transfer-v1"
+                                    data-webmcp-id={member.shortId}
+                                  >
+                                    {labels.transfer}
+                                  </Link>
+                                </>
+                              ) : null}
+                            </div>
+                          </details>
                         ) : null}
                       </div>
                     </td>

@@ -157,6 +157,46 @@ test('SSR generated Stripe webhook ingress', { timeout: 900_000 }, async t => {
   }
 })
 
+for (const app of ['root', 'generated']) {
+  test(`SSR members keep sorting and actions visible in ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const db = new DatabaseSync(dbPath)
+      let workspace
+      try {
+        workspace = db.prepare('SELECT workspace_id FROM workspace_members WHERE role = ?').get('owner').workspace_id
+        db.prepare("UPDATE users SET email = ? WHERE email <> ?").run('long.team.member.with.an.extremely.long.email.address@example.com', owner)
+      } finally {
+        db.close()
+      }
+      const url = `${origin}/workspaces/${workspace}/settings/members`
+      const [context, page] = await contextPage(360, 812)
+      try {
+        await signIn(page, origin)
+        await page.goto(url)
+        const remove = page.locator('[data-webmcp-tool="member-remove-v1"]')
+        const manage = page.locator('tbody summary')
+        await manage.press('Enter')
+        await remove.waitFor()
+        assert.equal(await remove.count(), 1)
+        assert.equal(await remove.locator('input[name="confirm_remove"]').count(), 1)
+        await assertNoOverflow(page, 'members overflow at 360px')
+        assert.ok(await remove.evaluate(form => form.getBoundingClientRect().right <= innerWidth))
+        const emailSort = page.locator('th[aria-sort="ascending"] a')
+        assert.ok((await emailSort.boundingBox()).height >= 44)
+        await emailSort.click()
+        await page.locator('th[aria-sort="descending"]').waitFor()
+        await page.goto(url + '?q=no-such-address')
+        assert.equal(await page.getByRole('button', { name: 'Columns' }).count(), 0)
+        await page.getByRole('link', { name: 'Clear filters' }).click()
+        await manage.waitFor()
+        assert.equal(await remove.isVisible(), false)
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+}
+
 test('SSR workspace export limit', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)

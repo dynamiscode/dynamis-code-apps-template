@@ -29,6 +29,9 @@ for (const label of (process.env.WEBMCP_BROWSERS || 'chrome').split(',').map((na
         const target = document.querySelector(`[data-webmcp-tool="${name}"]`)
         return target && Object.keys(target).some((key) => key.startsWith('__reactProps$'))
       }, name, { timeout: 120000 })
+      if (path.endsWith('/settings/members')) {
+        await page.locator(`details:has([data-webmcp-tool="${name}"]) > summary`).first().click()
+      }
       if (name === 'member-role-update-v1') {
         const form = page.locator('[data-webmcp-tool="member-role-update-v1"]').first()
         const role = form.locator('select[name="role"]')

@@ -127,7 +127,7 @@ export function useWebMCP(): void {
     }
     update()
     const observer = new MutationObserver(update)
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-webmcp-tool', 'data-webmcp-id', 'hidden', 'inert', 'disabled', 'class', 'style'] })
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-webmcp-tool', 'data-webmcp-id', 'hidden', 'open', 'inert', 'disabled', 'class', 'style'] })
     return () => { observer.disconnect(); for (const controller of registered.values()) controller.abort() }
   }, [])
 }
