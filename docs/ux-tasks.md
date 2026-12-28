@@ -531,3 +531,26 @@ switches and a failed list refresh still need browser evidence for task 38.
   Independent review of the patches, captures and test results rated the
   purchase and result changes 8/10 usability, 9/10 clarity and 8/10 recovery.
   The rating applies only while mounted. Check a delayed purchase separately.
+
+## Settings list audit
+
+76. After 35, test Members at 360px with a long email and multiple roles.
+    Its actions sit beyond the identity columns and its headers contain sort
+    links. Keep the member, access level and permitted actions together.
+    Make sorting visible in narrow mode without leaving clipped header links
+    in the tab order. Preserve server sorting, paging and column preferences.
+    When no members match, hide Columns and give one clear path back.
+    Test self, owner, restricted and removable members in both apps.
+77. After 76, apply the same pattern to Invitations and Managed workspaces.
+    Distinguish pending, expired and revoked invitations without relying on
+    color. Preserve copy, resend and revoke gates and keep the exact person
+    and workspace visible at confirmation. Test long emails and no rows.
+78. After 76, test Audit and Webhook deliveries. Show event, outcome and
+    time together. Keep technical identifiers selectable and details reachable
+    without panning. Preserve filters, pagination, replay authorization and
+    return focus. Exercise denied details and a changed delivery status.
+79. After 55 and 56, check narrow tables with long localized numeric values,
+    empty cells, zoom and keyboard comparison mode. Verify that moving from
+    narrow comparison to desktop does not leave a redundant tab stop. Inspect
+    generated capability boundaries before using the table outside Finance.
+    Avoid route-specific selectors in shared styles.
