@@ -36,6 +36,22 @@ Each item below blocks release qualification (13). All six can start independent
 | 18 | Resume invitation review after verification | None | In the original browser resume the offer. On a new device explain how to reopen it. Never place tokens in a return URL or accept on login. |
 | 19 | Separate setup from declining an invitation | None | Keep grants visible. Show only usable setup controls. Confirm decline by workspace name and allow cancellation without losing input. Announce pending actions, prevent conflicts and focus failures in both locales. |
 
+## Team and administration audit
+
+These checks are part of release qualification (13). Start from an authorized
+workspace, repeat with limited access and verify that the server still enforces
+the permissions independently of the controls.
+
+| ID | Outcome | Depends on | Observable acceptance |
+|---|---|---|---|
+| 20 | Edit the actual notification preference | None | Start with delivery disabled. Switching types shows each saved setting. A failed save retains the attempted choice without changing the saved summary. |
+| 21 | Review the specific role change | None | Identify member, workspace, existing and proposed roles before consent. Block unchanged submissions. Reverting, changing the role again or saving clears consent. |
+| 22 | Explain invitation expiry | None | Offer seven days as 10080 minutes. Restore custom values including 1 and 43200. Reject invalid input and omit an intentionally empty lifetime. |
+| 23 | Distinguish viewing from managing | None | Identify read-only descendants. Keep them available for inspection and absent from preset application. Check restricted direct entry and a change of access. |
+| 24 | Choose a managed target deliberately | None | No Back link to the current overview. Preset application names a valid destination or offers a meaningful target choice with zero, one and several eligible workspaces. |
+| 25 | Confirm the person losing access | None | Distinguish two similar names. Name the workspace and effect for removal. In ID-only mode never disclose membership. Editing the ID invalidates prior confirmation. |
+| 26 | Find the account before changing allowance | None | Locate a specific visible account among many by name or identifier. Preserve draft limits through filtering, clear no-match results and keep the reviewed account visible. |
+
 ## Qualification
 
 Use the [interaction contract](interaction-design.md) for each journey. Record
