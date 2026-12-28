@@ -11,16 +11,18 @@ import { InternalLink as Link } from './-internal-link'
 import { ResponsiveRow, ResponsiveTable } from '../../../../components/ResponsiveTable'
 import { MoneyRows } from './-money-list'
 import { moneyLinks } from '../../../../components/MoneyNavigation'
+import { detailQuery, pendingSource } from '../../../../components/finance-obligations-return'
 
 export function dueItems(data: ObligationsReport) {
   const rows = data.supplierBills.flatMap(group => group.items
     .filter(item => !item.settledAfterCutoff)
     .map(item => ({
-      section: 'payables' as const, id: item.id, name: [item.supplierName,item.documentNumber].filter(Boolean).join(' · '),
+      section: 'payables' as const, id: item.id, installmentId: undefined, name: [item.supplierName,item.documentNumber].filter(Boolean).join(' · '),
       date: item.dueOn, currency: group.currency, decimals: group.decimals, amount: item.amountMinor,
     })))
   const scheduled = data.upcoming.flatMap(group => group.items.filter(item=>item.kind!=='supplier_bill').map(item=>({
     section: item.kind==='card_statement'?'cards' as const:'debts' as const, id:item.sourceId,
+    installmentId: item.installmentId,
     name:[item.name,item.reference,item.installmentId].filter(Boolean).join(' · '),date:item.dueOn,
     currency:group.currency,decimals:group.decimals,amount:item.scheduledMinor,
   })))
@@ -29,11 +31,12 @@ export function dueItems(data: ObligationsReport) {
     for(const item of group.items) {
       const section = 'name' in item ? 'cards' : 'debts'
       if(!known.has(section+item.id)) scheduled.push({section,id:item.id,name:'name' in item?item.name:item.counterparty,
-        date:'',currency:group.currency,decimals:group.decimals,amount:item.amountMinor})
+        installmentId:undefined,date:'',currency:group.currency,decimals:group.decimals,amount:item.amountMinor})
     }
   }
   return [...rows,...scheduled].sort((a,b)=>a.date.localeCompare(b.date)).map(item=>({
-    ...item, when: !item.date?'unknown':item.date<data.cutoff?'late':item.date===data.cutoff?'today':'next',
+    ...item, source: pendingSource(item.section, item.id, item.installmentId),
+    when: !item.date?'unknown':item.date<data.cutoff?'late':item.date===data.cutoff?'today':'next',
   }))
 }
 
@@ -226,7 +229,10 @@ function ObligationsPage() {
         const items=due.filter(item=>item.when===key)
         if (!items.length) return null
         return <section key={key}><h2 className="text-lg font-semibold">{title} ({items.length})</h2>
-          <ul>{items.map((item,i)=><li key={i}><Link data-pending-source={item.section+'/'+item.id} className="flex flex-wrap justify-between gap-2 border-b py-3 underline" href={base+'/'+item.section+'/'+encodeURIComponent(item.id)+'?obligationsKind='+(search.kind ?? 'all')}>
+          <ul>{items.map((item,i)=><li key={i}><Link data-pending-source={item.source} className="flex flex-wrap justify-between gap-2 border-b py-3 underline"
+            href={base+'/'+item.section+'/'+encodeURIComponent(item.id)+detailQuery({
+              obligationsKind: search.kind ? item.section : 'all', obligationsInstallment: item.installmentId,
+            })}>
             <span>{item.date} · {kinds[item.section]} · {item.name}</span>
             <span className="tabular-nums">{!item.date&&t('Balance · ','Saldo · ')}{formatExactMinor(item.amount,item.decimals,locale)} {item.currency}</span>
           </Link></li>)}</ul></section>

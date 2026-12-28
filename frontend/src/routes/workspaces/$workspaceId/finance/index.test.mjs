@@ -109,3 +109,17 @@ test('Current tasks separate dates, scheduled and outstanding amounts without co
   expect(rows.map(row=>row.when)).toEqual(['unknown','late','today','next'])
   expect(rows.find(row=>row.id==='4').amount).toBe('100')
 })
+
+test('Pending distinguishes two installments of the same loan after a save', async () => {
+  const { dueItems } = await import('./obligations.tsx')
+  const { detailQuery, obligationsSearch, pendingSource } = await import('../../../../components/finance-obligations-return')
+  const items = ['11', '12'].map(installmentId => ({
+    kind: 'debt_installment', sourceId: '5', dueOn: '2026-11-05', installmentId,
+  }))
+  const rows = dueItems({ cutoff: '2026-11-02', supplierBills: [], loans: [], cardDebt: [], upcoming: [{ items }] })
+  expect(rows.map(row => row.source)).toEqual(['debts/5/11', 'debts/5/12'])
+  const obligationsInstallment = obligationsSearch.obligationsInstallment.parse(Number(rows[1].installmentId))
+  expect(pendingSource('debts', '5', obligationsInstallment)).toBe(rows[1].source)
+  expect(detailQuery({ obligationsKind: 'debts', obligationsInstallment }, '1'))
+    .toBe('?obligationsKind=debts&obligationsInstallment=12&saved=1')
+})
