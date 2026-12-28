@@ -64,6 +64,29 @@ and desktop views with long labels, empty sections and populated rows. Check
 column changes, comparison, exact amounts, actions and return. Mark untested
 paths pending.
 
+## Actions in compact lists
+
+For a new list or a change to an existing list, trace one real record at
+360px and desktop from discovery through completion and return.
+
+- Put the record link and its actions beside each other. Keep checkboxes,
+  menu triggers and other controls outside links. A person should be able
+  to open a file, inspect versions or download it without switching layouts.
+- Derive actions once per record from the same permissions in every layout.
+  Keep destructive actions under a named disclosure when they distract from
+  reading. Identify the subject and effect again before confirmation. Avoid
+  repeating the full warning in every collapsed row.
+- Test with two similar records. Open the first menu, close it and open the
+  second. Check visible focus, the accessible name and the exact target.
+  After sorting or filtering, an open action must never move to a different
+  record. WebMCP must reject hidden targets, including closed disclosures.
+- Preserve the selected identifiers across layout changes. Show scope and
+  count beside bulk actions. Test changing page and filtering separately.
+  When the set changes, explain what remains selected before a write.
+- Check the actual generated route. A shared-looking template may expose
+  different actions, columns or data. Keep dependencies within the enabled
+  capability set and cover the smallest supported profile.
+
 ## Forms that change with a choice
 
 Apply these checks to new forms and fixes in both the app and its starter.
