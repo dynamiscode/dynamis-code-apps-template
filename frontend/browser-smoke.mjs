@@ -13,14 +13,15 @@ export async function launch(args = []) {
   return { browser, context, page: await context.newPage() }
 }
 
+export async function waitForSignIn(page, timeout) {
+  const submit = 'form:has(#email) button[type="submit"]'
+  await page.waitForSelector(`${submit}:enabled`, { timeout })
+  return submit
+}
+
 export async function signIn(page, email, password) {
-  await page.waitForFunction(() => {
-    const input = document.querySelector('#email')
-    const form = input?.form
-    const key = form && Object.keys(form).find((name) => name.startsWith('__reactProps$'))
-    return Boolean(input && Object.keys(input).some((name) => name.startsWith('__reactProps$')) && key && typeof form[key].onSubmit === 'function')
-  }, null, { timeout: 120000 })
+  const submit = await waitForSignIn(page, 120000)
   await page.fill('#email', email)
   await page.fill('#password', password)
-  await page.click('form:has(#email) button[type="submit"]')
+  await page.click(submit)
 }

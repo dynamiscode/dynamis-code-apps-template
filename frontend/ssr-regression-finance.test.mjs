@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
@@ -3590,7 +3591,7 @@ for (const app of ['root', 'generated-finance']) {
           assert.equal(await pending.count(), 1)
           assert.equal(await page.getByRole('link', { name: 'Back to payables' }).count(), 0)
           await go(memberPage, page.url())
-          await hydrated(memberPage, 'form:has(#email)')
+          await waitForSignIn(memberPage, 30000)
           await memberPage.locator('#email').fill(owner)
           await memberPage.locator('#password').fill(password)
           await memberPage.locator('form:has(#email) button[type="submit"]').click()

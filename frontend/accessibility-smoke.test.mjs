@@ -20,6 +20,7 @@ export async function launch() {
   }
 }
 export async function signIn() {}
+export async function waitForSignIn() {}
 `)
 after(() => rmSync(dir, { recursive: true, force: true }))
 

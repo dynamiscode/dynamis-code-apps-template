@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
@@ -114,7 +115,7 @@ test('engagement draft survives session expiry without replaying creation', { ti
           assert.fail(`${error.message} ${await page.getByRole('alert').allTextContents()}`)
         })
         assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
-        await page.waitForFunction(() => Object.keys(document.querySelector('form:has(#email)') ?? {}).some(key => key.startsWith('__reactProps')))
+        await waitForSignIn(page)
         await page.locator('#email').fill(email)
         await page.locator('#password').fill(password)
         await page.locator('form:has(#email) button[type="submit"]').click()
@@ -249,7 +250,7 @@ test('engagement draft returns to its filtered list panel once after login', { t
       async function signInAndReturn() {
         await page.waitForURL(url => url.pathname === '/login')
         assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
-        await page.waitForFunction(() => Object.keys(document.querySelector('form:has(#email)') ?? {}).some(key => key.startsWith('__reactProps')))
+        await waitForSignIn(page)
         await page.locator('#email').fill(owner)
         await page.locator('#password').fill(password)
         await page.locator('form:has(#email) button[type="submit"]').click()

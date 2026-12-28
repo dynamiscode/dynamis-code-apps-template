@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
@@ -45,7 +46,7 @@ test('SSR stage setup restores only the signed-in actor’s drafts after expiry'
         await context.clearCookies({ name: 'session' })
         await page.getByRole('button', { name: 'Use these stages' }).click()
         await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('return_to') === path)
-        await waitForPasswordToggle(page)
+        await waitForSignIn(page, 60000)
         await page.locator('#email').fill(email)
         await page.locator('#password').fill(password)
         await page.locator('form:has(#email) button[type="submit"]').click()
@@ -831,7 +832,7 @@ for (const app of ['root', 'generated']) {
           await page.goto(`${origin}/login`)
           await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
           await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 60000)
-          await waitForPasswordToggle(page)
+          await waitForSignIn(page, 60000)
           await page.locator('#email').fill(email)
           await page.locator('#password').fill(password)
           await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })
@@ -1236,7 +1237,7 @@ for (const app of ['root', 'generated']) {
         await page.goto(`${origin}/login`)
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 30000)
-        await waitForPasswordToggle(page)
+        await waitForSignIn(page, 60000)
         await page.locator('#email').fill(owner)
         await page.locator('#password').fill('incorrect-password-unique-123')
         await page.locator('form button[type="submit"]').click()
@@ -1260,7 +1261,7 @@ for (const app of ['root', 'generated']) {
         }
         await page.waitForLoadState('load')
         await page.unroute('**/*', delayScripts)
-        await page.waitForSelector('form button[type="submit"]:enabled')
+        await waitForSignIn(page)
         assert.ok(await page.locator('#email').inputValue() === owner, 'hydration lost email')
         assert.ok(await page.locator('#password').inputValue() === password, 'hydration lost password')
         await page.locator('form button[type="submit"]').click()
@@ -1307,7 +1308,7 @@ for (const app of ['root', 'generated']) {
         await page.waitForLoadState('load', { timeout: 60000 })
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement === document.querySelector('#email')`, 'sign-in email did not receive autofocus', 30000)
-        await waitForPasswordToggle(page)
+        await waitForSignIn(page, 60000)
         await enter('#email', owner)
         await enter('#password', 'reset-password-fixture-123')
         assert.equal(await page.locator('#email').inputValue(), owner)

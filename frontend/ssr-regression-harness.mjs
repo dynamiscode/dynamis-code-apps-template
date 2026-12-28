@@ -1,3 +1,4 @@
+import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, rm, readFile, writeFile } from 'node:fs/promises'
@@ -318,7 +319,7 @@ export async function signIn(page, origin, email = owner) {
   return action(page, `sign in ${email}`, async () => {
     await page.goto(`${origin}/login`)
     await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
-    await page.waitForFunction(() => { const form = document.querySelector('form:has(#email)'); return !!form && Object.keys(form).some((key) => key.startsWith('__reactProps')) }, null, { timeout: 60000 })
+    await waitForSignIn(page, 60000)
     await page.locator('#email').fill(email)
     await page.locator('#password').fill(password)
     await page.locator('form:has(#email) button[type="submit"]').click({ noWaitAfter: true })

@@ -42,15 +42,12 @@ try {
   await page.goto(`${origin}/login`)
   await page.locator('#email').waitFor()
   await audit('login')
-  await page.waitForFunction(() => {
-    const form = document.querySelector('#email')?.form
-    const key = form && Object.keys(form).find((name) => name.startsWith('__reactProps$'))
-    return Boolean(key && typeof form[key].onSubmit === 'function')
-  })
+  const submit = 'form:has(#email) button[type="submit"]'
+  await page.waitForSelector(`${submit}:enabled`)
   if (new URL(page.url()).origin !== origin) throw new Error('login reached an unexpected origin')
   await page.fill('#email', email)
   await page.fill('#password', password)
-  await page.click('form:has(#email) button[type="submit"]')
+  await page.click(submit)
   await page.waitForURL((url) => url.origin === origin && /^\/workspaces\/[^/]+$/.test(url.pathname), { timeout: 30000 })
   await page.locator('h1[data-workspace-home]').waitFor()
   await audit('workspace')

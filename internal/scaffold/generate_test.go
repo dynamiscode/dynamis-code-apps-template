@@ -89,8 +89,11 @@ const page = {
   async addScriptTag() {},
   async evaluate(fn) { return fn.toString().includes('axe.run') ? [] : false },
   async setViewportSize() {},
-  async waitForFunction() {},
-  async fill() {},
+  async waitForSelector(selector) {
+    if (selector !== 'form:has(#email) button[type="submit"]:enabled') throw new Error('unexpected readiness check')
+    this.ready = true
+  },
+  async fill() { if (!this.ready) throw new Error('login not ready') },
   async click() { currentURL = 'http://localhost/workspaces/test' },
   async waitForURL(predicate) {
     if (!predicate(new URL(currentURL))) throw new Error('unexpected workspace URL')
