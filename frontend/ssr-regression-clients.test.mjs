@@ -77,30 +77,46 @@ after(async () => {
 })
 
 test('engagement draft survives panel dismissal until discarded', { timeout: 900_000 }, async () => {
-  await appFixture('root', false, async (origin, dbPath) => {
+  const app = process.env.DCS435_APP || 'root'
+  const inline = app !== 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
-      const { id } = db.prepare('SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
-      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", id)
+      const { id, user } = db.prepare('SELECT workspace_id AS id, wm.user_id AS user FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
+      const stage = insertId(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id", id)
+      const at = new Date().toISOString()
+      const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Existing client', 1, ?, ?) RETURNING id", id, user, at, at)
+      runSql(db, "INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Existing work', '')", id, client, stage)
       return id
     })
     const [context, page] = await openTab(origin, owner, { width: 1280 })
     try {
       await go(page, `${origin}/workspaces/${workspace}/engagements?q=Draft`)
-      await waitHydrated(page)
       const list = page.url()
+      await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')
+      await page.waitForURL(url => !url.searchParams.has('q'))
+      await waitHydrated(page)
+      const existing = page.getByRole('link', { name: 'Existing work' })
+      await waitVisible(page, existing)
       await page.getByRole('link', { name: 'Create engagement' }).first().click()
       const name = page.locator('#engagement-name')
       await name.fill('Draft')
-      await page.locator('#engagement-client').click()
-      await page.getByRole('button', { name: 'New client' }).click({ timeout: 5000 })
-      const client = page.locator('input[name="display_name"]')
-      await client.fill('Draft client')
-      await page.keyboard.press('Escape')
-      await page.getByText('Keep editing').click({ timeout: 4000 })
+      const client = page.locator(inline ? '#engagement-quick-client' : 'input[name="display_name"]')
+      async function startClient() {
+        if (!inline) await page.locator('#engagement-client').click()
+        await page.getByRole('button', { name: 'New client' }).press('Enter')
+        await client.fill('Draft client')
+      }
+      await startClient()
+      await page.evaluate(() => history.back())
+      await page.locator('button:focus').filter({ hasText: 'Keep editing' }).waitFor({ timeout: 5000 })
+      await page.keyboard.press('Enter')
+      await page.locator(inline ? '#engagement-name:focus' : 'input[name="display_name"]:focus').waitFor({ timeout: 4000 })
       assert.equal(await client.inputValue(), 'Draft client')
-      await page.keyboard.press('Escape')
-      await page.getByText('Discard changes').click()
-      await client.waitFor({ state: 'hidden' })
+      if (!inline) {
+        await page.keyboard.press('Escape')
+        await page.getByText('Discard changes').click()
+        await client.waitFor({ state: 'hidden' })
+      }
       assert.equal(await name.inputValue(), 'Draft')
       assert.ok(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))))
       for (const dismiss of [
@@ -114,9 +130,37 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
         assert.equal(await name.inputValue(), 'Draft')
         await page.locator('#engagement-name:focus').waitFor({ timeout: 4000 })
       }
-      await page.keyboard.press('Escape')
-      await page.getByText('Discard changes').click()
-      await name.waitFor({ state: 'hidden' })
+      async function discardOnBack() {
+        await page.evaluate(() => history.back())
+        await page.getByText('Discard changes').click()
+        await name.waitFor({ state: 'hidden' })
+        await page.waitForURL(list, { timeout: 5000 })
+        await existing.waitFor({ state: 'hidden' })
+      }
+      await discardOnBack()
+      if (!inline) {
+        await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')
+        await waitVisible(page, existing)
+        await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
+        await name.fill('Discard both drafts')
+        await startClient()
+        await discardOnBack()
+        await client.waitFor({ state: 'hidden' })
+      }
+      await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
+      await name.fill('Draft saved')
+      await startClient()
+      await page.getByRole('button', { name: 'Create client' }).press('Enter')
+      await client.waitFor({ state: 'hidden', timeout: 5000 })
+      assert.equal(await name.inputValue(), 'Draft saved')
+      if (inline) {
+        await page.locator('#engagement-stage').click()
+        await page.getByRole('option', { name: 'Open', exact: true }).click()
+      }
+      await page.getByRole('button', { name: 'Create engagement' }).press('Enter')
+      await name.waitFor({ state: 'hidden', timeout: 5000 })
+      await page.getByRole('link', { name: 'Draft saved' }).waitFor({ timeout: 5000 })
+      assert.equal(await existing.count(), 0)
       assert.equal(page.url(), list)
     } finally {
       await context.close()

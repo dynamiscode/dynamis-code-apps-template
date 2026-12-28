@@ -240,8 +240,9 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   function onDiscard(event: MouseEvent) {
     event.preventDefault()
     setConfirmDiscard(false)
-    if (blocker.status === 'blocked') blocker.proceed()
-    else leave()
+    if (blocker.status !== 'blocked') return leave()
+    onClose?.()
+    blocker.proceed()
   }
 
   function onKeepEditing() {
