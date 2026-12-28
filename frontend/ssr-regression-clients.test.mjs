@@ -107,14 +107,18 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
         await client.fill('Draft client')
       }
       await startClient()
+      const both = 'Discard the client and engagement drafts?'
+      const engagementOnly = 'Discard the engagement draft?'
+      const confirmation = title => page.getByRole('alertdialog', { name: title, exact: true })
       await page.evaluate(() => history.back())
       await page.locator('button:focus').filter({ hasText: 'Keep editing' }).waitFor({ timeout: 5000 })
+      assert.ok(await confirmation(both).isVisible())
       await page.keyboard.press('Enter')
       await page.locator(inline ? '#engagement-name:focus' : 'input[name="display_name"]:focus').waitFor({ timeout: 4000 })
       assert.equal(await client.inputValue(), 'Draft client')
       if (!inline) {
         await page.keyboard.press('Escape')
-        await page.getByText('Discard changes').click()
+        await confirmation('Discard the client draft?').getByText('Discard changes').click()
         await client.waitFor({ state: 'hidden' })
       }
       assert.equal(await name.inputValue(), 'Draft')
@@ -126,31 +130,57 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
         () => page.mouse.click(10, 200),
       ]) {
         await dismiss()
-        await page.getByText('Keep editing').click({ timeout: 4000 })
+        await confirmation(inline ? both : engagementOnly).getByText('Keep editing').click({ timeout: 4000 })
         assert.equal(await name.inputValue(), 'Draft')
         await page.locator('#engagement-name:focus').waitFor({ timeout: 4000 })
       }
-      async function discardOnBack() {
+      async function discardOnBack(title) {
         await page.evaluate(() => history.back())
-        await page.getByText('Discard changes').click()
+        await confirmation(title).getByText('Discard changes').click()
         await name.waitFor({ state: 'hidden' })
         await page.waitForURL(list, { timeout: 5000 })
         await existing.waitFor({ state: 'hidden' })
       }
-      await discardOnBack()
+      await discardOnBack(inline ? both : engagementOnly)
       if (!inline) {
         await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')
         await waitVisible(page, existing)
         await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
         await name.fill('Discard both drafts')
         await startClient()
-        await discardOnBack()
+        await discardOnBack(both)
         await client.waitFor({ state: 'hidden' })
       }
       await page.getByRole('link', { name: 'Create engagement' }).first().press('Enter')
       await name.fill('Draft saved')
       await startClient()
-      await page.getByRole('button', { name: 'Create client' }).press('Enter')
+      const isClientSave = request => request.postData()?.includes('displayName')
+      const release = Promise.withResolvers()
+      const holdClient = async route => {
+        if (!isClientSave(route.request())) return route.fallback()
+        await release.promise
+        await route.continue()
+      }
+      await page.route('**/*', holdClient)
+      try {
+        await Promise.all([
+          page.waitForRequest(isClientSave, { timeout: 5000 }),
+          page.getByRole('button', { name: 'Create client' }).press('Enter'),
+        ])
+        await page.keyboard.press('Escape')
+        // Discard on Back left the unfiltered list one step ahead.
+        await Promise.all([
+          page.waitForURL(url => !url.searchParams.has('q'), { timeout: 5000 }),
+          page.evaluate(() => history.forward()),
+        ])
+        await page.waitForURL(list, { timeout: 5000 })
+        assert.ok(await client.isVisible())
+        assert.ok(await client.isDisabled())
+        assert.equal(await page.getByRole('alertdialog').count(), 0)
+      } finally {
+        release.resolve()
+        await page.unroute('**/*', holdClient)
+      }
       await client.waitFor({ state: 'hidden', timeout: 5000 })
       assert.equal(await name.inputValue(), 'Draft saved')
       if (inline) {

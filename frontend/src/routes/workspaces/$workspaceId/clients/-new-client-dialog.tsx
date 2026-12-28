@@ -58,7 +58,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   csrf: string
   onCreated: (client: CreatedClient) => void
   returnTo?: string
-  parentDraft?: { dirty: boolean; labels: { unsaved: string; discard: string; keepEditing: string } }
+  parentDraft?: { dirty: boolean; labels: { unsaved: string; clientDraft: string; bothDrafts: string; discard: string; keepEditing: string } }
 }) {
   const labels = useLabels(LABELS)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -152,10 +152,17 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   const dirty = Object.values(values).some(Boolean)
   const blocker = useBlocker({
     shouldBlockFn: () => true,
-    disabled: !open || !parentDraft || (!dirty && !parentDraft.dirty),
+    disabled: !open || !parentDraft || (!busy && !dirty && !parentDraft.dirty),
     withResolver: true,
   })
-  const confirming = confirmCancel || blocker.status === 'blocked'
+  useEffect(() => {
+    if (busy && blocker.status === 'blocked') blocker.reset()
+  }, [busy, blocker])
+  const navigating = blocker.status === 'blocked'
+  const confirming = !busy && (confirmCancel || navigating)
+  const discardTitle = navigating && parentDraft?.dirty
+    ? dirty ? parentDraft.labels.bothDrafts : parentDraft.labels.unsaved
+    : parentDraft?.labels.clientDraft
   useEffect(() => { if (confirming) keepRef.current?.focus() }, [confirming])
 
   function requestClose(close: () => void) {
@@ -186,7 +193,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
 
         {confirming && parentDraft ? (
           <div role="alertdialog" aria-labelledby={ids.title + '-discard'} className="space-y-3">
-            <h2 id={ids.title + '-discard'}>{parentDraft.labels.unsaved}</h2>
+            <h2 id={ids.title + '-discard'}>{discardTitle}</h2>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={buttonVariants({ variant: 'destructive' })} onClick={() => {
                 setConfirmCancel(false)

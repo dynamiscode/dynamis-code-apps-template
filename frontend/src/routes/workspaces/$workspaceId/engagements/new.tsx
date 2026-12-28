@@ -53,7 +53,8 @@ const LABELS = withCommonLabels({
   clearClient: 'Clear client', cancel: 'Cancel', saving: 'Saving…', loading: 'Loading…',
   forbidden: 'You do not have permission to make this change.',
   failure: 'Something went wrong. Try again.',
-  unsaved: 'You have unsaved changes.', discard: 'Discard changes', keepEditing: 'Keep editing',
+  unsaved: 'Discard the engagement draft?', discard: 'Discard changes', keepEditing: 'Keep editing',
+  clientDraft: 'Discard the client draft?', bothDrafts: 'Discard the client and engagement drafts?',
 }, {
   create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
   name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
@@ -80,7 +81,8 @@ const LABELS = withCommonLabels({
   clearClient: 'Borrar cliente', cancel: 'Cancelar', saving: 'Guardando…', loading: 'Cargando…',
   forbidden: 'No tienes permiso para hacer este cambio.',
   failure: 'Algo salió mal. Vuelve a intentarlo.',
-  unsaved: 'Tienes cambios sin guardar.', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+  unsaved: '¿Descartar el borrador de la gestión?', discard: 'Descartar cambios', keepEditing: 'Seguir editando',
+  clientDraft: '¿Descartar el borrador del cliente?', bothDrafts: '¿Descartar los borradores del cliente y de la gestión?',
 })
 
 
@@ -409,11 +411,8 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       ) : null}
 
       {confirmDiscard ? (
-        <div role="alertdialog" aria-labelledby="discard-title" aria-describedby="discard-body" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
-          <div>
-            <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
-            <p id="discard-body" className="mt-1 text-sm">{labels.unsaved}</p>
-          </div>
+        <div role="alertdialog" aria-labelledby="discard-title" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
+          <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
           <div className="flex flex-wrap gap-2">
             <a
               href={backHref}
