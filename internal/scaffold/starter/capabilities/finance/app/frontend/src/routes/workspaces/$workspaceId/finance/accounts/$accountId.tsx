@@ -89,6 +89,7 @@ function AccountPage() {
     </header>
     {search.saved === '1' && <p role="status">{es ? 'Cuenta guardada.' : 'Account saved.'}</p>}
     {search.movementSaved === '1' && <p role="status">{es ? 'Movimiento guardado.' : 'Movement saved.'}</p>}
+    {canUpdate && csrf && <AccountUpdateSection key={account.revision} workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
     {canRecord && csrf && <div className="flex flex-wrap gap-2"><Button type="button" name="movementAction" value="start-in" onClick={() => openMovement({ direction: 'in' })}>{es ? 'Registrar ingreso' : 'Record money in'}</Button><Button type="button" name="movementAction" value="start-out" onClick={() => openMovement({ direction: 'out' })}>{es ? 'Registrar gasto' : 'Record money out'}</Button></div>}
     {canTransfer && csrf && <div><Button type="button" variant="outline" name="transferAction" value="start" onClick={() => openTransfer({})}>{es ? 'Transferir fondos' : 'Transfer funds'}</Button></div>}
     {movementTrigger && <MovementPanel key={`movement-${panelKey}`} workspaceId={Number(workspaceId)} accountId={accountId} account={account} returnHref={returnHref} csrf={csrf} trigger={movementTrigger} onSaved={onMovementSaved} onCancel={() => setMovementTrigger(null)} />}
@@ -150,14 +151,14 @@ function AccountUpdateSection({ workspaceId, accountId, csrf, operationKey, acco
       setError(es ? 'El resultado es desconocido. Reintenta con el mismo formulario para evitar duplicados.' : 'The result is unknown. Retry using the same form to avoid a duplicate.')
     } finally { setBusy(false) }
   }
-  return <section className="space-y-3"><h2 className="text-xl font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</h2>
+  return <details className="max-w-xl space-y-3"><summary className="cursor-pointer font-semibold">{es ? 'Cambiar cuenta' : 'Change account'}</summary>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="account-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
     <form className="space-y-3" onSubmit={event => { void submit(event) }}>
       <div><label htmlFor="account-name">{es ? 'Nombre' : 'Name'}</label><Input id="account-name" name="name" value={name} maxLength={200} required aria-describedby={error ? 'account-error' : undefined} onChange={event => setName(event.target.value)} /></div>
       <div><label htmlFor="account-status">{es ? 'Estado' : 'Status'}</label><select id="account-status" name="archived" className="min-h-11 w-full rounded border bg-background px-3" value={archived} aria-describedby={error ? 'account-error' : undefined} onChange={event => setArchived(event.target.value)}><option value="0">{es ? 'Activa' : 'Active'}</option><option value="1">{es ? 'Archivada' : 'Archived'}</option></select></div>
       <Button type="submit" disabled={busy} aria-busy={busy || undefined}>{es ? 'Guardar cambios' : 'Save changes'}</Button>
     </form>
-  </section>
+  </details>
 }
 
 function MovementPanel({ workspaceId, accountId, account, returnHref, csrf: routeCsrf, trigger, onSaved, onCancel }: { workspaceId: number; accountId: string; account: { name: string; balance: string; currency: string }; returnHref: string; csrf: string; trigger: MovementTrigger; onSaved: () => void; onCancel: () => void }) {
