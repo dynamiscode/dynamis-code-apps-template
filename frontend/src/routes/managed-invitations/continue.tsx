@@ -54,13 +54,18 @@ const LABELS = createLabels({
     feature_catalog: 'Catalog',
     feature_transactions: 'Transactions',
     feature_files: 'Files',
-    singleMode: 'Workspace creation and resending are unavailable in single-workspace mode. You can still revoke invitations.',
+    singleMode: 'You cannot create a workspace in single-workspace mode. You can still decline this invitation.',
     workspaceName: 'Workspace name',
     languageFallback: 'Workspace language fallback',
     english: 'English',
     spanish: 'Español',
     create: 'Create workspace',
     decline: 'Decline',
+    manager: 'the managing workspace',
+    confirmDecline: 'Decline the invitation from {workspace}? You’ll need a new invitation to create this workspace.',
+    cancel: 'Cancel',
+    creating: 'Creating workspace…',
+    declining: 'Declining invitation…',
     identityRequired:
       'Sign in with the invited account and verify its email to review this invitation. If this is the wrong account, sign out first.',
     verifyAccount: 'Verify your account email',
@@ -109,13 +114,18 @@ const LABELS = createLabels({
     feature_catalog: 'Catálogo',
     feature_transactions: 'Transacciones',
     feature_files: 'Archivos',
-    singleMode: 'No se pueden crear espacios ni reenviar invitaciones en el modo de espacio único. Aún puedes revocar invitaciones.',
+    singleMode: 'No puedes crear espacios en el modo de espacio único. Aún puedes rechazar esta invitación.',
     workspaceName: 'Nombre del espacio de trabajo',
     languageFallback: 'Idioma alternativo del espacio de trabajo',
     english: 'English',
     spanish: 'Español',
     create: 'Crear espacio de trabajo',
     decline: 'Rechazar',
+    manager: 'el espacio gestor',
+    confirmDecline: '¿Rechazar la invitación de {workspace}? Necesitarás otra invitación para crear este espacio.',
+    cancel: 'Cancelar',
+    creating: 'Creando espacio…',
+    declining: 'Rechazando invitación…',
     identityRequired:
       'Inicia sesión con la cuenta invitada y verifica su correo para revisar la invitación. Si es otra cuenta, cierra sesión primero.',
     verifyAccount: 'Verificar el correo de tu cuenta',
@@ -172,13 +182,15 @@ function ManagedInvitationContinuationPage() {
   const [unavailable, setUnavailable] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const declineRef = useRef<HTMLButtonElement>(null)
   const submittingRef = useRef(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const csrfValue = data.status === 'ok' ? data.csrf : null
   const form = useAppForm({
     defaultValues: { name: '', locale },
     onSubmit: async ({ value }) => {
-      if (submittingRef.current || !csrfValue) return
+      if (submittingRef.current || !csrfValue || confirming || data.status !== 'ok' || !data.offer.modeEnabled) return
       submittingRef.current = true
       setSubmitting(true)
       setError(null)
@@ -227,7 +239,7 @@ function ManagedInvitationContinuationPage() {
   const { offer, csrf } = data
 
   async function onDecline() {
-    if (submittingRef.current || !csrf) return
+    if (submittingRef.current || !csrf || !confirming) return
     submittingRef.current = true
     setSubmitting(true)
     setError(null)
@@ -252,7 +264,7 @@ function ManagedInvitationContinuationPage() {
   return (
     <CardShell headingId="managed-heading" title={labels.title}>
           <p className="mt-2">
-            {labels.offeredBy} {offer.managingWorkspaceName}.
+            {labels.offeredBy} {offer.managingWorkspaceName || labels.manager}.
           </p>
           <p className="mt-2">{labels.explanation}</p>
 
@@ -266,39 +278,57 @@ function ManagedInvitationContinuationPage() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}><form.AppForm>
-            <form.AppField name="name">
-              {(field) => (
-                <field.TextField
-                  id="managed-name"
-                  required
-                  maxLength={120}
-                  label={labels.workspaceName}
-                  labelClassName="mt-2 block text-sm"
-                  className="mt-1 w-full"
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="locale">
-              {(field) => (
-                <SelectField id="managed-locale" label={labels.languageFallback} labelClassName="mt-4 block text-sm" className="mt-1 w-full" items={[{ value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} />
-              )}
-            </form.AppField>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <form.SubmitButton disabled={!csrf || !offer.modeEnabled} className="min-h-11" pendingChildren="…">
-                {labels.create}
-              </form.SubmitButton>
-              <Button
-                type="button"
-                disabled={submitting || !csrf}
-                onClick={onDecline}
-                variant="outline"
-                className="min-h-11"
-              >
-                {labels.decline}
+          {offer.modeEnabled && csrf ? (
+            <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting && !confirming}><form.AppForm>
+              <fieldset disabled={submitting || confirming}>
+                <legend className={headingSectionClass}>{labels.create}</legend>
+                <form.AppField name="name">
+                  {(field) => (
+                    <field.TextField
+                      id="managed-name"
+                      required
+                      maxLength={120}
+                      label={labels.workspaceName}
+                      labelClassName="mt-2 block text-sm"
+                      className="mt-1 w-full"
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="locale">
+                  {(field) => (
+                    <SelectField disabled={submitting || confirming} id="managed-locale" label={labels.languageFallback} labelClassName="mt-4 block text-sm" className="mt-1 w-full" items={[{ value: 'en', label: labels.english }, { value: 'es', label: labels.spanish }]} />
+                  )}
+                </form.AppField>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <form.SubmitButton className="min-h-11" pendingChildren={labels.creating}>
+                    {labels.create}
+                  </form.SubmitButton>
+                </div>
+              </fieldset>
+            </form.AppForm></form>
+          ) : null}
+          <div className="mt-4 border-t pt-4">
+            <p id="decline-question" role="status" className="break-words">
+              {confirming ? labels.confirmDecline.replace('{workspace}', () => offer.managingWorkspaceName || labels.manager) : ''}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button ref={declineRef} type="button" variant="outline" size="touch" disabled={submitting || !csrf}
+                onClick={() => {
+                  setError(null)
+                  setConfirming(!confirming)
+                  declineRef.current?.focus()
+                }}>
+                {confirming ? labels.cancel : labels.decline}
               </Button>
+              {confirming ? (
+                <Button type="button" variant="destructive" size="touch" aria-describedby="decline-question"
+                  disabled={submitting || !csrf} onClick={onDecline}>
+                  {submitting ? labels.declining : labels.decline}
+                </Button>
+              ) : null}
             </div>
-          </form.AppForm></form>
+          </div>
+          <span className="sr-only" role="status">{submitting ? (confirming ? labels.declining : labels.creating) : ''}</span>
     </CardShell>
   )
 }
