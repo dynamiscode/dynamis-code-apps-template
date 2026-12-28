@@ -189,8 +189,13 @@ test('expected expenses new does not start deferred options when signed out', as
   expect(calls).toEqual(['expected-expenses'])
 })
 
+function loadPayableDetail(search = {}) {
+  const { loader, loaderDeps } = payableDetail.Route.options
+  return loader({ params: { workspaceId: '7', payableId: 'p1' }, deps: loaderDeps({ search }) })
+}
+
 test('payable detail awaits the bill and defers supplier, accounts and options', async () => {
-  const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
+  const loading = loadPayableDetail()
   expect(calls).toEqual(['payable'])
   payableGate.resolve({ status: 'ok', data: { payable: { supplierId: 's1' }, payments: [], cardPurchases: [], cardCredits: [], credits: [], revisions: [], canPay: false, canCardPurchase: false, canCredit: false, canCorrect: false }, csrf: 'c', operationKey: 'k' })
   const loaded = await loading
@@ -208,7 +213,7 @@ test('payable detail awaits the bill and defers supplier, accounts and options',
 })
 
 test('payable detail does not start deferred data when signed out', async () => {
-  const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
+  const loading = loadPayableDetail()
   payableGate.resolve({ status: 'signed-out' })
   const error = await loading.then(() => null, (reason) => reason)
   expect(isRedirect(error)).toBe(true)
@@ -216,17 +221,17 @@ test('payable detail does not start deferred data when signed out', async () => 
 })
 
 test('payable detail defers a signed-out secondary request as a redirect marker', async () => {
-  const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
+  const loading = loadPayableDetail({ positionAsOf: '2026-01-31' })
   payableGate.resolve({ status: 'ok', data: { payable: { supplierId: 's1' }, payments: [], cardPurchases: [], cardCredits: [], credits: [], revisions: [], canPay: false, canCardPurchase: false, canCredit: false, canCorrect: false }, csrf: 'c', operationKey: 'k' })
   const loaded = await loading
   supplierDetailGate.resolve({ status: 'signed-out' })
   const value = await loaded.supplier.then((value) => value, (reason) => reason)
   expect(isRedirect(value)).toBe(false)
-  expect(value).toEqual({ __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Ffinance%2Fpayables%2Fp1' })
+  expect(value).toEqual({ __deferredRedirect: true, href: '/login?return_to=%2Fworkspaces%2F7%2Ffinance%2Fpayables%2Fp1%3FpositionAsOf%3D2026-01-31' })
 })
 
 test('payable payment composite propagates a signed-out accounts marker and renders it without an error fallback', async () => {
-  const loading = payableDetail.Route.options.loader({ params: { workspaceId: '7', payableId: 'p1' } })
+  const loading = loadPayableDetail()
   payableGate.resolve({ status: 'ok', data: { payable: { supplierId: 's1' }, payments: [], cardPurchases: [], cardCredits: [], credits: [], revisions: [], canPay: true, canCardPurchase: false, canCredit: false, canCorrect: false }, csrf: 'c', operationKey: 'k' })
   const loaded = await loading
   accountsGate.resolve({ status: 'signed-out' })

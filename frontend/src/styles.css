@@ -15,7 +15,10 @@
   #main-content tbody tr:hover, .money-flows li:hover { background: var(--shadcn-muted); }
   #main-content table.w-full.text-left:not(.table-density-cells) :is(td,th) { padding: .75rem; }
   #main-content table { font-variant-numeric: tabular-nums; }
-  .activity-navigation { container-type: inline-size; }
+  .activity-navigation {
+    container-type: inline-size;
+    --activity-offset: var(--money-header-height, var(--topbar-h));
+  }
   .section-links {
     max-height: min(55dvh, 28rem, calc(100dvh - 100% - var(--money-header-height, var(--topbar-h)) - 1rem));
   }

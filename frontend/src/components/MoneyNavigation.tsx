@@ -264,7 +264,7 @@ export function ActivityNavigation({
   return (
     <nav
       ref={menu}
-      className="activity-navigation sticky top-0 z-20 bg-background sm:top-[var(--money-header-height,var(--topbar-h))] print:hidden"
+      className="activity-navigation sticky top-0 z-20 bg-background sm:top-(--activity-offset) print:hidden"
       aria-label={title}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border py-1 text-sm font-medium">
