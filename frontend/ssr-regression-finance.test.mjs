@@ -1662,6 +1662,13 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(await cardExpenses.innerText(), /Variable/)
         assert.match(await cardExpenses.innerText(), /5[.,]00/)
         assert.doesNotMatch(await cardExpenses.innerText(), /\bPaid\b|\bOutstanding\b/)
+        if (app === 'root') {
+          const feeCard = cardExpenses.getByRole('link', { name: 'Statement card' })
+          assert.equal(new URL(await feeCard.getAttribute('href'), origin).href, `${cardURL}?positionAsOf=2020-01-03`)
+          await feeCard.click()
+          await page.getByRole('link', { name: 'Back to financial position' }).click()
+          await wait(page, `location.pathname.endsWith('/finance/position') && document.querySelector('input[name="asOf"]')?.value === '2020-01-03'`, 'fee return lost the report date')
+        }
         const [deniedContext, deniedPage] = await openPage(375, 812)
         try {
           await signIn(deniedPage, origin, member)

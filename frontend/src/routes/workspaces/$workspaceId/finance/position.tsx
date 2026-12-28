@@ -178,7 +178,7 @@ function PositionPage() {
                 {result.data.currencies.flatMap((group) => (group.cardExpenses ?? []).map((expense) => {
                   const cells: Record<string, ReactNode> = {
                     date: expense.effectiveOn,
-                    card: <Link href={`${base}/cards/${encodeURIComponent(expense.cardId)}`}>{expense.cardName}</Link>,
+                card: <Link href={`${base}/cards/${encodeURIComponent(expense.cardId)}?${new URLSearchParams({ positionAsOf: result.data.asOf })}`}>{expense.cardName}</Link>,
                     category: expense.categoryName,
                     classification: expense.classification === 'fixed' ? t('Fixed', 'Fijo') : t('Variable', 'Variable'),
                     type: expense.adjustmentType === 'interest' ? t('Interest', 'Interés') : t('Fee', 'Comisión'),
