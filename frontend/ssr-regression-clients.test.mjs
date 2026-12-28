@@ -225,8 +225,8 @@ test('SSR customer invitation and booking discovery', { timeout: 900_000 }, asyn
   const app = process.env.DCS435_APP || 'root'
   const grantsOnly = app !== 'root'
   await appFixture(app, false, async (origin, dbPath) => {
-    for (const [locale, width] of [['en', 360], ['es', 1280]]) {
-      const email = `customer-${locale}@example.com`
+    for (const [locale, width, drop] of [['en', 360, false], ['es', 1280, false], ['en', 360, true], ['es', 1280, true]]) {
+      const email = `customer-${locale}-${drop}@example.com`
       const code = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
       const workspace = withDb(dbPath, db => {
         const { id, workspace } = db.prepare('SELECT u.id, wm.workspace_id AS workspace FROM users u JOIN workspace_members wm ON wm.user_id = u.id WHERE u.email = ?').get(owner)
@@ -270,7 +270,19 @@ test('SSR customer invitation and booking discovery', { timeout: 900_000 }, asyn
             assert.ok(!(await input.inputValue()))
           }
         }
+        if (drop) {
+          await page.route('**/*', async route => {
+            if (route.request().method() !== 'POST' || !route.request().postData()?.includes(code)) return route.continue()
+            assert.ok((await route.fetch()).ok())
+            await route.abort()
+          })
+        }
         await page.getByRole('button', { name: /Accept customer access|Aceptar acceso de cliente/ }).click()
+        if (drop) {
+          await page.getByRole('heading', { name: locale === 'es' ? 'No pudimos confirmar el acceso' : 'We couldn’t confirm access' }).waitFor({ timeout: 10000 })
+          assert.ok(!(await bodyText(page)).includes(code))
+          await assertNoOverflow(page, 'customer access recovery overflow')
+        }
         await waitVisible(page, '[role="status"] h2:focus')
         assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
         if (!grantsOnly) {

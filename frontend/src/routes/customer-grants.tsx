@@ -16,9 +16,9 @@ function CustomerGrantPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [review, setReview] = useState<{ workspaceName: string; clientName: string; email: string; code: string } | null>(null)
-  const [accepted, setAccepted] = useState(false)
+  const [result, setResult] = useState<'accepted' | 'unknown' | null>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { headingRef.current?.focus() }, [review, accepted])
+  useEffect(() => { headingRef.current?.focus() }, [review, result])
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   async function onReview(event: FormEvent<HTMLFormElement>) {
@@ -45,19 +45,25 @@ function CustomerGrantPage() {
     setBusy(true)
     try {
       const outcome = await acceptCustomerGrant({ data: { csrf, code: review.code } })
-      if (outcome.status >= 200 && outcome.status < 300) { setAccepted(true); setReview(null); return }
-      setError(failure)
+      if (outcome.status >= 200 && outcome.status < 300) setResult('accepted')
+      else if (outcome.status >= 500) setResult('unknown')
+      else { setError(failure); return }
     } catch {
-      setError(failure)
+      setResult('unknown')
     } finally { setBusy(false) }
+    setReview(null)
   }
   return <main className="mx-auto w-full max-w-xl px-4 py-8">
     <h1 className="text-2xl font-bold">{es ? 'Acceso de cliente' : 'Customer access'}</h1>
-    {!review && !accepted && <p className="mt-3">{es ? 'Inicia sesión y verifica el correo invitado. Luego introduce el código que te entregó el equipo.' : 'Sign in and verify the invited email address. Then enter the code provided by staff.'}</p>}
+    {!review && !result && <p className="mt-3">{es ? 'Inicia sesión y verifica el correo invitado. Luego introduce el código que te entregó el equipo.' : 'Sign in and verify the invited email address. Then enter the code provided by staff.'}</p>}
     {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 text-destructive">{error}</p> : null}
-    {accepted ? <div className="mt-6 space-y-3" role="status">
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">{es ? 'Acceso de cliente aceptado' : 'Customer access accepted'}</h2>
-      <p>{es ? 'Solo puedes acceder a tu ficha.' : 'Access is limited to your linked client record.'}</p>
+    {result ? <div className="mt-6 space-y-3" role="status">
+      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">{result === 'accepted'
+        ? (es ? 'Acceso de cliente aceptado' : 'Customer access accepted')
+        : (es ? 'No pudimos confirmar el acceso' : 'We couldn’t confirm access')}</h2>
+      {result === 'accepted'
+        ? <p>{es ? 'Solo puedes acceder a tu ficha.' : 'Access is limited to your linked client record.'}</p>
+        : <p>{es ? 'Es posible que ya tengas acceso. Revisa el espacio de trabajo de la invitación en Mis reservas. Si tienes dudas, consulta al personal antes de volver a usar el código.' : 'You may already have access. Check the invited workspace in My bookings. If you’re unsure, contact staff before using the code again.'}</p>}
       <p><a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-semibold text-primary-foreground" href="/my-bookings">{es ? 'Mis reservas' : 'My bookings'}</a></p>
       <p><a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/">{es ? 'Inicio' : 'Home'}</a></p>
     </div> : review ? <section className="mt-6 space-y-4" aria-labelledby="customer-grant-review-heading">
