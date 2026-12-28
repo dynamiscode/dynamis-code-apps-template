@@ -213,3 +213,17 @@ the quota failure before the fix and verified zero writes and a usable form
 after reload. Stopping an older request preserved the newer shared ID.
 Browsers without Web Locks cannot submit new entries. Actor and workspace
 switches and a failed list refresh still need browser evidence for task 38.
+
+## Financial Position
+
+39. Preserve the report date when opening a card from interest and fees.
+    Independent of 35. The balance link already forwards `positionAsOf`.
+    Open a fee from a historical date and return from the card to that date.
+    Check that this path never suggests a payment was allocated to a fee.
+40. Reuse the responsive treatment from 35 on Position after 39. Check the
+    category sources, recognized expenses and card charges. Keep currency
+    unambiguous when optional columns are hidden. Preserve comparisons,
+    long names, accessible table names and server column preferences.
+41. Audit other report links back to source records, including catalog costs
+    in recognized expenses. Verify a return to the same workspace and date
+    from direct links. Keep only validated context. Independent of 40.
