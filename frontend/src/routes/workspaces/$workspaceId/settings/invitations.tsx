@@ -31,12 +31,11 @@ const invitationTableFeatures = tableFeatures({})
 type InvitationTableFeatures = typeof invitationTableFeatures
 
 
-// Legacy invitation strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
     title: 'Invitations',    signedOut: 'Sign in to manage invitations.',
     create: 'Create invitation', creating: 'Creating…', email: 'Email',
-    membershipStatus: 'Owner or admin status', member: 'Member', admin: 'Admin', role: 'Role',
-    roles: 'Workspace roles', rolesHelp: 'Select at least one role for a non-admin. An admin can have roles for use after demotion.',
+    membershipStatus: 'Access level', member: 'Member', admin: 'Admin', role: 'Role',
+    roles: 'Workspace roles', rolesHelp: 'Select at least one role to set a member’s permissions. Admins can manage this workspace without a role. Any roles you select apply if the admin becomes a member.',
     roleUnavailable: 'Role unavailable',
     replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
@@ -57,8 +56,8 @@ const LABELS = withCommonLabels({
 }, {
     title: 'Invitaciones',    signedOut: 'Inicia sesión para gestionar las invitaciones.',
     create: 'Crear invitación', creating: 'Creando…', email: 'Correo electrónico',
-    membershipStatus: 'Condición de propietario o administrador', member: 'Miembro', admin: 'Administrador', role: 'Rol',
-    roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para quien no sea administrador. Un administrador puede tener roles para usarlos después de una degradación.',
+    membershipStatus: 'Nivel de acceso', member: 'Miembro', admin: 'Administrador', role: 'Rol',
+    roles: 'Roles del espacio de trabajo', rolesHelp: 'Selecciona al menos un rol para definir los permisos de un miembro. Los administradores pueden gestionar este espacio sin un rol. Los roles que selecciones se aplicarán si el administrador pasa a ser miembro.',
     roleUnavailable: 'Rol no disponible',
     replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',

@@ -279,6 +279,7 @@ test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async 
       assert.equal(await delivery.innerText(), 'enabled')
       await page.goto(`${base}/invitations`)
       await waitForInteractiveShell(page)
+      assert.equal(await page.getByRole('combobox', { name: 'Access level' }).innerText(), 'Member')
       assert.equal(await page.locator('#invite-expiry').innerText(), '7 days')
       await choose('#invite-expiry', 'Custom duration (minutes)')
       const minutes = page.locator('#invite-life')
