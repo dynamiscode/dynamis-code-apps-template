@@ -180,7 +180,7 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   function cancelMove() {
     if (!pendingMove || busy !== null) return
     setPendingMove(null)
-    requestAnimationFrame(() => editorRef.current?.focusStageName(pendingMove.stage.id))
+    requestAnimationFrame(() => editorRef.current?.focusMoveTrigger(pendingMove.stage.id))
   }
   const [draftNames, setDraftNames] = useState<Record<string, string>>({})
   const [stageErrors, setStageErrors] = useState<Record<string, string>>({})

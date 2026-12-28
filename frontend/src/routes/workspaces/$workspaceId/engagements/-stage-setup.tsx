@@ -763,7 +763,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
         </div>
         <StageSequence stages={savedStages} labels={copy} ariaLabel={copy.title} />
         {firstOpen ? (
-          <p className="text-sm font-medium">{formatStageCopy(copy.firstStage, { name: firstName })}</p>
+          <p className="text-sm font-medium [overflow-wrap:anywhere]">{formatStageCopy(copy.firstStage, { name: firstName })}</p>
         ) : null}
         {notice ? <StageEditorNotice variant={notice.variant ?? 'success'}>{notice.text}</StageEditorNotice> : null}
         <div className="flex flex-wrap gap-2">
