@@ -243,6 +243,10 @@ test('engagement draft returns to its filtered list panel once after login', { t
       async function expireAndReturn(action) {
         await context.clearCookies({ name: 'session' })
         await action.click()
+        await signInAndReturn()
+        await name.waitFor()
+      }
+      async function signInAndReturn() {
         await page.waitForURL(url => url.pathname === '/login')
         assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
         await page.waitForFunction(() => Object.keys(document.querySelector('form:has(#email)') ?? {}).some(key => key.startsWith('__reactProps')))
@@ -250,7 +254,6 @@ test('engagement draft returns to its filtered list panel once after login', { t
         await page.locator('#password').fill(password)
         await page.locator('form:has(#email) button[type="submit"]').click()
         await page.waitForURL(origin + path)
-        await name.waitFor()
       }
       const open = page.getByRole('link', { name: 'Create engagement' }).first()
       await expireAndReturn(open)
@@ -290,8 +293,13 @@ test('engagement draft returns to its filtered list panel once after login', { t
       await context.clearCookies({ name: 'session' })
       await open.click()
       await page.getByRole('dialog').getByRole('link', { name: 'Sign in' }).click()
-      await page.waitForURL(url => url.pathname === '/login')
-      assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
+      await signInAndReturn()
+      await waitHydrated(page)
+      assert.equal(await page.getByRole('dialog').count(), 0)
+      await open.click()
+      await child.waitFor()
+      assert.equal(await name.inputValue(), 'Panel draft')
+      assert.equal(await child.inputValue(), 'Panel client')
     } finally {
       await context.close()
     }
