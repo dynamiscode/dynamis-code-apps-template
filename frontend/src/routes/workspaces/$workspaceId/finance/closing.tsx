@@ -1,9 +1,12 @@
+import { NATIVE_FIELD_CLASS } from '../../../../lib/app-form'
+import { ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
 import { useEffect, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
-import { useLocale } from '../../../../lib/locale'
+import { formatTime, useLocale } from '../../../../lib/locale'
+import { sourceKindLabel } from '../../../../lib/finance-source'
 import { buttonVariants } from '../../../../components/ui/button'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../server/list-views'
@@ -98,31 +101,32 @@ function ClosingPage() {
       setExporting(false)
     }
   }
-  return <div className="space-y-6">
+  return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-bold">{t('Cash closing', 'Cierre de caja')}</h1>
-    <p>{t('Choose an account and an inclusive period. Dates use the workspace time zone.', 'Elige una cuenta y un período inclusivo. Las fechas usan la zona horaria del espacio.')}</p>
     {accounts.status !== 'ok' ? <p role="alert">{accounts.status === 'unresolved' ? t('Account balances require reconciliation before closing is available. Ask an authorized user to review the affected collections.', 'Los saldos de las cuentas requieren conciliación antes de poder ver el cierre. Pide a una persona autorizada que revise los cobros afectados.') : t('Accounts are unavailable or you do not have access. Refresh to try again.', 'Las cuentas no están disponibles o no tienes acceso. Actualiza para reintentar.')}</p> : <>
-      {accounts.data.accounts.length === 0 ? <p>{t('No accounts are available. Create an account to view a closing.', 'No hay cuentas disponibles. Crea una cuenta para ver un cierre.')} <Link href={`${base}/accounts`}>{t('View accounts', 'Ver cuentas')}</Link></p> : <form method="get" className="flex flex-wrap items-end gap-3">
-        <label>{t('Account', 'Cuenta')} <select name="accountId" defaultValue={accountId} required aria-describedby={report?.status === 'invalid' ? 'closing-error' : undefined}><option value="">{t('Select an account', 'Selecciona una cuenta')}</option>{accounts.data.accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency}){account.archived ? ` — ${t('Archived', 'Archivada')}` : ''}</option>)}</select></label>
-        <label>{t('Period', 'Período')} <select name="period" defaultValue={period}><option value="day">{t('Day', 'Día')}</option><option value="seven">{t('Trailing seven days', 'Últimos siete días')}</option><option value="fifteen">{t('Trailing fifteen days', 'Últimos quince días')}</option><option value="month">{t('Month to date', 'Mes hasta la fecha')}</option><option value="custom">{t('Custom range', 'Intervalo personalizado')}</option></select></label>
-        <label>{t('Start date (custom range only)', 'Fecha inicial (solo intervalo personalizado)')} <input type="date" name="start" defaultValue={start} aria-describedby={report?.status === 'invalid' ? 'closing-error' : undefined}/></label>
-        <label>{t('End date', 'Fecha final')} <input type="date" name="end" defaultValue={end || data?.end || ''} aria-describedby={report?.status === 'invalid' ? 'closing-error' : undefined}/></label>
+      {accounts.data.accounts.length === 0 ? <p>{t('No accounts are available. Create an account to view a closing.', 'No hay cuentas disponibles. Crea una cuenta para ver un cierre.')} <Link href={`${base}/accounts`}>{t('View accounts', 'Ver cuentas')}</Link></p> : <form method="get" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] [&_label]:min-w-0">
+        <label>{t('Account', 'Cuenta')} <select className={NATIVE_FIELD_CLASS} name="accountId" defaultValue={accountId} required aria-describedby={report?.status === 'invalid' ? 'closing-error' : undefined}><option value="">{t('Select an account', 'Selecciona una cuenta')}</option>{accounts.data.accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency}){account.archived ? ` — ${t('Archived', 'Archivada')}` : ''}</option>)}</select></label>
+        <ReportDates key={JSON.stringify([period, start, end, data?.end])} period={period} start={start} end={end || data?.end || ''} error={report?.status === 'invalid' ? 'closing-error' : undefined} />
         <button className={buttonVariants()} type="submit">{t('Show closing', 'Mostrar cierre')}</button>
       </form>}
-      <p>{t('Leave the end date empty to use today in the workspace time zone. For a custom range, enter a start date.', 'Deja la fecha final vacía para usar hoy en la zona horaria del espacio. Para un intervalo personalizado, introduce una fecha inicial.')}</p>
+      <p className="text-sm">{t('Dates are inclusive. Leave the end date blank for today in the workspace time zone.', 'Se incluyen ambas fechas. Deja la fecha final vacía para usar hoy en la zona horaria del espacio.')}</p>
     </>}
     {report?.status === 'invalid' && <p id="closing-error" role="alert">{t('Check the account and dates. The start must not be after the end or before the account opening date; custom ranges require a start date.', 'Revisa la cuenta y las fechas. El inicio no puede ser posterior al final ni anterior a la apertura de la cuenta; los intervalos personalizados requieren fecha inicial.')}</p>}
     {report?.status === 'denied' && <p role="alert">{t('The closing is unavailable because access to its account or source records cannot be confirmed.', 'El cierre no está disponible porque no se puede confirmar el acceso a la cuenta o sus registros de origen.')}</p>}
     {report?.status === 'unresolved' && <p role="alert">{t('Historical closing requires reconciliation or resolution of missing correction dates by an authorized user.', 'El cierre histórico requiere conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p>}
     {report?.status === 'unavailable' && <p role="alert">{t('Cash closing is unavailable. Refresh to try again.', 'El cierre de caja no está disponible. Actualiza para reintentar.')}</p>}
     {data && <>
-      <button type="button" className={buttonVariants({variant:'outline'})} disabled={exporting} onClick={() => void download()}>{t('Export cash movements to Excel', 'Exportar movimientos de caja a Excel')}</button>
+      <h2 className="text-xl font-semibold">{data.account.name} · {data.account.currency}</h2>
+      <p><time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time></p>
+      <button type="button" className={buttonVariants({variant:'outline', className: 'h-auto whitespace-normal'})} disabled={exporting} onClick={() => void download()}>{t('Export cash movements to Excel', 'Exportar movimientos de caja a Excel')}</button>
       {failed && <p role="alert">{t('Unable to verify this closing. Refresh and try again.', 'No pudimos verificar este cierre. Actualiza e inténtalo de nuevo.')}</p>}
-      <p>{data.account.name} · {data.start} – {data.end} · {data.account.currency}</p>
-      <p>{t('This historical view uses effective dates. Later entries or corrections can restate it; refresh after changes. It does not verify bank settlement.', 'Esta vista histórica usa fechas efectivas. Los registros o correcciones posteriores pueden modificarla; actualiza tras cambios. No verifica la liquidación bancaria.')}</p>
       <p><Link href={`${base}/reports?${new URLSearchParams({ report: 'ledger-movements', accountId, from: data.start, to: data.end })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link></p>
       <p><Link href={`${base}/comparison?${new URLSearchParams({ period, start: data.start, end: data.end, currency: data.account.currency, closingAccount: accountId, closingPeriod: period, closingStart: start, closingEnd: data.end })}`}>{t('Compare recognized results and cash flow', 'Comparar resultados reconocidos y flujo de efectivo')}</Link></p>
-      <p>{t('Transfers affect each account in opposite directions and are not receipts or payments in combined cash flow.', 'Las transferencias afectan las cuentas en sentidos opuestos y no son ingresos ni pagos en el flujo de caja combinado.')}</p>
+      <details className="text-sm">
+        <summary className="cursor-pointer underline">{t('How to read this closing', 'Cómo leer el cierre')}</summary>
+        <p>{t('This historical view uses effective dates. Later entries or corrections can restate it; refresh after changes. It does not verify bank settlement.', 'Esta vista histórica usa fechas efectivas. Los registros o correcciones posteriores pueden modificarla; actualiza tras cambios. No verifica la liquidación bancaria.')}</p>
+        <p>{t('Transfers affect each account in opposite directions and are not receipts or payments in combined cash flow.', 'Las transferencias afectan las cuentas en sentidos opuestos y no son ingresos ni pagos en el flujo de caja combinado.')}</p>
+      </details>
       {columns && <div className="flex flex-wrap items-center gap-2">
         <ServerColumnSelector
           workspaceId={workspaceNumber}
@@ -136,8 +140,26 @@ function ClosingPage() {
           onColumnsChange={setColumns}
         />
       </div>}
-      <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.label}</th>)}</tr></thead><tbody>{rows.map(({ key, label, row }) => <tr key={key}>{visibleColumns.map((column) => column.key === 'label' ? <th scope="row" key={column.key}>{label}</th> : column.key === 'amount' ? <td key={column.key}>{exactAmount(row.amountMinor, data.decimals, locale)} {data.account.currency}</td> : <td key={column.key}><a href={`#${key}-sources`}>{t('View sources', 'Ver orígenes')}</a></td>)}</tr>)}</tbody></table></div>
-      {rows.map(({ key, label, row }) => <section id={`${key}-sources`} key={key} className="space-y-3"><h2 className="text-xl font-semibold">{label}</h2>{key === 'opening' && <p>{t('Account opening', 'Apertura de cuenta')}: <Link href={accountLink}>{data.account.openingOn} · {data.account.openingReference}</Link></p>}{row.sources.length === 0 ? <p>{t('No movements in this group.', 'No hay movimientos en este grupo.')}</p> : <ul>{row.sources.map(source => <li key={source.id}><Link href={`${accountLink}#movement-${encodeURIComponent(source.id)}`}>{source.description || source.sourceType}</Link> · {source.effectiveOn} · {exactAmount(source.amountMinor, data.decimals, locale)} {data.account.currency} · {source.corrected ? t('Corrected', 'Corregido') : t('Recorded', 'Registrado')} · {t('Recorded', 'Registrado')}: {source.createdAt}</li>)}</ul>}</section>)}
+      <ReportTable name={t('Cash closing', 'Cierre de caja')} columns={visibleColumns}
+        rows={rows.map(({ key, label, row }) => ({
+          key, label, total: key === 'closing',
+          amount: `${exactAmount(row.amountMinor, data.decimals, locale)} ${data.account.currency}`,
+          anchor: key === 'opening' || row.sources.length ? `${key}-sources` : undefined,
+        }))} />
+      {rows.filter(({ key, row }) => key === 'opening' || row.sources.length > 0).map(({ key, label, row }) =>
+        <section tabIndex={-1} id={`${key}-sources`} key={key} className="space-y-3">
+          <h2 className="text-xl font-semibold">{label}</h2>
+          {key === 'opening' && <p>{t('Account opening', 'Apertura de cuenta')}: <Link href={accountLink}>{data.account.openingOn} · {data.account.openingReference}</Link></p>}
+          {row.sources.length > 0 && <ul className="space-y-2">{row.sources.map(source =>
+            <li key={source.id}>
+              <Link className="underline" href={`${accountLink}#movement-${encodeURIComponent(source.id)}`}>{source.description || sourceKindLabel(source.sourceType, t)}</Link>
+              {' · '}{source.effectiveOn} · {exactAmount(source.amountMinor, data.decimals, locale)} {data.account.currency}
+              {source.corrected && ` · ${t('Corrected', 'Corregido')}`}
+              <div className="text-sm">{t('Recorded', 'Registrado')}: <time dateTime={source.createdAt}>{formatTime(locale, source.createdAt)}</time></div>
+            </li>
+          )}</ul>}
+        </section>
+      )}
       <section className="space-y-4"><h2 className="text-xl font-semibold">{t('Workspace-wide obligations at cutoff', 'Obligaciones de todo el espacio al cierre')}</h2><p>{t('These are separate from account cash movements and describe the historical cutoff, not necessarily current settlement.', 'Son independientes de los movimientos de caja de la cuenta y describen el cierre histórico, no necesariamente la liquidación actual.')}</p>
         {data.obligations.status === 'unresolved' ? <p>{t('Historical obligations require reconciliation or resolution of missing correction dates by an authorized user.', 'Las obligaciones históricas requieren conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p> : data.obligations.status !== 'available' ? <p>{t('Obligations are unavailable because complete access cannot be confirmed.', 'Las obligaciones no están disponibles porque no se puede confirmar el acceso completo.')}</p> : data.obligations.currencies.length === 0 ? <p>{t('No pending records at cutoff.', 'No hay registros pendientes al cierre.')}</p> : data.obligations.currencies.map(group => <section key={group.currency} className="space-y-3"><h3 className="font-semibold">{group.currency}</h3>{([{ key: 'receivables', title: t('Pending receivables', 'Cuentas por cobrar pendientes'), row: group.receivables }, { key: 'payables', title: t('Pending supplier bills', 'Facturas de proveedores pendientes'), row: group.payables }] as const).map(({ key, title, row }) => <section key={key}><h4 className="font-semibold">{title}</h4><p>{exactAmount(row.amountMinor, group.decimals, locale)} {group.currency}</p>{row.sources.length === 0 ? <p>{t('No pending records at cutoff.', 'No hay registros pendientes al cierre.')}</p> : <ul>{row.sources.map(source => <li key={source.id}><Link href={`${base}/${key}/${encodeURIComponent(source.id)}?${context}`}>{source.name}{source.documentNumber ? ` · ${source.documentNumber}` : ''}</Link> · {source.date} · {exactAmount(source.amountMinor, group.decimals, locale)} {group.currency}</li>)}</ul>}</section>)}</section>)}
       </section>

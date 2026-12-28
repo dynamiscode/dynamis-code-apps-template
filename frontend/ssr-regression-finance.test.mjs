@@ -2960,7 +2960,7 @@ for (const app of ['root', 'generated-finance']) {
       const [context, page] = await openPage(390, 844)
       try {
         await signIn(page, origin)
-        await createAccount(page, origin, workspace, { name: 'Closing bank', amount: '5230.00', date: '2020-01-01' })
+        await createAccount(page, origin, workspace, { name: 'Closing bank', amount: '9876543215230.00', date: '2020-01-01' })
         const accountId = new URL(page.url()).pathname.split('/').pop()
         const base = `${origin}/workspaces/${workspace}/finance`
         await go(page, `${base}/closing`)
@@ -2969,7 +2969,23 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="end"]').fill('2020-11-30')
         await page.getByRole('button', { name: 'Show closing' }).focus()
         await page.keyboard.press('Enter')
-        await wait(page, `document.body.textContent.includes('5230.00') && location.search.includes('period=month')`, 'cash closing result missing')
+        await wait(page, `document.body.textContent.includes('9876543215230.00') && location.search.includes('period=month')`, 'cash closing result missing')
+        await go(page, page.url())
+        await page.setViewportSize({ width: 360, height: 844 })
+        await assertNoOverflow(page, 'closing overflows on narrow screens')
+        assert.equal(await page.locator('a[href="#receipts-sources"], #receipts-sources, a[href="#payments-sources"], #payments-sources, a[href="#transfers-sources"], #transfers-sources').count(), 0)
+        assert.match(await page.locator('#opening-sources time[datetime]').first().innerText(), / UTC$/)
+        const compare = page.getByRole('button', { name: 'Compare in table: Cash closing' })
+        await compare.focus()
+        await page.keyboard.press('Enter')
+        for (const width of [360, 1440, 360]) {
+          await page.setViewportSize({ width, height: 844 })
+          if (width === 360) assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+          const amounts = page.getByRole('table', { name: 'Cash closing' }).locator('td.text-right')
+          assert.equal(await amounts.last().innerText(), '9876543215230.00 USD')
+          assert.equal(new Set(await amounts.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().right))).size, 1)
+        }
+        await compare.click()
         if (app === 'root') {
           const closingURL = page.url()
           await page.setViewportSize({ width: 667, height: 320 })
@@ -3743,6 +3759,14 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(text, /-100\.00\s+USD/, 'cash outflow missing')
         assert.match(text, /-100\.00\s+USD/, 'net cash flow missing')
 
+        await page.setViewportSize({ width: 360, height: 844 })
+        await assertNoOverflow(page, 'comparison overflows on narrow screens')
+        const source = page.locator('a[href="#recognized-USD-fixedExpenses-sources"]')
+        await source.focus()
+        await page.keyboard.press('Enter')
+        await page.waitForSelector('#recognized-USD-fixedExpenses-sources:focus')
+        await page.keyboard.press('Tab')
+        assert.equal(await page.locator('#recognized-USD-fixedExpenses-sources a:focus').count(), 1)
         await page.locator('#recognized-USD-fixedExpenses-sources a').first().click()
         await wait(page, `document.body.textContent.includes('Supplier bill') && document.body.textContent.includes('Comparison supplier')`, 'bill source drill-down failed')
         await page.getByRole('link', { name: 'Back to comparison' }).click()

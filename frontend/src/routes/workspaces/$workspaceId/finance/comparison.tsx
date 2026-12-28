@@ -1,3 +1,5 @@
+import { NATIVE_FIELD_CLASS } from '../../../../lib/app-form'
+import { ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
 import { sourceKindLabel } from '../../../../lib/finance-source'
 import { useEffect, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -117,7 +119,7 @@ function ComparisonPage() {
     : result.status === 'unresolved' ? t('Historical comparison requires reconciliation or resolution of missing correction dates by an authorized user.', 'La comparación histórica requiere conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')
     : result.status === 'unavailable' ? t('The comparison is unavailable. Try again.', 'La comparación no está disponible. Inténtalo de nuevo.')
     : ''
-  const sourceSection = (id: string, title: string, row: ComparisonRow, decimals: number, currencyCode: string) => row.sources.length === 0 ? null : <section key={id} id={id} className="space-y-2">
+  const sourceSection = (id: string, title: string, row: ComparisonRow, decimals: number, currencyCode: string) => row.sources.length === 0 ? null : <section key={id} id={id} tabIndex={-1} className="space-y-2">
     <h3 className="font-semibold">{title}</h3>
     <ul className="space-y-2 break-words">{row.sources.map((source, index) => {
       const href = sourceHref(source)
@@ -131,21 +133,22 @@ function ComparisonPage() {
     })}</ul>
   </section>
   const hasData = data?.status === 'available' && data.currencies.some(group => recognizedRows.some(row => group.recognized[row.key].sources.length > 0) || cashRows.some(row => group.cashFlow[row.key].sources.length > 0))
-  return <div className="space-y-6">
+  return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-bold">{t('Recognized results and cash flow', 'Resultados reconocidos y flujo de efectivo')}</h1>
     {closingContext ? <p><Link href={`${base}/closing?${closingContext}`}>{t('Back to cash closing', 'Volver al cierre de caja')}</Link></p> : <p><Link href={`${base}/closing?${new URLSearchParams({ period, start, end: data?.end ?? end })}`}>{t('Cash closing', 'Cierre de caja')}</Link></p>}
-    <form method="get" className="flex flex-wrap items-end gap-3">
+    <form method="get" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] [&_label]:min-w-0">
       {closingContext && <><input type="hidden" name="closingAccount" value={search.closingAccount ?? ''} /><input type="hidden" name="closingPeriod" value={search.closingPeriod ?? 'day'} /><input type="hidden" name="closingStart" value={search.closingStart ?? ''} /><input type="hidden" name="closingEnd" value={search.closingEnd ?? ''} /></>}
-      <label>{t('Period', 'Período')} <select name="period" defaultValue={period}><option value="day">{t('Day', 'Día')}</option><option value="seven">{t('Trailing seven days', 'Últimos siete días')}</option><option value="fifteen">{t('Trailing fifteen days', 'Últimos quince días')}</option><option value="month">{t('Month to date', 'Mes hasta la fecha')}</option><option value="custom">{t('Custom range', 'Intervalo personalizado')}</option></select></label>
-      <label>{t('Start date (custom range only)', 'Fecha inicial (solo intervalo personalizado)')} <input type="date" name="start" defaultValue={start} aria-describedby={result.status === 'invalid' ? 'comparison-error' : undefined} /></label>
-      <label>{t('End date', 'Fecha final')} <input type="date" name="end" defaultValue={end || data?.end || ''} aria-describedby={result.status === 'invalid' ? 'comparison-error' : undefined} /></label>
-      <label>{t('Currency', 'Moneda')} <select name="currency" defaultValue={currency}><option value="">{t('All currencies', 'Todas las monedas')}</option>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
+      <ReportDates key={JSON.stringify([period, start, end, data?.end])} period={period} start={start} end={end || data?.end || ''} error={result.status === 'invalid' ? 'comparison-error' : undefined} />
+      <label>{t('Currency', 'Moneda')} <select className={NATIVE_FIELD_CLASS} name="currency" defaultValue={currency}><option value="">{t('All currencies', 'Todas las monedas')}</option>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
       <button className={buttonVariants()} type="submit">{t('Show comparison', 'Mostrar comparación')}</button>
     </form>
-    <p>{t('A November bill paid in December counts toward November expenses and December cash outflows. Internal transfers and opening balances are excluded from cash flow.', 'Una factura de noviembre pagada en diciembre cuenta como gasto de noviembre y salida de caja de diciembre. Se excluyen las transferencias internas y los saldos iniciales del flujo.')}</p>
-    <p>{t("This comparison is not a certified income statement, tax report or audited financial statement.", "Esta comparación no es un estado de resultados certificado, una declaración fiscal ni un estado financiero auditado.")}</p>
+    <p className="text-sm">{t('Leave the end date blank for today in the workspace time zone.', 'Deja la fecha final vacía para usar hoy en la zona horaria del espacio.')}</p>
+    <p className="text-sm">{t("This comparison is not a certified income statement, tax report or audited financial statement.", "Esta comparación no es un estado de resultados certificado, una declaración fiscal ni un estado financiero auditado.")}</p>
     <details><summary className="cursor-pointer underline">{t('How to read this comparison','Cómo leer la comparación')}</summary>
+      <p>{t('A November bill paid in December counts toward November expenses and December cash outflows. Internal transfers and opening balances are excluded from cash flow.', 'Una factura de noviembre pagada en diciembre cuenta como gasto de noviembre y salida de caja de diciembre. Se excluyen las transferencias internas y los saldos iniciales del flujo.')}</p>
       <p>{t('An empty end date means today in the workspace. Currencies stay separate. Corrections may change results. Account entries do not verify bank settlement.', 'Sin fecha final se usa hoy en el espacio. Las monedas se mantienen separadas. Las correcciones pueden cambiar los resultados. Los movimientos no verifican la liquidación bancaria.')}</p>
+      <p>{t('Management recognition by effective date. Inventory purchases remain assets until sale or non-sale consumption recognizes cost; card-funded expenses are recognized without an immediate bank payment.', 'Reconocimiento de gestión por fecha efectiva. Las compras de inventario permanecen como activos hasta que la venta o el consumo sin venta reconoce el costo; los gastos con tarjeta se reconocen sin un pago bancario inmediato.')}</p>
+      <p>{t('Actual account receipts and payments by effective date. Internal transfers and opening balances are excluded; payments are shown as signed outflows. These figures are separate from recognized results.', 'Cobros y pagos reales de cuentas por fecha efectiva. Las transferencias internas y los saldos iniciales se excluyen; los pagos se muestran como salidas con signo. Estas cifras son independientes de los resultados reconocidos.')}</p>
     </details>
     {error && <p id="comparison-error" role="alert">{error}</p>}
     {data && data.status === 'restricted' && <p role="alert">{t('Access limited. Recognized results and cash flow are hidden because complete access to every source record cannot be confirmed.', 'Acceso limitado. Los resultados reconocidos y el flujo de efectivo están ocultos porque no se puede confirmar el acceso completo a cada registro de origen.')}</p>}
@@ -173,44 +176,40 @@ function ComparisonPage() {
         const cashEmpty = cashRows.every(row => group.cashFlow[row.key].sources.length === 0)
         return <section key={group.currency} className="space-y-5" aria-labelledby={`comparison-${group.currency}`}>
           <h2 id={`comparison-${group.currency}`} className="text-xl font-semibold">{group.currency}</h2>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid gap-6 xl:grid-cols-2">
           <section className="min-w-0 space-y-3" aria-labelledby={`recognized-${group.currency}`}>
             <h3 id={`recognized-${group.currency}`} className="text-lg font-semibold">{t('Recognized results', 'Resultados reconocidos')}</h3>
-            <p>{t('Management recognition by effective date. Inventory purchases remain assets until sale or non-sale consumption recognizes cost; card-funded expenses are recognized without an immediate bank payment.', 'Reconocimiento de gestión por fecha efectiva. Las compras de inventario permanecen como activos hasta que la venta o el consumo sin venta reconoce el costo; los gastos con tarjeta se reconocen sin un pago bancario inmediato.')}</p>
             {recognizedEmpty ? <p>{t('No recognized sales or expenses in this period.', 'No hay ventas ni gastos reconocidos en este período.')}</p> : <>
-              <div className="overflow-x-auto"><table className="w-full text-left">
-                <thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.key === 'label' ? t('Recognized result', 'Resultado reconocido') : column.label}</th>)}</tr></thead>
-                <tbody>{recognizedRows.map(row => {
-                  const value = group.recognized[row.key]
-                  return <tr key={row.key}>{visibleColumns.map((column) => column.key === 'label'
-                    ? <th scope="row" key={column.key}>{row.label}</th>
-                    : column.key === 'amount'
-                      ? <td key={column.key}>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td>
-                      : <td key={column.key}>{value.sources.length > 0 ? <a href={`#recognized-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td>)}</tr>
-                })}</tbody>
-              </table></div>
-              {recognizedRows.map(row => sourceSection(`recognized-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.recognized[row.key], group.decimals, group.currency))}
+              <ReportTable name={`${t('Recognized results', 'Resultados reconocidos')} · ${group.currency}`}
+                columns={visibleColumns.map(column => column.key === 'label' ? { ...column, label: t('Recognized results', 'Resultados reconocidos') } : column)}
+                rows={recognizedRows.map(({ key, label }) => {
+                  const value = group.recognized[key]
+                  return {
+                    key, label, total: key === 'operatingResult',
+                    amount: `${exactAmount(value.amountMinor, group.decimals, locale)} ${group.currency}`,
+                    anchor: value.sources.length ? `recognized-${group.currency}-${key}-sources` : undefined,
+                  }
+                })} />
             </>}
           </section>
           <section className="min-w-0 space-y-3" aria-labelledby={`cash-${group.currency}`}>
             <h3 id={`cash-${group.currency}`} className="text-lg font-semibold">{t('Actual cash flow', 'Flujo de efectivo real')}</h3>
-            <p>{t('Actual account receipts and payments by effective date. Internal transfers and opening balances are excluded; payments are shown as signed outflows. These figures are separate from recognized results.', 'Cobros y pagos reales de cuentas por fecha efectiva. Las transferencias internas y los saldos iniciales se excluyen; los pagos se muestran como salidas con signo. Estas cifras son independientes de los resultados reconocidos.')}</p>
             {cashEmpty ? <p>{t('No actual account receipts or payments in this period.', 'No hay cobros ni pagos reales de cuentas en este período.')}</p> : <>
-              <div className="overflow-x-auto"><table className="w-full text-left">
-                <thead><tr>{visibleColumns.map((column) => <th scope="col" key={column.key}>{column.key === 'label' ? t('Actual cash flow', 'Flujo de efectivo real') : column.label}</th>)}</tr></thead>
-                <tbody>{cashRows.map(row => {
-                  const value = group.cashFlow[row.key]
-                  return <tr key={row.key}>{visibleColumns.map((column) => column.key === 'label'
-                    ? <th scope="row" key={column.key}>{row.label}</th>
-                    : column.key === 'amount'
-                      ? <td key={column.key}>{exactAmount(value.amountMinor, group.decimals, locale)} {group.currency}</td>
-                      : <td key={column.key}>{value.sources.length > 0 ? <a href={`#cash-${group.currency}-${row.key}-sources`}>{t('View sources', 'Ver orígenes')}</a> : t('None', 'Ninguno')}</td>)}</tr>
-                })}</tbody>
-              </table></div>
-              {cashRows.map(row => sourceSection(`cash-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.cashFlow[row.key], group.decimals, group.currency))}
+              <ReportTable name={`${t('Actual cash flow', 'Flujo de efectivo real')} · ${group.currency}`}
+                columns={visibleColumns.map(column => column.key === 'label' ? { ...column, label: t('Actual cash flow', 'Flujo de efectivo real') } : column)}
+                rows={cashRows.map(({ key, label }) => {
+                  const value = group.cashFlow[key]
+                  return {
+                    key, label, total: key === 'net',
+                    amount: `${exactAmount(value.amountMinor, group.decimals, locale)} ${group.currency}`,
+                    anchor: value.sources.length ? `cash-${group.currency}-${key}-sources` : undefined,
+                  }
+                })} />
             </>}
           </section>
           </div>
+          {recognizedRows.map(row => sourceSection(`recognized-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.recognized[row.key], group.decimals, group.currency))}
+          {cashRows.map(row => sourceSection(`cash-${group.currency}-${row.key}-sources`, `${row.label} — ${t('sources', 'orígenes')}`, group.cashFlow[row.key], group.decimals, group.currency))}
         </section>
       })}
     </>}
