@@ -361,3 +361,27 @@ switches and a failed list refresh still need browser evidence for task 38.
     Verify empty filters, authorized source links, original CSV values,
     download scope and page two after a round trip. A separate comparison
     matrix or account change does not block this slice.
+
+## Cross-module audit
+
+58. Mobile workspace menu. Independent. At 360px open the sidebar by
+    keyboard and cycle Tab and Shift+Tab. Keep focus out of the obscured
+    page. Escape and backdrop dismissal return to the trigger. Selecting
+    a link closes the menu. Desktop navigation stays available on resize.
+    Check the main shell and generated starter with a restricted member.
+59. Scheduling draft. Independent. Fill service, date and related record.
+    Escape, click outside or cancel. Resume without losing fields or
+    explicitly discard. Start a different resource without leaking values.
+    Preserve validation and clear saved drafts after success.
+60. Group session from a client. Independent. From past bookings on page
+    two open a group session, reload and return to the same client, filters
+    and page. Direct entry returns to Scheduling. Validate workspace and
+    role, and test the generated template.
+61. Catalog stock drafts. Independent. A second click on Purchase currently
+    mounts a new flow. Preserve edits through repeat activation, switching,
+    review and dismissal. Provide an explicit discard action. Keep drafts
+    scoped to the item and workspace. Verify sale, purchase and consumption.
+62. Inventory confirmation. After 61, lose a response after submission.
+    Keep the pending operation identifiable across dismissal. Verify server
+    outcome before authorizing another write. Prove the stock quantity and
+    financial effect changed only once. Include permission loss and retry.
