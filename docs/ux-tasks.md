@@ -571,3 +571,15 @@ switches and a failed list refresh still need browser evidence for task 38.
     Show identifying details even when the network returns no response.
     Distinguish checking an uncertain result from returning to the original
     filter. Test duplicate warnings and role changes without resubmitting.
+83. After 55, replace the generated Receivables client and engagement ID
+    inputs with the same name-based picker as the main app in both list
+    filters and creation. The Spanish 360px capture requires two raw IDs.
+    Finance includes Clients through Transactions. Preserve exact identifiers
+    for deep links, people with similar names, permissions and retries.
+    Check search, paging, unavailable names, clear, and switching clients
+    with a previously selected engagement. Keep filters out of the way
+    until requested. Coordinate with 80 on the creation form.
+84. After 56, follow every visible Closing source action in both profiles.
+    Opening evidence remains available without movements. Empty groups need
+    no link. Display a localized source, one recording label and a readable
+    time with an explicit zone. Preserve the exact timestamp and export data.
