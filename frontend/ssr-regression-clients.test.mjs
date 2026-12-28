@@ -353,7 +353,28 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       assert.equal(await customerPage.getByRole('checkbox', { checked: true }).count(), 1)
       await firstSession.getByRole('button', { name: 'Reserve a place' }).click()
       await waitHydrated(customerPage)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      const confirmReserve = customerPage.getByRole('button', { name: 'Confirm reservation', exact: true })
+      const reservationCount = () => withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM scheduling_group_reservations WHERE client_id = ? AND booking_id = ?').get(clientID, bookingA).count)
+      async function interruptReservation(afterWrite) {
+        let interrupted
+        const intercept = async route => {
+          const request = route.request()
+          if (request.method() !== 'POST' || !request.postData()?.includes('idempotencyKey')) return route.continue()
+          interrupted = request
+          if (afterWrite) assert.ok((await route.fetch()).ok())
+          await route.abort()
+        }
+        await customerPage.route('**/*', intercept)
+        await confirmReserve.click()
+        await customerPage.getByRole('alert').filter({ hasText: 'Check your reservations' }).waitFor({ timeout: 10000 })
+        await customerPage.unroute('**/*', intercept)
+        const key = new URL(customerPage.url()).searchParams.get('idempotencyKey')
+        assert.ok(key && interrupted.postData().includes(key))
+        return key
+      }
+      await interruptReservation(true)
+      assert.equal(reservationCount(), 1)
+      assert.equal(await confirmReserve.count(), 0)
       await wait(customerPage, `document.body.innerText.includes('Reserved') && document.body.innerText.includes('View source session')`, 'customer reservation missing')
       await assertNoOverflow(customerPage, 'customer bookings overflowed at 390px')
       await customerPage.setViewportSize({ width: 320, height: 800 })
@@ -374,6 +395,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await waitHydrated(customerPage)
       const review = customerPage.getByRole('region', { name: 'Review session change' })
       assert.match(await review.innerText(), /9:00:00 AM[\s\S]*11:00:00 AM/)
+      assert.equal(await review.getByRole('button', { name: 'Confirm session change', exact: true }).count(), 1)
       await wait(customerPage, "document.activeElement.matches('[aria-labelledby=review-heading]')", 'review did not receive focus')
       await review.getByRole('link', { name: 'Back to sessions' }).press('Enter')
       await wait(customerPage, `document.activeElement.id === 'session-${encodeKey('scheduling_booking', bookingA)}'`, 'session did not regain focus')
@@ -401,13 +423,18 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('heading', { name: 'Review cancellation', exact: true }).waitFor()
       await waitHydrated(customerPage)
       assert.match(await customerPage.getByRole('region', { name: 'Review cancellation' }).innerText(), /Synthetic session/)
-      await customerPage.getByRole('button', { name: 'Confirm Cancel reservation', exact: true }).click()
+      await customerPage.getByRole('button', { name: 'Confirm cancellation', exact: true }).click()
       await wait(customerPage, `document.body.innerText.includes('Available') && document.querySelector('[role="status"]')?.innerText.includes('Status: Cancelled')`, 'cancellation did not release courtesy')
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} input[name="courtesy"]`).click()
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} button:has-text("Reserve a place")`).click()
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
       await waitHydrated(customerPage)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      const retryKey = await interruptReservation(false)
+      assert.equal(reservationCount(), 1)
+      await Promise.all([
+        customerPage.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes(retryKey), { timeout: 10000 }),
+        confirmReserve.click(),
+      ])
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second reservation missing')
       await go(ownerPage, sessionPath(bookingA))
       await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && document.body.innerText.includes('Reserved')`, 'roster reservation state missing')
@@ -462,7 +489,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await go(customerPage, retry.href)
       await Promise.all([
         customerPage.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes(key), { timeout: 10000 }),
-        customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click(),
+        confirmReserve.click(),
       ])
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
       withDb(dbPath, db => runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 2 WHERE booking_id = ?', bookingC))
