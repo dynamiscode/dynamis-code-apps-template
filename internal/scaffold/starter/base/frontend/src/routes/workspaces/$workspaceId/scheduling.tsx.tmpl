@@ -122,7 +122,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
     client: typeof search.client === 'string' ? search.client : undefined,
     list: typeof search.list === 'string' ? search.list : undefined,
     period: search.period === 'past' ? 'past' : 'upcoming',
-    page: typeof search.page === 'string' ? search.page : undefined,
+    page: Number.isInteger(Number(search.page)) && Number(search.page) > 0 && Number(search.page) <= 100000 ? String(search.page) : undefined,
     booking: typeof search.booking === 'string' ? search.booking : undefined,
     returnTo: typeof search.returnTo === 'string' ? search.returnTo : undefined,
     groupResource: typeof search.groupResource === 'string' ? search.groupResource : undefined,
@@ -366,8 +366,14 @@ function SchedulingPage() {
     )
   }
 
-{{if .GroupSessions}}  const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
-  const selectedResource = resources.find((resource) => resource.id === search.groupResource)
+  const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
+  const bookingFilters = { ...(search.list ? { list: search.list } : {}), ...(search.period ? { period: search.period } : {}) }
+  const clientReturn = search.client && /^[2-9a-hjkmnp-z]{4,14}$/.test(search.client) ? {
+    label: labels.backToBookings,
+    fields: { client: search.client, ...bookingFilters, ...(search.page ? { page: search.page } : {}) },
+    href: `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...bookingFilters, ...(search.page ? { booking_page: search.page } : {}) })}`,
+  } : undefined
+{{if .GroupSessions}}  const selectedResource = resources.find((resource) => resource.id === search.groupResource)
   const selectedSessionResource = resources.find((resource) => resource.bookings.some((booking) => booking.id === search.groupSession && booking.status === 'group'))
   const selectedSession = selectedSessionResource?.bookings.find((booking) => booking.id === search.groupSession)
   if (search.groupResource) {
@@ -375,8 +381,11 @@ function SchedulingPage() {
     return <GroupSessionCreate workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedResource} entries={entries} />
   }
   if (search.groupSession) {
-    if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
-    return <GroupSessionDetail workspaceId={workspaceId} base={base} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} followUps={'followUps' in data ? data.followUps : null} />
+    if (!selectedSessionResource || !selectedSession || !('roster' in data) || !data.roster) return <>
+      {clientReturn && <a href={clientReturn.href} className="text-primary underline">{clientReturn.label}</a>}
+      <main role="alert"><h1>{labels.denied}</h1><p>{labels.deniedBody}</p></main>
+    </>
+    return <GroupSessionDetail workspaceId={workspaceId} base={base} clientReturn={clientReturn} csrf={csrf} zone={zone} resource={selectedSessionResource} booking={selectedSession} roster={data.roster} canUpdate={Boolean(enabled && context?.canUpdateBooking)} canReserve={Boolean(enabled && context?.canReserveGroup)} canMoveSession={Boolean(enabled && context?.canMoveSession)} checkinEnabled={{if .CustomerGrants}}{true}{{else}}{false}{{end}} resources={resources} clientSearch={search.groupClientSearch ?? ''} clients={data.clients} followUps={'followUps' in data ? data.followUps : null} />
   }
 {{end}}
   const onEdit = (event: FormEvent, resource: SchedulingResource) => {
@@ -397,7 +406,7 @@ function SchedulingPage() {
   return (
     <div className="flex flex-col gap-6">
       {queueReturn && <p><a className="underline underline-offset-4" href={queueReturn}>{locale === 'es' ? 'Volver a la cola de acciones' : 'Back to action queue'}</a></p>}
-      {search.client ? <p><a className="underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(search.client)}?${new URLSearchParams({ bookings: 'all', ...(search.list ? { list: search.list } : {}), period: search.period, ...(search.page ? { booking_page: search.page } : {}) })}`}>{labels.backToBookings}</a></p> : null}
+      {clientReturn ? <p><a className="underline underline-offset-4" href={clientReturn.href}>{labels.backToBookings}</a></p> : null}
       {search.booking && !resources.some((resource) => resource.bookings.some((booking) => booking.id === search.booking)) ? <p role="status">{labels.missingBooking}</p> : null}
       <div className="feature-list-heading flex flex-wrap items-start justify-between gap-3">
         <h1 className="text-2xl font-bold">{labels.title}</h1>

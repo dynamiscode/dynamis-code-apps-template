@@ -121,7 +121,7 @@ export function GroupSessionCreate({ workspaceId, base, csrf, zone, resource, en
   </div>
 }
 
-export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, canMoveSession, resources, clientSearch, clients, followUps }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; canMoveSession: boolean; resources: Resource[]; clientSearch: string; clients: WorkspaceClientsLoadResult | null; followUps?: GroupSessionFollowUpMap | null }) {
+export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, booking, roster: data, canUpdate, canReserve, canMoveSession, resources, clientReturn, clientSearch, clients, followUps }: Common & { booking: Booking; roster: GroupRosterResult; canUpdate: boolean; canReserve: boolean; canMoveSession: boolean; resources: Resource[]; clientReturn?: { href: string; label: string; fields: Record<string, string> }; clientSearch: string; clients: WorkspaceClientsLoadResult | null; followUps?: GroupSessionFollowUpMap | null }) {
   const labels = useLabels(LABELS)
   const locale = useLocale()
   const router = useRouter()
@@ -222,7 +222,7 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
   const sessionSummary = (itemResource: Resource, item: Booking) => <p><a href={`${base}?groupSession=${encodeURIComponent(item.id)}`} className="underline">{item.entryName}</a> · {itemResource.name} · {item.startLabel}–{item.endLabel} · {zone} · {labels.confirmed}: {item.confirmed ?? 0} / {item.capacity ?? 0} · {labels.remaining}: {(item.capacity ?? 0) - (item.confirmed ?? 0)}</p>
 
   return <div className="flex max-w-xl flex-col gap-4">
-    <a href={base} className="text-primary underline">{labels.back}</a>
+    <a href={clientReturn?.href ?? base} className="text-primary underline">{clientReturn?.label ?? labels.back}</a>
     <h1 className="text-2xl font-bold">{booking.entryName}</h1>
     <p>{resource.name} · {booking.startLabel}–{booking.endLabel} · {zone}</p>
     <p>{labels.confirmed}: {confirmed} / {capacity} · {labels.remaining}: {capacity - confirmed}{confirmed >= capacity ? ` · ${labels.full}` : ''}</p>
@@ -276,6 +276,7 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
       <h2 className="text-xl font-semibold">{labels.reviewReserve}</h2>
       <form method="get" action={base} className="flex flex-col gap-2">
         <input type="hidden" name="groupSession" value={booking.id} />
+        {clientReturn && Object.entries(clientReturn.fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         <label htmlFor="group-client-search">{labels.findClient}</label>
         <input id="group-client-search" name="groupClientSearch" type="search" required defaultValue={clientSearch} className={FIELD_CLASS} />
         <button type="submit" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })}>{labels.search}</button>
