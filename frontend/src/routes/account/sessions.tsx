@@ -12,7 +12,8 @@ import { Button } from '../../components/ui/button'
 import { FocusAlert } from '../../lib/focus-alert'
 import { Badge } from '../../components/ui/badge'
 import { RoutePending, TableRouteError } from '../../lib/route-boundaries'
-import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
+import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
+import { ResponsiveTable, ResponsiveRow } from '../../components/ResponsiveTable'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 import { headingPageClass, eyebrowClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity } from '../../lib/table-classes'
 
@@ -70,7 +71,7 @@ export const Route = createFileRoute('/account/sessions')({
 })
 
 function formatDate(locale: Locale, iso: string): string {
-  return formatDateTimeMedium(locale, iso)
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso))
 }
 
 function SessionsPage() {
@@ -118,6 +119,11 @@ function SessionsPage() {
   }
 
   const { currentSessionId, sessions } = data.sessions
+  function sessionName(session: AccountSession) {
+    const method = session.authMethod === 'oidc' ? session.oidcProviderId || labels.oidc : labels.localPassword
+    const number = sessions.findIndex(item => item.id === session.id) + 1
+    return number ? `${method} · #${number}` : method
+  }
 
   const sessionColumns: ColumnDef<SessionsTableFeatures, AccountSession>[] = [
     {
@@ -126,11 +132,9 @@ function SessionsPage() {
       accessorFn: (session) => session.authMethod,
       cell: ({ row }) => {
         const session = row.original
-        const authLabel = session.authMethod === 'oidc' ? labels.oidc : labels.localPassword
         return (
           <span className="flex flex-wrap items-center gap-2">
-            <strong>{authLabel}</strong>
-            {session.oidcProviderId ? <span className="text-muted-foreground">{session.oidcProviderId}</span> : null}
+            <strong>{sessionName(session)}</strong>
             {session.id === currentSessionId ? <Badge variant="secondary">{labels.current}</Badge> : null}
           </span>
         )
@@ -167,29 +171,31 @@ function SessionsPage() {
       id: 'action',
       header: labels.action,
       accessorFn: (session) => session.id,
-      cell: ({ row }) => {
-        const session = row.original
-        if (new Date(session.expiresAt).getTime() <= now) return null
-        const authLabel = session.authMethod === 'oidc' ? labels.oidc : labels.localPassword
-        const created = formatDate(locale, session.createdAt)
-        return (
-          <Button
-            data-webmcp-tool="session-revoke-v1"
-            data-webmcp-id={session.id}
-            type="button"
-            variant="destructive"
-            disabled={revokeMutation.isPending}
-            aria-label={`${labels.revoke}: ${authLabel}, ${created}`}
-            onClick={() => setSelected(session)}
-          >
-            {revokingID === session.id ? labels.revoking : labels.revoke}
-          </Button>
-        )
-      },
     },
   ]
 
+  // Keep the trigger mounted while the dialog opens so focus returns on dismissal.
+  function revokeButton(session: AccountSession) {
+    if (new Date(session.expiresAt).getTime() <= now) return null
+    const authLabel = sessionName(session)
+    const created = formatDate(locale, session.createdAt)
+    return (
+      <Button
+        data-webmcp-tool="session-revoke-v1"
+        data-webmcp-id={session.id}
+        type="button"
+        variant="destructive"
+        disabled={revokeMutation.isPending}
+        aria-label={`${labels.revoke}: ${authLabel}, ${created}${session.id === currentSessionId ? ', ' + labels.current : ''}`}
+        onClick={() => setSelected(session)}
+      >
+        {revokingID === session.id ? labels.revoking : labels.revoke}
+      </Button>
+    )
+  }
+
   const table = useTable({ features: sessionsTableFeatures, columns: sessionColumns, data: sessions })
+  const columns = table.getAllLeafColumns().map(column => ({ key: column.id, label: String(column.columnDef.header) }))
 
   return (
     <div className="flex flex-col gap-8">
@@ -197,7 +203,8 @@ function SessionsPage() {
         {selected && <>
           <p>{selected.id === currentSessionId ? labels.endCurrent : labels.endOther}</p>
           <ReviewDetails rows={[
-            [labels.session, selected.authMethod === 'oidc' ? selected.oidcProviderId || labels.oidc : labels.localPassword],
+            [labels.session, sessionName(selected)],
+            [labels.status, selected.id === currentSessionId ? labels.current : labels.active],
             [labels.created, formatDate(locale, selected.createdAt)],
             [labels.expires, formatDate(locale, selected.expiresAt)],
           ]} />
@@ -225,38 +232,17 @@ function SessionsPage() {
       {sessions.length === 0 ? (
         <p>{labels.empty}</p>
       ) : (
-        <>
-          <div
-            className="max-w-full overflow-x-auto"
-            role="region"
-            tabIndex={0}
-            aria-label={labels.title}
-          >
-            <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
-              <caption className="sr-only">{labels.title}</caption>
-              <thead>
-                <tr>
-                  {table.getHeaderGroups()[0]?.headers.map((header) => (
-                    <th key={header.id} scope="col">
-                      <table.FlexRender header={header} />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {table.getRowModel().rows.map((row) => (
-                  <tr key={row.original.id}>
-                    {row.getAllCells().map((cell) => (
-                      <td key={cell.id}>
-                        <table.FlexRender cell={cell} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <div className={`min-w-0 text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
+          <ResponsiveTable name={labels.title} columns={columns}>
+            {table.getRowModel().rows.map(row => (
+              <ResponsiveRow key={row.original.id} columns={columns} rowHeader="session"
+                cells={Object.fromEntries(row.getAllCells().map(cell => [
+                  cell.column.id,
+                  cell.column.id === 'action' ? revokeButton(row.original) : <table.FlexRender key={cell.id} cell={cell} />,
+                ]))} />
+            ))}
+          </ResponsiveTable>
+        </div>
       )}
     </div>
   )
