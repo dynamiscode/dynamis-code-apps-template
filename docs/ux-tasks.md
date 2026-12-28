@@ -1269,6 +1269,9 @@ linked to the restricted engagement list.
 163. After 162, block session storage and expire the session before
      the creation panel loads. Provide a direct sign-in path back to
      the filtered list. Only promise panel recovery when available.
+164. After 163, complete sign-in with a failed panel marker write.
+     Check filters, manual reopening and both previously saved drafts.
+     Both reviewers rated 163 at 9/10 pending this browser evidence.
 
 ### Sign-in evidence
 
