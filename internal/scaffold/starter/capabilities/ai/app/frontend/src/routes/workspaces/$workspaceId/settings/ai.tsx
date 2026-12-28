@@ -11,6 +11,7 @@ import { FIELD_CLASS, PasswordField, busyFormOptions, useAppForm } from '../../.
 import { parseRouteId } from '../../../../lib/route-id'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { createLabels, withCommonLabels, useLabels } from '../../../../lib/locale'
+import { AI_RISK, aiRiskLabel } from '../../../../lib/ai-risk'
 import { PageHeader } from '../../../../components/PageHeader'
 import { AIModelsPanel, AIProvidersPanel } from '../../../../components/AIProviderModels'
 import { panelVariants } from '../../../../components/ui/panel'
@@ -140,6 +141,7 @@ const LABELS = withCommonLabels({
     exceptionsEnabled: 'Enabled for this workspace',
     exceptionsDisabled: 'Not enabled',
     exceptionsStale: 'Stale catalog entry — review and save again',
+    ...AI_RISK.en,
     exceptionsRisk: 'Risk',
     exceptionsAudit: 'Audit action',
     exceptionsRecovery: 'Recovery',
@@ -284,6 +286,7 @@ const LABELS = withCommonLabels({
     exceptionsEnabled: 'Activada para este espacio',
     exceptionsDisabled: 'No activada',
     exceptionsStale: 'Entrada de catálogo obsoleta — revisa y guarda de nuevo',
+    ...AI_RISK.es,
     exceptionsRisk: 'Riesgo',
     exceptionsAudit: 'Acción de auditoría',
     exceptionsRecovery: 'Recuperación',
@@ -2219,6 +2222,7 @@ export function WorkspaceAIExceptionsEditor({ onStatusChange, routeWorkspaceId, 
             </thead>
             <tbody className={RESPONSIVE_TBODY}>
               {approvedActions.map((action) => {
+                const risk = aiRiskLabel(labels, action)
                 const checked = enabled.has(action.action)
                 const status = checked ? labels.exceptionsEnabled : labels.exceptionsDisabled
                 return (
@@ -2226,17 +2230,17 @@ export function WorkspaceAIExceptionsEditor({ onStatusChange, routeWorkspaceId, 
                     <th scope="row" className={RESPONSIVE_ROW_HEADER}>
                       <span className={MOBILE_LABEL}>{labels.actionColumn}</span>
                       <span className="break-words font-medium">{action.title}</span>
-                      <span className="mt-1 block break-all text-xs opacity-70">{action.action}</span>
                       <details className="mt-1 text-xs opacity-80">
                         <summary className="min-h-11 cursor-pointer py-2">{labels.detailsLabel}</summary>
+                        <span className="mt-1 block break-all text-xs opacity-70">{action.action}</span>
                         <p className="break-words">{action.description}</p>
-                        <p className="mt-1 break-words">{labels.exceptionsRisk}: {action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass} · {labels.exceptionsAudit}: {action.auditAction}</p>
+                        <p className="mt-1 break-words">{labels.exceptionsRisk}: {risk} · {labels.exceptionsAudit}: {action.auditAction}</p>
                         <p className="mt-1 break-words">{labels.exceptionsRecovery}: {action.recovery}</p>
                       </details>
                     </th>
                     <td className={RESPONSIVE_CELL}>
                       <span className={MOBILE_LABEL}>{labels.riskColumn}</span>
-                      <span className="break-words text-xs">{action.riskCategory ? `${action.riskClass} (${action.riskCategory})` : action.riskClass}</span>
+                      <span className="break-words text-xs">{risk}</span>
                     </td>
                     <td className={RESPONSIVE_CELL}>
                       <span className={MOBILE_LABEL}>{labels.enabledColumn}</span>

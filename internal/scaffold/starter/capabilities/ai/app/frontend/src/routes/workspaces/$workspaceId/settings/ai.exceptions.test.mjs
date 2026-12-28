@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { launchBrowser, VIEWPORT } from '../../../../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -74,6 +75,7 @@ const localeMocks = `
 export function createLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function withCommonLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function useLabels(dict) { return window.__locale === 'es' ? dict.es : dict.en }
+export function useLocale() { return window.__locale === 'es' ? 'es' : 'en' }
 `
 
 const appFormMocks = `
@@ -156,10 +158,12 @@ test('stale exception saves preserve the owner draft and focus while successful 
     root: frontend,
     cacheDir,
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../../../../', import.meta.url))] } },
-    plugins: [react({ fastRefresh: false }), {
+    plugins: [tailwindcss(), react({ fastRefresh: false }), {
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
+        if (importer?.endsWith('/AIProviderModels.tsx') && id === '../lib/locale') return '\0mock-locale'
         if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer !== component) return null
         switch (id) {
@@ -181,6 +185,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
           case '\0mock-query': return queryMocks
           case '\0mock-router': return routerMocks
           case '\0mock-locale': return localeMocks
+          case '\0mock-list-views': return `export const loadWorkspaceListColumns = async () => ({ status: 'ok', columns: { visible: {}, order: [] } })\nexport const mutateWorkspaceListView = async () => ({ status: 'ok', context: { visible: {}, order: [] }, applied: null })`
           case '\0mock-app-form': return appFormMocks
           case '\0mock-route-boundaries': return routeBoundaryMocks
           case '\0mock-checkbox': return checkboxMocks
@@ -202,6 +207,7 @@ test('stale exception saves preserve the owner draft and focus while successful 
         if (id !== '\0ai-exceptions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
+import '/src/styles.css'
 import { WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
 createRoot(document.getElementById('root')).render(
   React.createElement(WorkspaceAIExceptionsEditor, {
@@ -218,6 +224,23 @@ createRoot(document.getElementById('root')).render(
     await server.listen()
     browser = await launchBrowser()
     const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test`
+
+    for (const locale of ['en', 'es']) {
+      const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
+      await page.addInitScript(fixture => { window.__fixture = fixture; window.__locale = fixture.locale }, { locale, initialExceptions: exceptionsFixture() })
+      await page.goto(base)
+      const row = page.getByRole('row').filter({ has: page.locator('#ai-exception-action-' + action) })
+      await row.waitFor({ timeout: 5000 })
+      const risk = locale === 'es' ? 'Acción de alto riesgo (destructiva)' : 'High-risk action (destructive)'
+      assert.ok((await row.innerText()).includes(risk))
+      assert.equal((await row.innerText()).includes(action), false)
+      await row.locator('summary').click()
+      assert.ok((await row.locator('details').innerText()).includes(action))
+      assert.ok((await row.locator('details').innerText()).includes(risk))
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await row.locator('summary').click()
+      await page.close()
+    }
 
     const stale = await browser.newPage({ viewport: VIEWPORT })
     await stale.addInitScript((fixture) => { window.__fixture = fixture }, {
