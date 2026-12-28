@@ -2611,6 +2611,49 @@ for (const app of ['root', 'generated-finance']) {
   })
 }
 
+test('SSR transaction amount format and lost response', { timeout: 180_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const ledger = `${origin}/workspaces/${workspaceId(db)}/transactions`
+    const [context, page] = await openPage(360, 800)
+    try {
+      await signIn(page, origin)
+      await go(page, ledger + '?create=in')
+      await page.locator('#create-description').fill('Lost response')
+      const amount = page.locator('#create-amount')
+      await amount.fill('100')
+      await page.getByRole('button', { name: 'Advanced options' }).click()
+      for (const name of [/Whole minor units/, /Currency amount/]) {
+        await page.locator('#create-amount-mode').click()
+        await page.getByRole('option', { name }).click()
+        assert.equal(await amount.inputValue(), '')
+        assert.equal(await amount.evaluate(input => input.validity.valueMissing), true)
+        await amount.fill('100')
+      }
+      await page.locator('#create-method').click()
+      await page.getByRole('option', { name: /cash/i }).click()
+      let writes = 0
+      await page.route('**/*', async route => {
+        if (route.request().method() !== 'POST') return route.continue()
+        writes++
+        await route.fetch()
+        await route.abort()
+      })
+      const submit = page.locator('form:has(#create-amount) button[type=submit]')
+      await submit.click()
+      const check = page.getByRole('link', { name: 'Check entries in a new tab' })
+      await check.waitFor()
+      assert.equal(new URL(await check.getAttribute('href'), origin).href, ledger)
+      assert.equal(await check.getAttribute('target'), '_blank')
+      assert.equal(await amount.inputValue(), '100')
+      assert.equal(await amount.isDisabled(), true)
+      assert.equal(await submit.isDisabled(), true)
+      assert.equal(writes, 1)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR starter theme generated-identity', { timeout: 900_000 }, async () => {
   await appFixture('generated-identity', false, async (origin, db) => {
     const workspace = workspaceId(db)
