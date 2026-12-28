@@ -583,3 +583,20 @@ switches and a failed list refresh still need browser evidence for task 38.
     Opening evidence remains available without movements. Empty groups need
     no link. Display a localized source, one recording label and a readable
     time with an explicit zone. Preserve the exact timestamp and export data.
+85. After 56, the first amount on the 360px Closing capture begins below
+    1,000px. Prioritize the applied account, period and closing balance above
+    export and help. For Comparison, pair recognized and cash results per
+    currency. Preserve the explanation of each measure and visibility
+    restrictions. Show no summary for unresolved or denied data. Keep the
+    chosen period easy to change. Check stale unsent filters and verify that
+    export still uses the displayed period. Check the first viewport and
+    keyboard navigation at 360px and desktop in each app.
+
+## Closing and comparison evidence
+
+- Tasks 56 and 84, `0c1d701d`. Four Chromium journeys passed across the
+  main and Finance starter apps, including keyboard source navigation and
+  large aligned values across 360px and 1440px. Both closing journeys
+  passed again after removing empty source links and clarifying timestamps.
+  Spanish coverage was limited to main Closing. Saved column preferences
+  need an explicit round trip. The starter has fixed columns.
