@@ -9,7 +9,10 @@ mock.module('../../../../lib/locale', () => ({ ...locale, useLocale: () => 'es' 
 const calls = []
 mock.module('../../../../server/finance-position', () => ({ loadFinancialPosition: async () => { calls.push('position'); return { status: 'denied' } } }))
 mock.module('../../../../server/finance-accounts', () => ({ loadFinanceList: async () => { calls.push('accounts'); throw new Error('offline') } }))
-mock.module('../../../../server/finance-obligations', () => ({ loadObligations: async () => { calls.push('obligations'); return { status: 'denied' } } }))
+mock.module('../../../../server/finance-obligations', () => ({ loadObligations: async ({ data }) => {
+  calls.push('obligations')
+  return { status: data.workspaceId === 2 ? 'signed-out' : 'denied' }
+} }))
 mock.module('../../../../server/workspace-transactions', () => ({ loadWorkspaceTransactions: async ({ data }) => { calls.push(data); return { status: 'ok', transactions: {
       page:1,limit:100,total:3,workspaceId:1,canRead:true,entries:[
         {id:'1',direction:'in',currency:'USD'},
@@ -83,6 +86,14 @@ test('Breakdowns keep the range and separate currency and voids', async () => {
     expect(result.entries.map(entry=>entry.id)).toEqual([id])
     for(const call of calls) expect(call).toMatchObject(range)
   }
+})
+
+test('Signed-out obligations keep the validated filter and cutoff through sign-in', async () => {
+  const { Route } = await import('./obligations.tsx')
+  const deps = Route.options.loaderDeps({ search: { kind: 'cards', cutoff: '2024-11-30' } })
+  await expect(Route.options.loader({ params: { workspaceId: '2' }, deps })).rejects.toMatchObject({
+    options: { href: '/login?return_to=' + encodeURIComponent('/workspaces/2/finance/obligations?cutoff=2024-11-30&kind=cards') },
+  })
 })
 
 test('Current tasks separate dates, scheduled and outstanding amounts without counting bills twice', async () => {

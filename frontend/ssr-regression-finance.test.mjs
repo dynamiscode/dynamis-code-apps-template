@@ -3031,7 +3031,7 @@ for (const app of ['root', 'generated-finance']) {
         const accountId = new URL(page.url()).pathname.split('/').pop()
 
         await go(page, `${base}/suppliers/new`)
-        await page.locator('#supplier-name').fill('Source supplier')
+        await page.locator('#supplier-name').fill('Source supplier · Distribuidora internacional de suministros industriales del Caribe')
         await page.locator('form:has(#supplier-name) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
         const supplierId = new URL(page.url()).pathname.split('/').pop()
@@ -3063,7 +3063,11 @@ for (const app of ['root', 'generated-finance']) {
         const bill1Id = bill1.json().id
         const bill2 = await privateApi(context, origin, backendURL, workspace, '/finance/payables', 'POST', { supplierId, amount: '180.00', currency: 'USD', effectiveOn: '2024-11-21', dueOn: '2024-12-03', reason: 'Second source bill', categoryId, operationKey: 'obligations-browser-bill-2' })
         assert.equal(bill2.status, 201, `second bill creation failed: ${bill2.text}`)
+        run(db, "INSERT OR IGNORE INTO workspace_currencies(workspace_id,code,decimals,is_default) VALUES (?, 'USD', 2, TRUE)", workspace)
+        run(db, "INSERT INTO workspace_currencies(workspace_id,code,decimals,is_default) VALUES (?, 'EUR', 2, FALSE)", workspace)
 
+        const euroLoan = await privateApi(context, origin, backendURL, workspace, '/finance/debts', 'POST', { counterparty: 'CooperativaDeFinanciamientoInternacionalDelMediterráneo', direction: 'owe', principal: '9876543.21', currency: 'EUR', startOn: '2024-11-01', reason: 'Existing loan', operationKey: 'obligations-browser-euro' })
+        assert.equal(euroLoan.status, 201, euroLoan.text)
         const reportPath = `${base}/obligations`
         await go(page, `${reportPath}?cutoff=2024-11-30`)
         await wait(page, `document.body.textContent.includes('Debt at cutoff by currency') && document.body.textContent.includes('3930.00') && document.body.textContent.includes('480.00')`, 'obligations report totals missing')
@@ -3075,6 +3079,36 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(reportText, /Scheduled payments are shown separately from full principal/)
         assert.match(reportText, /2024-11-30.*2024-12-07/)
         await assertNoOverflow(page, 'obligations report overflows at 320px')
+        if (app === 'root') {
+          for (const locale of ['es', 'en']) {
+            run(db, 'UPDATE users SET locale = ? WHERE email = ?', locale, owner)
+            await page.reload()
+            await page.getByRole('heading', { name: locale === 'es' ? 'Obligaciones a la fecha de corte' : 'Obligations at cutoff' }).waitFor()
+            for (const width of [360, 1440]) {
+              await page.setViewportSize({ width, height: 900 })
+              await page.evaluate(() => document.fonts.ready)
+              const tables = page.locator('main table')
+              assert.equal(await tables.count(), 6)
+              assert.deepEqual(await tables.evaluateAll(nodes => nodes.filter(table =>
+                table.parentElement.scrollWidth > table.parentElement.clientWidth
+              ).map(table => table.ariaLabel)), [], `sideways scrolling at ${width}px (${locale})`)
+            }
+          }
+          await page.setViewportSize({ width: 320, height: 800 })
+          const compare = page.getByRole('button', { name: 'Compare in table: Upcoming amounts due · USD' })
+          await compare.focus()
+          await page.keyboard.press('Enter')
+          await page.locator('button[aria-pressed=true]').filter({ hasText: 'Compare in table' }).waitFor()
+          await page.keyboard.press('Space')
+          const upcoming = page.getByRole('table', { name: 'Upcoming amounts due · USD' })
+          await page.getByRole('button', { name: 'Columns: Upcoming amounts due' }).click()
+          await page.getByRole('button', { name: 'Move up: Scheduled amount' }).click()
+          await wait(page, `document.querySelector('main tfoot th')?.colSpan === 2`, 'scheduled total did not follow reordered column')
+          await page.getByRole('checkbox', { name: 'Scheduled amount' }).click()
+          await upcoming.getByRole('columnheader', { name: 'Scheduled amount' }).waitFor({ state: 'detached' })
+          assert.match(await upcoming.locator('tfoot').innerText(), /480\.00 USD/)
+          await page.keyboard.press('Escape')
+        }
 
         const billLink = page.locator('section:has(h2:has-text("Supplier bills"))').getByRole('link', { name: /Source supplier/ }).first()
         const billURL = new URL(await billLink.getAttribute('href'), origin)
