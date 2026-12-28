@@ -18,7 +18,8 @@ observed outcome and remaining gaps. A layout sweep alone cannot close a task.
 | 7 | Verify uncertain writes | None | A lost response offers a safe verification path. Keep the draft and prevent duplicate submission until the outcome is authoritative. |
 | 8 | Recheck shared navigation | None | Exercise Settings, Account, Money, Engagements, case recovery and Search on touch and keyboard. Verify long labels, denial, no matches, retry and filtered return. |
 | 9 | Audit remaining routes by outcome | None | Reconcile the [route inventory](design-map.es.md) with live routes. Cover home, notifications, conversations, workspace settings, team, communications, data, integrations, admin, access, invitations, portal and forms. Include direct links and object details. Add one task per finding with reproduction and acceptance. |
-| 10 | Qualify the release | 1–9 and resulting fixes | Independent reviewers reproduce each changed journey on the final tree. Run focused regressions and the fast gate. Publish evidence and correct the PR record only after all applicable states pass. |
+| 10 | Establish transaction outcome evidence | None | Trace the write contract through the server and storage. A timeout after commit must never create a duplicate. A different user or workspace cannot inspect another operation. Test a lost response, replay, denial, and a conflicting payload. |
+| 11 | Qualify the release | 1–10 and resulting fixes | Independent reviewers reproduce each changed journey on the final tree. Run focused regressions and the fast gate. Publish evidence and correct the PR record only after all applicable states pass. |
 
 ## Qualification
 
@@ -34,3 +35,12 @@ dimensions to pass. Never average away a failure.
 
 - Initial inspection at `131491f0` identified tasks 1–7 in Catalog, Transactions,
   Clients, Files and Scheduling. These are source findings awaiting qualification.
+- Tasks 1–2, `06ae8f7b`. The Catalog browser smoke passed for an English owner
+  at 360 and 1280 px. Escape and Close retained the decimal draft. Discard and
+  save cleared it. Focus returned. The fixture supplied only USD. Currency
+  changes, workspace isolation, restricted access, Spanish and zoom remain open.
+- Tasks 3–5, `0a31ac9a`. Nine focused tests passed and TypeScript checked.
+  Rendered verification remains open. The client menu stays when AI adds a
+  command. Scheduling renders plain text for a missing destination.
+- Task 7. A manual ledger check cannot establish whether a specific request
+  committed. Keep uncertain writes locked. Task 10 covers authoritative recovery.
