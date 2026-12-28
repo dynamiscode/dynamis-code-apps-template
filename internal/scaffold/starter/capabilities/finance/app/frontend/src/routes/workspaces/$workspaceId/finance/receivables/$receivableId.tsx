@@ -315,7 +315,7 @@ function ResolveDateForm({ workspaceId, receivableId, revision, csrf, locale, de
  </form>
 }
 
-function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf, operationKey, locale, detail }: { workspaceId: number; receivable: Receivable; canCancel: boolean; csrf: string; operationKey: string; locale: string; detail: string }) {
+function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, statuses, csrf, operationKey, locale, detail }: { workspaceId: number; receivable: Receivable; canCancel: boolean; statuses: Record<string,string>; csrf: string; operationKey: string; locale: string; detail: string }) {
  const t=(en:string,es:string)=>locale==='es'?es:en
  const router=useRouter();const navigate=useNavigate()
  const [draft,setDraft]=useState<ReceivableDraft>({clientId:'',engagementId:'',amount:receivable.amount.replace(/^\S+\s+/,''),currency:receivable.currency,issueOn:receivable.issueOn,dueOn:receivable.dueOn,correctionOn:'',reason:'',cancel:false,revision:String(receivable.revision),operationKey})
@@ -355,8 +355,8 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
    setError(outcome.status===409?t('This receivable changed. Review the current record before retrying.','La cuenta por cobrar cambió. Revisa el registro actual antes de reintentar.'):outcome.status===403?t('You do not have permission to save this receivable.','No tienes permiso para guardar esta cuenta por cobrar.'):outcome.status===422?t('Check the client, engagement, amount, currency and dates.','Revisa el cliente, la gestión, el importe, la moneda y las fechas.'):t('The receivable could not be saved. Keep your draft and try again.','No se pudo guardar la cuenta por cobrar. Conserva el borrador e inténtalo de nuevo.'))
   }catch{setError(t('The result is unknown. Retry using the same form to avoid a duplicate.','Se desconoce el resultado. Reintenta con el mismo formulario para evitar duplicados.'));setStage('uncertain')}finally{setBusy(false)}
  }
+ const fields=['amount','currency','issueOn','dueOn','correctionOn','reason','cancel'].filter(key=>key!=='cancel'||canCancel)
  if(stage==='review'&&current){
-  const statuses:Record<string,string>={open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada')}
   return <section className="space-y-3"><h2>{t('Correct receivable','Corregir cuenta por cobrar')}</h2>
    {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
    <h3 ref={reviewRef} tabIndex={-1} className="text-lg font-semibold">{draft.cancel?t('Review cancellation','Revisar cancelación'):t('Review correction','Revisar corrección')}</h3>
@@ -367,7 +367,7 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
     </div>
     <div className="space-y-2 rounded-lg border border-primary p-3">
      <h4 className="font-semibold">{draft.cancel?t('Proposed cancellation','Cancelación propuesta'):t('Proposed correction','Corrección propuesta')}</h4>
-     <dl className={facts}>{['amount','currency','issueOn','dueOn','correctionOn','reason','cancel'].filter(key=>key!=='cancel'||canCancel).map(key=><div key={key} className={key==='amount'||key==='reason'?'col-span-full':undefined}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
+     <dl className={facts}>{fields.map(key=><div key={key} className={key==='amount'||key==='reason'?'col-span-full':undefined}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
     </div>
    </div>
    <p>{t('This change preserves the prior revision.','Este cambio conserva la revisión anterior.')}</p>
@@ -390,7 +390,7 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
  }
  if(stage==='uncertain')return <section className="space-y-3"><h2>{t('Correct receivable','Corregir cuenta por cobrar')}</h2>
   {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
-  <dl>{['amount','currency','issueOn','dueOn','correctionOn','reason','cancel'].map(key=><div key={key}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
+  <dl>{fields.map(key=><div key={key}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
   <form className="flex flex-wrap gap-2" noValidate onSubmit={(event)=>{event.preventDefault();void runSubmit()}}>
    <input type="hidden" name="operationKey" value={operationKey}/>
    <input type="hidden" name="revision" value={receivable.revision}/>
@@ -477,7 +477,7 @@ function Page(){
  </dl>
  {canUpdate&&result.csrf&&(canCancel||v.status==='partial'||v.status==='paid')&&<details className="space-y-3">
   <summary className="min-h-11 cursor-pointer py-2 font-medium">{canCancel?t('Correct or cancel receivable','Corregir o cancelar cuenta por cobrar'):t('Correct receivable','Corregir cuenta por cobrar')}</summary>
-  <ReceivableCorrectionSection workspaceId={Number(workspaceId)} receivable={v} canCancel={canCancel} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>
+  <ReceivableCorrectionSection workspaceId={Number(workspaceId)} receivable={v} canCancel={canCancel} statuses={status} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>
  </details>}
  <ReceiptSection data={result.receipts} csrf={result.csrf} operationKey={result.operationKey} locale={locale} recordHref={receiptLink('select')} workspaceId={workspaceId} receivableId={receivableId} detail={detail} positionAsOf={search.positionAsOf}/>
  <section className="space-y-4 border-t pt-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
