@@ -36,11 +36,15 @@ for (const role of ['owner', 'member']) {
         }
         await show()
         assert.equal(await links.filter({ hasText: 'Engagements' }).count(), role === 'member' ? 0 : 1)
+        const close = menu.getByRole('button', { name: 'Close menu' })
+        await close.focus()
+        const items = await links.all()
+        assert.ok(items.length > 0)
         for (const key of ['Tab', 'Shift+Tab']) {
-          const steps = await links.count() + 1
-          for (let i = 0; i < steps; i++) {
+          const order = key === 'Tab' ? items : items.toReversed()
+          for (const target of [...order, close]) {
             await page.keyboard.press(key)
-            assert.equal(await menu.locator(':focus').count(), 1, key)
+            assert.equal(await target.evaluate(el => el === document.activeElement), true, key + ' ' + target)
           }
         }
         await page.keyboard.press('Escape')
@@ -81,12 +85,17 @@ for (const role of ['owner', 'member']) {
       const record = nav.getByRole('button', { name: 'Record' })
       for (const [w, h] of width === 360 ? [[320, 640], [375, 812], [640, 400], [667, 320]] : [[1280, 800]]) {
         await page.setViewportSize({ width: w, height: h })
-        await page.evaluate(() => document.fonts.ready)
+        await page.evaluate(async () => {
+          await new Promise(requestAnimationFrame)
+          await document.fonts.ready
+          await new Promise(requestAnimationFrame)
+        })
         assert.match(await directory.innerText(), /Financial position/)
         assert.equal((await directory.boundingBox()).y, (await record.boundingBox()).y)
         const links = nav.locator('a').filter({ visible: true })
         assert.equal(await links.count(), 3)
-        assert.equal((await links.first().boundingBox()).y, (await links.last().boundingBox()).y)
+        const tops = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
+        assert.deepEqual(tops, [tops[0], tops[0], tops[0]], 'activity links at ' + w)
         await directory.press('Enter')
         await page.keyboard.press('Tab')
         assert.equal(await nav.locator('details a:focus').count(), 1)

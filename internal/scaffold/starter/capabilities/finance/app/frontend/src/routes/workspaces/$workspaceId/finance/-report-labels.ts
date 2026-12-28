@@ -1,14 +1,14 @@
 const reportLabels = new Map([
-  ['date', 'Fecha'], ['kind', 'Tipo'], ['sourceId', 'Origen'], ['accountId', 'Cuenta de origen'],
+  ['date', 'Fecha'], ['kind', 'Tipo'], ['sourceId', 'ID de origen'], ['accountId', 'ID de cuenta'],
   ['currency', 'Moneda'], ['amount', 'Importe'], ['status', 'Estado'], ['reference', 'Referencia'],
-  ['method', 'Método'], ['createdAt', 'Registrado'], ['sourceType', 'Tipo de origen'], ['recordId', 'Registro'],
+  ['method', 'Método'], ['createdAt', 'Registrado'], ['sourceType', 'Tipo de origen'], ['recordId', 'ID de registro'],
   ['name', 'Nombre'], ['category', 'Categoría'], ['classification', 'Clasificación'], ['support', 'Respaldo'],
-  ['documentNumber', 'Documento'], ['reason', 'Motivo'], ['dueOn', 'Vencimiento'], ['installmentId', 'Cuota'],
+  ['documentNumber', 'Documento'], ['reason', 'Motivo'], ['dueOn', 'Vencimiento'], ['installmentId', 'ID de cuota'],
   ['scheduled', 'Importe previsto'], ['principal', 'Capital'], ['effectiveOn', 'Fecha efectiva'], ['supplier', 'Proveedor'],
-  ['outstanding', 'Saldo pendiente'], ['origin', 'Origen'], ['movementId', 'Movimiento'], ['account', 'Cuenta'],
+  ['outstanding', 'Saldo pendiente'], ['origin', 'Origen'], ['movementId', 'ID de movimiento'], ['account', 'Cuenta'],
   ['direction', 'Dirección'], ['description', 'Descripción'], ['counterparty', 'Contraparte'], ['corrected', 'Corregido'],
   ['period', 'Período'], ['start', 'Inicio'], ['end', 'Fin'], ['group', 'Concepto'], ['sourceCount', 'Orígenes'],
-  ['entryId', 'Artículo'], ['unit', 'Unidad'], ['quantity', 'Cantidad'], ['threshold', 'Mínimo'], ['lowStock', 'Existencias bajas'],
+  ['entryId', 'ID de artículo'], ['unit', 'Unidad'], ['quantity', 'Cantidad'], ['threshold', 'Mínimo'], ['lowStock', 'Existencias bajas'],
   ['unitCost', 'Costo unitario'], ['totalCost', 'Costo total'], ['costStatus', 'Estado del costo'], ['price', 'Precio de venta'],
   ['priceMode', 'Tipo de precio'], ['priceCurrency', 'Moneda del precio'], ['priceVariant', 'Variante'],
 ])
@@ -39,7 +39,7 @@ export function reportLabel(key: string, locale: string) {
   if (key === 'dueOn') return 'Due date'
   if (key === 'effectiveOn') return 'Effective date'
   if (key === 'createdAt') return 'Recorded'
-  return sentenceCase(key.replace(/Id$/, ''))
+  return sentenceCase(key).replace(/ id$/, ' ID')
 }
 
 export function reportValue(value: string, locale: string) {
