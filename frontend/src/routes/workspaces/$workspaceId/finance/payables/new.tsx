@@ -149,8 +149,10 @@ function Page() {
         {supplierUnknown && !values.supplierId && <section className="space-y-2 rounded-md border px-4 py-3">
           <div role="alert" className="break-words">
             <h2 className="text-lg font-semibold">{t('Supplier creation unconfirmed', 'Creación de proveedor sin confirmar')}</h2>
-            {t('Refresh the list and select the supplier. This will not create it again.', 'Actualiza la lista y selecciona el proveedor. No se volverá a crear.')} <strong>{supplierUnknown}</strong>
+            <strong>{supplierUnknown}</strong>
+            <p>{t('Check Suppliers first. If the supplier is missing and you have permission, create it there. Return here, refresh the list and select the supplier.', 'Revisa primero Proveedores. Si el proveedor no aparece y tienes permiso, créalo allí. Vuelve aquí, actualiza la lista y selecciona el proveedor.')}</p>
           </div>
+          <div><a className="inline-flex min-h-11 items-center underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/suppliers`} target="_blank" rel="noopener">{t('Check suppliers (new tab)', 'Ver proveedores (otra pestaña)')}</a></div>
           <Button type="button" className="min-h-11" disabled={busy} onClick={() => void refreshSuppliers()}>{t('Refresh suppliers', 'Actualizar proveedores')}</Button>
           {refreshed && !busy && !error && <p role="status">{matches.length} {t('matches', 'coincidencias')}</p>}
         </section>}

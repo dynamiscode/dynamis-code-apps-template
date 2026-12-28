@@ -249,10 +249,11 @@ for (const app of ['root', 'generated-finance']) {
             await page.getByRole('heading', { name: 'Review before confirming' }).waitFor()
           }
           let writes = 0
+          let blockBeforeSave = false
           const interrupt = async route => {
             if (route.request().method() !== 'POST') return route.continue()
             writes++
-            await route.fetch()
+            if (!blockBeforeSave) await route.fetch()
             await route.abort()
           }
           await page.route('**/*', interrupt)
@@ -311,6 +312,36 @@ for (const app of ['root', 'generated-finance']) {
             assert.equal(await page.locator('[name=documentNumber]').inputValue(), 'CEDAR-42')
             assert.equal(await page.locator('#amount').inputValue(), '32.50')
             assert.equal(await page.getByRole('button', { name: /Create and select/ }).count(), 0)
+            assert.equal(writes, 1)
+            setGrants(db, workspace, [...grants, { Permission: 'suppliers:create' }])
+            await go(page, start)
+            await hydrated(page, '#supplierId')
+            await page.locator('[name=documentNumber]').fill('PINE-42')
+            await page.locator('#amount').fill('19.50')
+            await search.fill('Pine')
+            blockBeforeSave = true
+            writes = 0
+            await page.getByRole('button', { name: /Create and select/ }).click()
+            const refresh = page.getByRole('button', { name: 'Refresh suppliers' })
+            await refresh.click()
+            await page.getByText('0 matches', { exact: true }).waitFor()
+            const verify = page.getByRole('link', { name: 'Check suppliers (new tab)' })
+            assert.equal(await verify.count(), 1)
+            const suppliersTab = page.waitForEvent('popup')
+            await verify.click()
+            const suppliers = await suppliersTab
+            await suppliers.getByRole('link', { name: 'Create supplier' }).click()
+            await hydrated(suppliers, '#supplier-name')
+            await suppliers.locator('#supplier-name').fill('Pine')
+            await suppliers.locator('form:has(#supplier-name) button[type="submit"]').click()
+            await suppliers.getByText('Supplier saved.').first().waitFor().catch(async error => {
+              throw new Error(await suppliers.locator('main').innerText(), { cause: error })
+            })
+            await suppliers.close()
+            await refresh.click()
+            await page.locator('#supplierId').selectOption({ label: 'Pine' })
+            assert.equal(await page.locator('[name=documentNumber]').inputValue(), 'PINE-42')
+            assert.equal(await page.locator('#amount').inputValue(), '19.50')
             assert.equal(writes, 1)
             await page.unroute('**/*', interrupt)
           }
