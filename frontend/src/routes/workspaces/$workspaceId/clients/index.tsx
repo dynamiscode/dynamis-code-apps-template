@@ -666,6 +666,8 @@ function WorkspaceClientsPage() {
   const workspaceId = context.workspaceId
   const base = `/workspaces/${workspaceId}`
   const pagePath = `${base}/clients`
+  const detailParams = new URLSearchParams({ list: buildParams(search, {}).toString() || 'all=1' })
+  const clientHref = (client: ClientItem) => `${pagePath}/${client.id}?${detailParams}`
   const page = context.page
   const limit = context.limit
   const pageCount = pageCountFor(context.total, limit)
@@ -1206,7 +1208,7 @@ function WorkspaceClientsPage() {
                          </td>
                          {row.getAllCells().map((cell) => cell.column.id === 'displayName' ? (
                           <th key={cell.id} scope="row" className="relative">
-                            <a className={tableRowCellLinkClass} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}><table.FlexRender cell={cell} /></a>
+                            <a className={tableRowCellLinkClass} href={clientHref(client)}><table.FlexRender cell={cell} /></a>
                              {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                            </th>
                          ) : (
@@ -1218,7 +1220,7 @@ function WorkspaceClientsPage() {
                            <td>
                              <RecordActionsMenu
                                label={client.displayName}
-                               items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
+                               items={[entityAction('client', 'open', { label: labels.open, href: clientHref(client) })]}
                                askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
                              />
                            </td>
@@ -1248,14 +1250,14 @@ function WorkspaceClientsPage() {
                           })
                         }}
                       />
-                      <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={`${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}`}>
+                      <a className={`flex min-h-11 min-w-0 flex-1 items-center ${tableRowLinkClass}`} href={clientHref(client)}>
                         {client.displayName}
                         {client.archivedAt ? <span className={badgeVariants({ variant: 'outline', className: 'ml-2' })}>{labels.archived}</span> : null}
                       </a>
                        {showRowActions ? (
                          <RecordActionsMenu
                            label={client.displayName}
-                           items={[entityAction('client', 'open', { label: labels.open, href: `${base}/clients/${client.id}?${new URLSearchParams({ list: buildParams(search, {}).toString() })}` })]}
+                           items={[entityAction('client', 'open', { label: labels.open, href: clientHref(client) })]}
                            askAI={{ reference: { kind: 'record', type: 'client', id: client.id }, label: client.displayName, summary: client.email || undefined }}
                          />
                        ) : null}

@@ -29,13 +29,15 @@ try {
         await page.reload()
         await entry.waitFor()
         assert.equal(page.url(), expected)
-      }
-      if (list === 'clients') {
-        await entry.click()
-        await page.waitForURL(base + '/clients/*?list=*')
-        assert.equal(new URL(page.url()).searchParams.get('list'), options)
-        await page.goBack()
-        await page.waitForURL(path + '?' + options)
+        if (list === 'clients') {
+          await entry.click()
+          const back = page.getByRole('link', { name: 'Back to clients' })
+          await back.waitFor()
+          assert.equal(new URL(page.url()).searchParams.get('list'), query || 'all=1')
+          await back.click()
+          await page.waitForURL(expected)
+          await entry.waitFor()
+        }
       }
     }
     await page.goto(base + '/scheduling')
