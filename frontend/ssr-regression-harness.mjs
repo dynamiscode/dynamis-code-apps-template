@@ -119,6 +119,8 @@ async function prepareGenerated(capabilities, timings) {
     if (!patched || patched === config || !patched.includes('watch: null')) throw new Error(`fixture vite config watch mitigation was not applied: ${viteConfig}`)
     await writeFile(viteConfig, patched, 'utf8')
     await measure(timings, 'install', () => run('npm', ['ci', '--no-audit', '--no-fund'], frontend))
+    // Direct Vite startup bypasses the generated app's dev script.
+    run('npm', ['run', '--silent', 'settings:generate'], frontend)
     return { dir, source, binaries: new Map() }
   } catch (error) {
     await rm(dir, { recursive: true, force: true })

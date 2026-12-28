@@ -102,6 +102,17 @@ test('SSR stage moves return focus and archived history stays reachable during s
           await signIn(page, origin)
           await page.goto(url)
           await waitForInteractiveShell(page)
+        const title = es ? 'Etapas de gestión' : 'Engagement stages'
+        assert.equal(await page.locator('nav ol span[aria-current="page"]').innerText(), title)
+        if (es) {
+          const menu = page.locator('main details').filter({ has: page.locator('summary', { hasText: 'Configuración / Etapas de gestión' }) })
+          const summary = menu.locator('summary')
+          await summary.press('Enter')
+          const active = menu.locator('a[aria-current="page"]')
+          assert.equal(await active.innerText(), title)
+          await active.press('Escape')
+          assert.ok(await summary.evaluate(el => el === document.activeElement && !el.parentElement.open))
+        }
           const trigger = page.getByRole('button', { name: es ? `Acciones de la etapa ${name}` : `Stage actions for ${name}` })
           await assertNoOverflow(page, 'stage editor')
           await trigger.press('Enter')
@@ -514,6 +525,7 @@ test('SSR settings identity', { timeout: 900_000 }, async () => {
       await page.locator('#invite-email').waitFor({ state: 'visible', timeout: 15000 })
       await waitForInteractiveShell(page)
       await page.locator('#invite-email').fill('retry-invitation@example.com')
+      assert.equal(await page.locator('nav a[href$="/settings/engagement-stages"]').count(), 0)
       await page.locator('form:has(#invite-email) button[type="submit"]').click()
       await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
       assert.equal(await page.locator('#invite-email').inputValue(), 'retry-invitation@example.com')
