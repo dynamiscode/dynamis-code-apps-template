@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/button'
 import { loadInvitationLanding, sendInvitationVerification } from '../../server/invitation-landing'
 import { beginInvitationContinuation } from '../../server/invitation-continuation'
 import { StatePage } from '../../lib/state-page'
+import { loginReturnTo } from '../../lib/auth-redirects'
 import { headingPageClass } from '../../lib/table-classes'
 
 const unavailableMessage =
@@ -117,7 +118,7 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
   const [formError, setFormError] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [sent, setSent] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
+  const [submitting, setSubmitting] = useState<'verify' | 'login' | null>(null)
   const submittingRef = useRef(false)
   const formErrorRef = useRef<HTMLDivElement>(null)
   const sentRef = useRef<HTMLDivElement>(null)
@@ -130,12 +131,25 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
     if (sent) sentRef.current?.focus()
   }, [sent])
 
-  async function onSendVerification() {
+  async function startInvitation(action: 'verify' | 'login') {
     if (submittingRef.current) return
     setFormError(null)
     submittingRef.current = true
-    setSubmitting(true)
+    setSubmitting(action)
     try {
+      const handoff = await beginInvitationContinuation({ data: { token } })
+      if (handoff.outcome === 'token_invalid') {
+        setUnavailable(true)
+        return
+      }
+      if (handoff.outcome === 'error') {
+        setFormError(handoff.detail ?? 'Unable to continue. Please try again.')
+        return
+      }
+      if (action === 'login') {
+        window.location.assign(loginReturnTo('/invitations/continue'))
+        return
+      }
       const result = await sendInvitationVerification({ data: { token } })
       switch (result.outcome) {
         case 'sent':
@@ -148,10 +162,10 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
           setFormError(result.detail ?? 'The verification email could not be sent. Try again or ask the inviter for help.')
       }
     } catch {
-      setFormError('The verification email could not be sent. Try again or ask the inviter for help.')
+      setFormError('Unable to continue. Please try again.')
     } finally {
       submittingRef.current = false
-      setSubmitting(false)
+      setSubmitting(null)
     }
   }
 
@@ -185,16 +199,16 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
           New account
         </h2>
         <p className="mt-2">If you already have an account for the invited email, sign in instead of creating another account.</p>
-        <Button type="button" disabled={submitting} onClick={onSendVerification} className="mt-4 min-h-11 w-full">
-          {submitting ? 'Sending verification…' : 'Send email verification'}
+        <Button type="button" disabled={submitting !== null} onClick={() => startInvitation('verify')} className="mt-4 min-h-11 w-full">
+          {submitting === 'verify' ? 'Sending verification…' : 'Send email verification'}
         </Button>
       </section>
 
       <p className="mt-6">Already have an account?</p>
       <p className="mt-2">
-        <Link className="underline" to="/login" search={{ return_to: '/invitations/continue' }}>
-          Sign in, then accept
-        </Link>
+        <Button type="button" variant="outline" disabled={submitting !== null} onClick={() => startInvitation('login')} className="min-h-11 w-full">
+          {submitting === 'login' ? 'Opening sign-in…' : 'Sign in to review the invitation'}
+        </Button>
       </p>
     </div>
   )
