@@ -48,16 +48,20 @@ The user must be able to identify the current module and activity after
 navigation, scrolling, reloading, or using Back. Secondary destinations
 must remain discoverable by name, including on touch screens.
 
-### Navigation implementation under review · 2026-12-27
+### Navigation patterns
 
 Apply the [navigation contract](interaction-design.md#navigation-contract-for-fixes-and-new-features)
-to existing journeys and new work. Engagements exposes List, Board and Actions
-as peers. Money keeps frequent views visible and names the current secondary
-section on its directory control. Settings and Account use a grouped disclosure
-on narrow displays so users can scan full labels without horizontal scrolling.
-Search includes permitted configuration pages and engagement views. Keep direct
-entry points independent of search. Validate discovery with first-time users
-before treating these choices as proven.
+to existing journeys and new work. Choose the pattern by how people switch tasks.
+
+- **Frequent switches.** Keep peers visible together, like List, Board and
+  Actions in Engagements. Preserve compatible filters when the view changes.
+- **Many destinations.** Group occasional tasks by purpose. Show the active
+  destination on the closed control, as Money does for secondary views.
+- **Long labels.** When peer links stop fitting, use a grouped disclosure
+  with full labels, as in Settings and Account. Check the longest translation
+  before choosing the width at which the layout changes.
+- **Known destinations.** Include permitted views and settings in search.
+  Check that a first-time user can also reach them without knowing their names.
 
 ## Still being evaluated
 
