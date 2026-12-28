@@ -8,7 +8,7 @@ import { receiptPath, type ReceiptContext } from './finance-receipts'
 import { providerPath, type ProviderCollections } from './finance-provider-collections'
 import type { ReceivableReminderView } from './receivable-reminders'
 
-export type Receivable = { id: string; clientId: number; clientName?: string; engagementId: number | null; amount: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
+export type Receivable = { id: string; clientId: number; clientName?: string; engagementId: number | null; amount: string; outstanding?: string; currency: string; issueOn: string; dueOn: string; status: string; asOf: string; revision: number }
 type List = { receivables: Receivable[]; canRead: boolean; canCreate: boolean; locale: string; page: number; hasNext: boolean }
 type Detail = { receivable: Receivable; history: { revision: number; amountMinor: string; currency: string; issueOn: string; dueOn: string; correctionOn: string | null; reason: string; canceled: boolean; createdAt: string }[]; canUpdate: boolean; locale: string; reminder: ReceivableReminderView | null }
 export type CollectionSchedule = { expectedOn: string; revision: number; history: { expectedOn: string; revision: number; author?: string; createdAt: string }[]; canUpdate: boolean }

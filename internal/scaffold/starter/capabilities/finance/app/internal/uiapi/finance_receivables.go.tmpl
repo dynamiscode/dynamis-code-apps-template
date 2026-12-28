@@ -38,6 +38,7 @@ type receivableView struct {
 	ClientName             string `json:"clientName,omitempty"`
 	EngagementID           *int64 `json:"engagementId"`
 	Amount                 string `json:"amount"`
+	Outstanding            string `json:"outstanding,omitempty"`
 	Currency               string `json:"currency"`
 	IssueOn                string `json:"issueOn"`
 	DueOn                  string `json:"dueOn"`
@@ -48,7 +49,11 @@ type receivableView struct {
 }
 
 func receivableJSON(v finance.Receivable, locale string) receivableView {
-	return receivableView{v.ID.String(), v.ClientID, v.ClientName, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
+	var outstanding string
+	if !v.ReconciliationRequired {
+		outstanding = transactions.FormatAmount(v.OutstandingMinor, v.Currency, locale)
+	}
+	return receivableView{v.ID.String(), v.ClientID, v.ClientName, v.EngagementID, transactions.FormatAmount(v.AmountMinor, v.Currency, locale), outstanding, v.Currency, v.IssueOn, v.DueOn, v.Status, v.AsOf, v.Revision, v.ReconciliationRequired}
 }
 func (h *Handler) receivableError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {

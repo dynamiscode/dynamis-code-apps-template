@@ -1,3 +1,5 @@
+import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
+import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useState } from 'react'
 import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute, defer } from '@tanstack/react-router'
@@ -42,8 +44,8 @@ function Page() {
  const [columns, setColumns] = useState<ListColumnsState | null>(result.columns)
  useEffect(() => { setColumns(result.columns) }, [result.columns])
  const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`
- if (result.status !== 'ok') return <div><h1>Expected expenses unavailable</h1><p>You cannot view expected expenses in this workspace.</p></div>
  const t = (en: string, es: string) => pageLocale === 'es' ? es : en
+ if (result.status !== 'ok') return <div><h1>{t('Expected expenses', 'Gastos previstos')}</h1><p>{t('You cannot view expected expenses in this workspace.','No puedes ver gastos previstos en este espacio de trabajo.')}</p></div>
  const columnOptions = [
   { key: 'concept', label: t('Concept', 'Concepto') },
   { key: 'supplier', label: t('Supplier', 'Proveedor') },
@@ -53,7 +55,14 @@ function Page() {
   { key: 'status', label: t('Status', 'Estado') },
  ]
  const visibleColumns = visibleColumnPrefs(columnOptions, columns, columns?.fixed ?? ['concept'])
- return <div className="space-y-6"><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link><h1 className="text-2xl font-bold">{t('Expected expenses', 'Gastos previstos')}</h1><p>{t('Forecasts do not recognize expenses or create payables until converted to a bill.', 'Las previsiones no reconocen gastos ni crean cuentas por pagar hasta convertirse en facturas.')}</p>{result.data.canCreate && <Link href={`${base}/new`}>{t('Plan an expense', 'Prever un gasto')}</Link>}{result.data.expectedExpenses.length === 0 ? <p>{t('No expected expenses.', 'No hay gastos previstos.')}</p> : <>
+ return <div className="space-y-4">
+  <Link className="inline-block py-2 underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link>
+  <header className="flex flex-wrap items-center justify-between gap-3">
+   <h1 className="text-2xl font-bold">{t('Expected expenses', 'Gastos previstos')}</h1>
+   {result.data.canCreate && <Link className={buttonVariants({ className: "h-auto min-h-11 text-center" })} href={`${base}/new`}>{t('Plan an expense', 'Prever un gasto')}</Link>}
+  </header>
+  <p>{t('Forecasts do not recognize expenses or create payables until converted to a bill.', 'Las previsiones no reconocen gastos ni crean cuentas por pagar hasta convertirse en facturas.')}</p>
+  {result.data.expectedExpenses.length === 0 ? <p>{t('No expected expenses.', 'No hay gastos previstos.')}</p> : <>
   {columns && <div className="flex flex-wrap items-center gap-2">
    <ServerColumnSelector
     workspaceId={workspaceNumber}
@@ -67,7 +76,8 @@ function Page() {
     onColumnsChange={setColumns}
    />
   </div>}
-  <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead><tbody>{result.data.expectedExpenses.map(item => {
+  <ResponsiveTable name={t('Expected expenses', 'Gastos previstos')} columns={visibleColumns}>
+   {result.data.expectedExpenses.map(item => {
    const cells = {
     concept: <Link href={`${base}/${encodeURIComponent(item.id)}`}>{item.concept}</Link>,
     supplier: <DeferredSection promise={result.suppliers} retry={() => loadSupplierOptions(Number(workspaceId), base)} loadingLabel={t('Loading suppliers…', 'Cargando proveedores…')} errorMessage={t('Supplier names could not be loaded.', 'No se pudieron cargar los proveedores.')} retryLabel={t('Try again', 'Volver a intentar')} fallback={<span role="status" aria-busy="true">{item.supplierId}<span className="sr-only"> {t('Loading suppliers…', 'Cargando proveedores…')}</span></span>}>{(suppliers) => suppliers.find(s => s.id === item.supplierId)?.name ?? item.supplierId}</DeferredSection>,
@@ -76,7 +86,8 @@ function Page() {
     currency: item.currency,
     status: item.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto'),
    }
-   return <tr key={item.id}>{visibleColumns.map((column) => <td key={column.key}>{cells[column.key as keyof typeof cells]}</td>)}</tr>
-  })}</tbody></table></div>
+   return <ResponsiveRow key={item.id} columns={visibleColumns} cells={cells} rowHeader="concept" numeric={['amount']} />
+  })}
+  </ResponsiveTable>
  </>}</div>
 }

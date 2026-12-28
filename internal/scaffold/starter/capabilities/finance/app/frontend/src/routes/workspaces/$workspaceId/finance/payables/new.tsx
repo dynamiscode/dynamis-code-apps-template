@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { submitPayable, loadPayables, loadPayableOptions, type PayableDetailRow } from '../../../../../server/finance-payables'
@@ -9,6 +10,7 @@ import { Input } from '../../../../../components/ui/input'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/payables/new')({
+  validateSearch: z.object({ filter: z.enum(['open', 'paid', 'canceled', 'all']).optional().catch(undefined) }),
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const }
@@ -24,7 +26,9 @@ function Page() {
   const result = Route.useLoaderData()
   const { workspaceId } = Route.useParams()
   const navigate = useNavigate()
-  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
+  const { filter } = Route.useSearch()
+  const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
+  const back = filter ? `${base}?filter=${filter}` : base
   const [values, setValues] = useState<Record<string, string>>({ supplierId: '', documentNumber: '', amount: '', currency: '', effectiveOn: '', dueOn: '', categoryId: '', classification: 'variable', reason: '' })
   const [query, setQuery] = useState('')
   const [added, setAdded] = useState<{ id: string; name: string }[]>([])
@@ -50,7 +54,7 @@ function Page() {
         setAdded(previous => [...previous, { id: outcome.id!, name }])
         setValue('supplierId', outcome.id)
         setQuery('')
-      } else if (outcome.status === 'signed-out') goToLogin(`${back}/new`)
+      } else if (outcome.status === 'signed-out') goToLogin(`${base}/new`)
       else if (outcome.status === 'unknown' || outcome.status === 'saved') setSupplierUnknown(true)
       else setError(outcome.message)
     } catch { setSupplierUnknown(true) }
@@ -63,7 +67,7 @@ function Page() {
     try {
       const outcome = await submitPayable({ data: { workspaceId: Number(workspaceId), csrf: result.csrf ?? '', locale: es ? 'es' : 'en', action: 'create', step: 'confirm', operationKey: result.operationKey, values } })
       if (outcome.status === 'saved') {
-        void navigate({ to: '/workspaces/$workspaceId/finance/payables/$payableId', params: { workspaceId, payableId: outcome.id }, search: { saved: '1' } })
+        void navigate({ to: '/workspaces/$workspaceId/finance/payables/$payableId', params: { workspaceId, payableId: outcome.id }, search: { filter, saved: '1' } })
       } else if (outcome.status === 'unknown') {
         setUnknown({ message: outcome.message, details: outcome.details })
       } else if (outcome.status === 'edit') {
@@ -82,7 +86,7 @@ function Page() {
   if (unknown) return <div className="max-w-xl space-y-6"><a href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</a><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
     <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill list before continuing. No new request will be sent.', 'Verifica la lista de facturas antes de continuar. No se reenviará la operación.')}</div>
     <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-    <Button type="button" onClick={() => window.location.assign(back)}>{t('Check bills','Verificar facturas')}</Button>
+    <Button type="button" onClick={() => window.location.assign(`${base}?filter=all`)}>{t('Check bills','Verificar facturas')}</Button>
   </div>
   const { suppliers, currencies, categories, canCreateSupplier } = result
   const matches = [...suppliers, ...added].filter(s => s.name.toLowerCase().includes(query.trim().toLowerCase()))
@@ -99,7 +103,7 @@ function Page() {
           <Button variant="outline" type="button" disabled={busy} onClick={() => void createSupplier()}>{t('Create and select','Crear y seleccionar')} «{query.trim()}»</Button>
         </div>}
         <label className="block">{t('Document number','Número de documento')}<Input name="documentNumber" maxLength={200} value={values.documentNumber} onChange={event => setValue('documentNumber', event.target.value)} /></label>
-        {duplicates.length > 0 && <p role="alert">{t('Possible duplicate','Posible duplicado')} {duplicates.map(bill => <a key={bill.id} href={`${back}/${encodeURIComponent(bill.id)}`}>{bill.documentNumber} · {bill.effectiveOn} · {bill.amount} {bill.currency}</a>)}</p>}
+        {duplicates.length > 0 && <p role="alert">{t('Possible duplicate','Posible duplicado')} {duplicates.map(bill => <a key={bill.id} href={`${base}/${encodeURIComponent(bill.id)}`}>{bill.documentNumber} · {bill.effectiveOn} · {bill.amount} {bill.currency}</a>)}</p>}
         <div><label htmlFor="amount">{t('Amount', 'Importe')}</label><Input id="amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'payable-error' : undefined} value={values.amount} onChange={event => setValue('amount', event.target.value)} /></div>
         <div><label htmlFor="currency">{t('Currency', 'Moneda')}</label><select id="currency" name="currency" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.currency} onChange={event => setValue('currency', event.target.value)}><option value="">{t('Select currency', 'Selecciona moneda')}</option>{currencies.map(c => <option key={c.Code} value={c.Code}>{c.Code}</option>)}</select></div>
         <div><label htmlFor="categoryId">{t('Expense category', 'Categoría de gasto')}</label><select id="categoryId" name="categoryId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.categoryId} onChange={event => setValue('categoryId', event.target.value)}><option value="">{t('Select category', 'Selecciona categoría')}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>

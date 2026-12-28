@@ -1969,7 +1969,9 @@ for (const app of ['root', 'generated-finance']) {
         const parsedAccount = new URL(page.url().split('?')[0])
         const accountID = parsedAccount.pathname.split('/').pop()
 
-        await go(page, `${base}/payables/new`)
+        await go(page, `${base}/payables?filter=paid`)
+        await page.getByRole('link', { name: 'Record a supplier bill' }).click()
+        assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber & <supply>' })
         await page.locator('input[name="amount"]').fill('50.00')
         await page.locator('select[name="currency"]').selectOption({ value: 'USD' })
@@ -1980,6 +1982,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('form:has(select[name="supplierId"]) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Saved.') && document.body.textContent.includes('Supplier bill') && document.body.textContent.toLowerCase().includes('overdue') && document.body.textContent.includes('50.00 USD')`, 'bill detail did not show overdue balance')
         await assertNoOverflow(page, 'payable detail overflowed at 375px')
+        assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         const billURL = page.url().split('?')[0]
 
         const fillCredit = async () => {
@@ -2024,7 +2027,8 @@ for (const app of ['root', 'generated-finance']) {
         if (process.env.DCS476_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS476_UX_EVIDENCE}/dcs476-${app}-review-light.png`, fullPage: true })
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('CN-layout') && document.body.textContent.includes('Pending review')`, 'pending credit missing')
-        await page.waitForLoadState('load')
+        await complete(page, 'payable styles not ready')
+        if (app === 'root') await page.getByText('Correct or cancel bill', { exact: true }).click()
         await page.setViewportSize({ width: 390, height: 844 })
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme })
@@ -2514,9 +2518,23 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('form:has(input[name="expectedRevision"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Receipt recorded.')`, 'receipt not recorded')
         })
+        const checkQueue = async expected => {
+          const queue = await context.newPage()
+          try {
+            await go(queue, `${origin}/workspaces/${workspace}/finance/receivables`)
+            const row = queue.getByRole('table', { name: 'Receivables' }).getByRole('row').filter({ hasText: 'Receipt client' })
+            assert.equal(await row.locator('strong').innerText(), expected)
+            assert.match(await row.innerText(), /Original USD 100\.00/)
+            await assertNoOverflow(queue, 'receivable queue overflow')
+          } finally {
+            await queue.close()
+          }
+        }
         await record('40.00', 'partial-1')
+        await checkQueue('USD 60.00')
         await wait(page, `document.body.textContent.includes('60.00') && document.body.textContent.includes('Partially paid')`, 'partial balance missing')
         await record('60.00', 'partial-2')
+        await checkQueue('USD 0.00')
         await wait(page, `document.body.textContent.includes('Paid') && document.body.textContent.includes('0.00')`, 'paid balance missing')
         if (app === 'root') await page.locator('li:has-text("partial-1") summary').click()
         await page.locator('li:has-text("partial-1") input[name="effectiveOn"]').fill('2022-01-01')
@@ -2533,6 +2551,7 @@ for (const app of ['root', 'generated-finance']) {
         const user = get(db, `SELECT id FROM users WHERE email=?`, owner).id
         const insertHold = () => run(db, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at) VALUES(?,?,1000,'USD','2021-01-01','stripe','acct_test','test','payment_intent','pi_receipt_hold','Historical collection','receipt-hold','hash',?,'2021')`, workspace, receivable, user)
         insertHold()
+        await checkQueue('Unavailable')
         const detailPage = await context.newPage()
         try {
           await go(detailPage, heldDetail)

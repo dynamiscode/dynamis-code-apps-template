@@ -1,3 +1,5 @@
+import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
+import { buttonVariants } from '../../../../../components/ui/button'
 import { z } from 'zod'
 import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
@@ -15,15 +17,41 @@ function Page() {
  const { filter = 'open' } = Route.useSearch()
  const pageLocale = useLocale()
  const result = Route.useLoaderData(); const { workspaceId } = Route.useParams(); const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables`
- if (result.status !== 'ok') return <div><h1>Payables unavailable</h1><p>You cannot view payables in this workspace.</p></div>
- const t = (en: string, es: string) => pageLocale === 'es' ? es : en; const status=(s:string)=>({open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),partial:t('Partially paid','Pago parcial'),paid:t('Paid','Pagada'),canceled:t('Canceled','Cancelada')}[s]??s)
+ const t = (en: string, es: string) => pageLocale === 'es' ? es : en
+ if (result.status !== 'ok') return <div><h1>{t('Payables','Cuentas por pagar')}</h1><p>{t('You cannot view payables in this workspace.','No puedes ver cuentas por pagar en este espacio de trabajo.')}</p></div>
+ const status=(s:string)=>({open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),partial:t('Partially paid','Pago parcial'),paid:t('Paid','Pagada'),canceled:t('Canceled','Cancelada')}[s]??s)
  const bills = result.data.payables.filter(item => filter === 'all' || (filter === 'open' ? !['paid', 'canceled'].includes(item.status) : item.status === filter)).sort((a,b) => a.dueOn.localeCompare(b.dueOn))
- return <div className="space-y-6"><h1 className="text-2xl font-bold">{t('Payables','Cuentas por pagar')}</h1><p>{t('Supplier bills are separate from payments.','Las facturas de proveedores son independientes de los pagos.')}</p><p><a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`}>{t('Expected expenses','Gastos previstos')}</a></p>{result.data.canCreate && <a href={`${base}/new`}>{t('Record a supplier bill','Registrar factura de proveedor')}</a>}
+ const visibleColumns = [
+  { key: 'supplier', label: t('Supplier', 'Proveedor') },
+  { key: 'dueOn', label: t('Due date', 'Vencimiento') },
+  { key: 'outstanding', label: t('Amount due', 'Importe pendiente') },
+  { key: 'status', label: t('Status', 'Estado') },
+ ]
+ return <div className="space-y-4">
+  <header className="flex flex-wrap items-center justify-between gap-3">
+   <h1 className="text-2xl font-bold">{t('Payables','Cuentas por pagar')}</h1>
+   {result.data.canCreate && <a className={buttonVariants({ className: "h-auto min-h-11 text-center" })} href={`${base}/new?filter=${filter}`}>{t('Record a supplier bill','Registrar factura de proveedor')}</a>}
+  </header>
+ <div className="flex flex-wrap gap-x-5 gap-y-1 [&_a]:py-3 [&_a]:underline">
+ <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/expected-expenses`}>{t('Expected expenses','Gastos previstos')}</a>
  {result.data.canCreate && <a href={`/workspaces/${workspaceId}/finance/expected-expenses/new`}>{t('Plan an expense','Prever un gasto')}</a>}
  {result.canReadSuppliers && <a href={`/workspaces/${workspaceId}/finance/suppliers`}>{t('Suppliers','Proveedores')}</a>}
- <nav aria-label={t('Bill status','Estado de factura')} className="flex flex-wrap gap-4">
-  {Object.entries({open:t('Outstanding','Pendientes'),paid:t('Paid','Pagadas'),canceled:t('Canceled','Canceladas'),all:t('All','Todas')}).map(([value,label]) => <a key={value} aria-current={filter === value ? 'page' : undefined} className="py-3 aria-current:font-bold aria-current:underline" href={`${base}?filter=${value}`}>{label}</a>)}
+ </div>
+ <nav aria-label={t('Bill status','Estado de factura')} className="flex flex-wrap gap-1 border-b">
+  {Object.entries({open:t('Outstanding','Pendientes'),paid:t('Paid','Pagadas'),canceled:t('Canceled','Canceladas'),all:t('All','Todas')}).map(([value,label]) => <a key={value} aria-current={filter === value ? 'page' : undefined} className={filter === value ? "rounded-md bg-accent px-2 py-3 font-bold underline" : "px-2 py-3"} href={`${base}?filter=${value}`}>{label}</a>)}
  </nav>
  {result.partial && <p role="status">{t('Some supplier names are unavailable.', 'Algunos nombres de proveedores no están disponibles.')}</p>}
- {bills.length === 0 ? <p>{t('No visible supplier bills.','No hay facturas visibles de proveedores.')}</p> : <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{t('Supplier','Proveedor')}</th><th>{t('Due date','Vencimiento')}</th><th>{t('Amount due','Importe pendiente')}</th><th>{t('Status','Estado')}</th></tr></thead><tbody>{bills.map(item => <tr key={item.id}><td><a href={`${base}/${encodeURIComponent(item.id)}?filter=${filter}`}>{result.suppliers.find(s => s.id === item.supplierId)?.name ?? t('Supplier unavailable','Proveedor no disponible')} {item.documentNumber}</a></td><td>{item.dueOn}</td><td>{item.outstanding} {item.currency}</td><td>{status(item.status)}</td></tr>)}</tbody></table></div>}</div>
+ {bills.length === 0 ? <p>{result.data.payables.length ? <a className="underline" href={`${base}?filter=all`}>{t('No matches. Show all bills', 'Sin resultados. Ver todas las facturas')}</a> : t('No visible supplier bills.','No hay facturas visibles de proveedores.')}</p> : <>
+  <ResponsiveTable name={t('Payables','Cuentas por pagar')} columns={visibleColumns}>
+   {bills.map(item => {
+   const cells = {
+    supplier: <a href={`${base}/${encodeURIComponent(item.id)}?filter=${filter}`}>{result.suppliers.find(s => s.id === item.supplierId)?.name ?? t('Supplier unavailable','Proveedor no disponible')} {item.documentNumber}</a>,
+    dueOn: item.dueOn,
+    outstanding: <>{item.outstanding} {item.currency}</>,
+    status: status(item.status),
+   }
+   return <ResponsiveRow key={item.id} columns={visibleColumns} cells={cells} rowHeader="supplier" numeric={['outstanding']} />
+  })}
+  </ResponsiveTable>
+ </>}</div>
 }
