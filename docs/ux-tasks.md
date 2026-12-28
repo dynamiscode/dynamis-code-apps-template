@@ -303,3 +303,20 @@ switches and a failed list refresh still need browser evidence for task 38.
   170px below the closed bar and 8px below the open, scrollable menu.
   The 640 × 400 DPR 2 check does not establish native 200% zoom behavior.
   Keep native zoom and physical touch verification open.
+- At `49ece94c`, all eight Chromium report journeys passed together across
+  the main and generated finance apps. Root-only live queue tests now exercise
+  the intermediate principal movement and card payment. Shared historical
+  checks still run on both apps. Task 45 has a scaffold parity test in
+  `775fb877` and a fixture command in the interaction guide.
+
+## Follow-up from payment review
+
+49. After 42, carry the originating date through the loan principal movement
+    form. Exercise cancel and save from a historical report and check date,
+    workspace and destination. Retain the live queue path.
+50. After 42, restore keyboard focus to the originating queue row. If a
+    payment removes it, focus a visible heading in the filtered queue.
+    Check the actual focus target and its position below the sticky bar.
+51. After 47, retain a regression for following a source anchor and tabbing
+    to its first record in both languages. Computed padding alone does not
+    prove that a user can see the focused record.
