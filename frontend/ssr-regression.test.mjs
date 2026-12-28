@@ -320,11 +320,14 @@ test('SSR stage moves return focus and archived history stays reachable during s
     const url = `${origin}/workspaces/${workspace}/settings/engagement-stages`
     const db = new DatabaseSync(file)
     try {
+      db.exec('PRAGMA busy_timeout = 5000')
       db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1), (?, 'Other', 'open', 2)").run(workspace, workspace)
       for (const [locale, width] of [['en', 1280], ['es', 360]]) {
         db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
         const es = locale === 'es'
         const name = es ? 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente' : 'First'
+        // Reset between locales only after the previous browser context has closed.
+        db.prepare('UPDATE engagement_stages SET archived_at=NULL WHERE workspace_id=?').run(workspace)
         db.prepare("UPDATE engagement_stages SET name=?, kind='open' WHERE workspace_id=? AND name!='Other'").run(name, workspace)
         const [context, page] = await contextPage(width, 800)
         try {
@@ -383,7 +386,6 @@ test('SSR stage moves return focus and archived history stays reachable during s
           await page.getByRole('dialog').waitFor({ state: 'hidden' })
           assert.equal(await draft.inputValue(), 'New draft')
         } finally {
-          db.prepare('UPDATE engagement_stages SET archived_at=NULL WHERE workspace_id=?').run(workspace)
           await context.close()
         }
       }
