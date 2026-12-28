@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { useQuery, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../../components/ui/dialog'
 import { newEngagementOptions } from '../../../../server/engagement-new'
-import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { loginReturnTo, safeReturnTo, throwSignedOut } from '../../../../lib/auth-redirects'
 import { NewEngagementContent } from './new'
 import { loginForPanel, usePanelReturn } from './-engagement-draft'
 import { StageSetup } from './-stage-setup'
@@ -92,6 +92,8 @@ const LABELS = withCommonLabels({
   close: 'Close',
   loading: 'Loading…',
   loadFailed: 'Unable to load the form. Try again.',
+  sessionExpired: 'Your session expired. Reopen the form after signing in.',
+  signIn: 'Sign in',
   retry: 'Try again',
   manageStages: 'Manage stages',
   addOpenStage: 'Add an open stage',
@@ -165,6 +167,8 @@ const LABELS = withCommonLabels({
   close: 'Cerrar',
   loading: 'Cargando…',
   loadFailed: 'No se pudo cargar el formulario. Vuelve a intentarlo.',
+  sessionExpired: 'Tu sesión caducó. Vuelve a abrir el formulario después de iniciar sesión.',
+  signIn: 'Iniciar sesión',
   retry: 'Volver a intentar',
   manageStages: 'Gestionar etapas',
   addOpenStage: 'Añadir una etapa abierta',
@@ -346,7 +350,12 @@ function NewEngagementDialog({ workspaceId, panelKey, panelTarget, onClose, onCr
 
   return (
     <Dialog surface="panel" open closeOnBackdropClick onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
-      {query.isPending ? <p role="status">{labels.loading}</p> : query.isError || query.data.status === 'signed-out' ? (
+      {query.isPending ? <p role="status">{labels.loading}</p> : query.data?.status === 'signed-out' ? (
+        <div role="alert">
+          <p>{labels.sessionExpired}</p>
+          <a className={buttonVariants({ className: 'mt-4 min-h-11' })} href={loginReturnTo(safeReturnTo(panelTarget))}>{labels.signIn}</a>
+        </div>
+      ) : query.isError ? (
         <div role="alert">
           <p>{labels.loadFailed}</p>
           <Button type="button" variant="outline" onClick={() => void query.refetch()}>{labels.retry}</Button>

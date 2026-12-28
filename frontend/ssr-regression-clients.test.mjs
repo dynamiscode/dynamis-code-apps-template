@@ -277,6 +277,21 @@ test('engagement draft returns to its filtered list panel once after login', { t
       await open.click()
       await child.waitFor()
       assert.equal(await name.inputValue(), 'Panel draft')
+
+      await page.reload()
+      await waitHydrated(page)
+      await page.evaluate(() => {
+        const write = Storage.prototype.setItem
+        Storage.prototype.setItem = function (key, value) {
+          if (key === 'engagement-panel-return') throw new DOMException('Storage unavailable', 'QuotaExceededError')
+          write.call(this, key, value)
+        }
+      })
+      await context.clearCookies({ name: 'session' })
+      await open.click()
+      await page.getByRole('dialog').getByRole('link', { name: 'Sign in' }).click()
+      await page.waitForURL(url => url.pathname === '/login')
+      assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
     } finally {
       await context.close()
     }

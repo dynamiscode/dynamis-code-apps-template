@@ -12,6 +12,7 @@ import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { Dialog } from '../../../../components/ui/dialog'
 import { loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import { NewEngagementContent } from './new'
+import { loginReturnTo, safeReturnTo } from '../../../../lib/auth-redirects'
 import { loginForPanel, usePanelReturn } from './-engagement-draft'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
@@ -57,6 +58,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     name: 'Name',
     client: 'Client',
     create: 'Create engagement', close: 'Close', loading: 'Loading…', loadFailed: 'Unable to load the form. Try again.', retry: 'Try again',
+    sessionExpired: 'Your session expired. Reopen the form after signing in.',
+    signIn: 'Sign in',
     manageStages: 'Manage stages',
     addOpenStage: 'Add an open stage',
     addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
@@ -114,6 +117,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     name: 'Nombre',
     client: 'Cliente',
     create: 'Crear gestión', close: 'Cerrar', loading: 'Cargando…', loadFailed: 'No se pudo cargar el formulario. Vuelve a intentarlo.', retry: 'Volver a intentar',
+    sessionExpired: 'Tu sesión caducó. Vuelve a abrir el formulario después de iniciar sesión.',
+    signIn: 'Iniciar sesión',
     manageStages: 'Gestionar etapas',
     addOpenStage: 'Añadir una etapa abierta',
     addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
@@ -216,7 +221,7 @@ function NewEngagementDialog({ workspaceId, panelKey, panelTarget, labels, onClo
     void loadNewEngagement({ data: { workspaceId } }).then((result) => {
       if (!active) return
       if (result.status === 'signed-out') {
-        if (!loginForPanel(panelKey, panelTarget)) setFailed(true)
+        if (!loginForPanel(panelKey, panelTarget)) setData(result)
       } else setData(result)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
@@ -224,7 +229,12 @@ function NewEngagementDialog({ workspaceId, panelKey, panelTarget, labels, onClo
 
   return (
     <Dialog open onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
-      {failed ? (
+      {data?.status === 'signed-out' ? (
+        <div role="alert">
+          <p>{labels.sessionExpired}</p>
+          <a className={buttonVariants({ className: 'mt-4 min-h-11' })} href={loginReturnTo(safeReturnTo(panelTarget))}>{labels.signIn}</a>
+        </div>
+      ) : failed ? (
         <div role="alert"><p>{labels.loadFailed}</p><button type="button" onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</button></div>
       ) : data ? (
         <NewEngagementContent data={data} panelTarget={panelTarget} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} cancelRef={cancelRef} onBusyChange={setBusy} />
