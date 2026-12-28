@@ -482,6 +482,33 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const recovery = context.recovery ?? null
   const selectedFiles = context.files.filter((file) => selectedIds[file.id])
   const pageSelected = selectedFiles.length
+  const fileSelection = (file: FileItem) => (
+    <Checkbox
+      aria-label={labels.selectRow.replace('{name}', file.name)}
+      checked={Boolean(selectedIds[file.id])}
+      onChange={(event) => {
+        const checked = event.target.checked
+        setSelectedIds((current) => {
+          const next = { ...current }
+          if (checked) next[file.id] = true
+          else delete next[file.id]
+          return next
+        })
+      }}
+    />
+  )
+  const fileActions = (file: FileItem) => (
+    <RecordActionsMenu
+      label={file.name}
+      items={[
+        entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
+        entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
+        entityAction('file', 'versions', { label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` }),
+        ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
+      ]}
+      askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
+    />
+  )
   const recoveryText = recovery
     ? recovery.state === 'pending'
       ? labels.recovered
@@ -819,6 +846,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             />
             <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
                   href: pagePath + '/' + encodeURIComponent(item.id), name: item.name,
+                  selection: fileSelection(item), actions: fileActions(item),
                   context: [formatDate(item.createdAt), item.mime].filter(Boolean).join(' · '),
                   value: formatNumber(item.size, locale) + ' ' + labels.bytes,
                 }))}>
@@ -872,19 +900,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                      return (
                        <tr key={file.id}>
                          <td>
-                           <Checkbox
-                             aria-label={labels.selectRow.replace('{name}', file.name)}
-                             checked={Boolean(selectedIds[file.id])}
-                             onChange={(event) => {
-                               const checked = event.target.checked
-                               setSelectedIds((current) => {
-                                 const next = { ...current }
-                                 if (checked) next[file.id] = true
-                                 else delete next[file.id]
-                                 return next
-                               })
-                             }}
-                           />
+                           {fileSelection(file)}
                          </td>
                          {row.getAllCells().map((cell) => cell.column.id === 'original_name' ? (
                            <th key={cell.id} scope="row" className="relative [overflow-wrap:anywhere]">
@@ -896,16 +912,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                            </td>
                          ))}
                          <td>
-                           <RecordActionsMenu
-                             label={file.name}
-                             items={[
-                               entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
-                               entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
-                               entityAction('file', 'versions', { label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` }),
-                               ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
-                             ]}
-                             askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
-                           />
+                           {fileActions(file)}
                          </td>
                        </tr>
                      )

@@ -1,3 +1,6 @@
+import { RecordViews } from '../../../../components/RecordViews'
+import { RecordActionsMenu } from '../../../../components/RecordTableActions'
+import { entityAction } from '../../../../lib/record-actions'
 import { cardClass } from '../../../../components/ui/card'
 import { Table } from '../../../../components/ui/table'
 import { alertVariants } from '../../../../components/ui/alert'
@@ -368,6 +371,16 @@ function FilesPage() {
   // Server-backed column prefs are applied before the table; original_name
   // is the fixed identifier and stays pinned first.
   const visibleColumns = visibleColumnPrefs(columns, columnPrefs, ['original_name'])
+  const fileRows = context.files.map(file => {
+    const href = pagePath + '/' + encodeURIComponent(file.id)
+    const items = [
+      entityAction('file', 'download', { label: labels.download, href: href + '/download' }),
+      entityAction('file', 'versions', { label: labels.versions, href: href + '/versions' }),
+      ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: href + '/copy' })] : []),
+    ]
+    return { file, items, href, name: file.name, context: [formatDate(file.createdAt), file.mime].filter(Boolean).join(' · '),
+      value: file.size + ' ' + labels.bytes, actions: <RecordActionsMenu label={file.name} items={items} /> }
+  })
 
   return (
     <div className="flex flex-col gap-6">
@@ -534,6 +547,7 @@ function FilesPage() {
               </div>
             )
           ) : (
+            <RecordViews locale={locale} records={fileRows}>
             <div className="overflow-x-auto rounded-sm">
               <Table aria-label={labels.recent}>
                 <thead>
@@ -554,7 +568,7 @@ function FilesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {context.files.map((file) => (
+                  {fileRows.map(({ file, items }) => (
                     <tr key={file.id}>
                       {visibleColumns.map((column) => (
                         <td key={column.key}>
@@ -567,17 +581,12 @@ function FilesPage() {
                       ))}
                       <td>
                         <div className="flex flex-wrap gap-2">
-                          <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${pagePath}/${encodeURIComponent(file.id)}/download`} aria-label={`${labels.download}: ${file.name}`}>
-                            {labels.download}
-                          </a>
-                          <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/versions`}>
-                            {labels.versions}
-                          </a>
-                          {context.canUpload ? (
-                            <a className={buttonVariants({ variant: 'ghost', className: 'min-h-11 content-center' })} href={`${pagePath}/${encodeURIComponent(file.id)}/copy`}>
-                              {labels.copy}
+                          {items.map(item => (
+                            <a key={item.value} className={buttonVariants({ variant: item.value === 'download' ? 'outline' : 'ghost', className: 'min-h-11 content-center' })}
+                              href={item.href} aria-label={item.label + ': ' + file.name}>
+                              {item.label}
                             </a>
-                          ) : null}
+                          ))}
                         </div>
                       </td>
                     </tr>
@@ -585,6 +594,7 @@ function FilesPage() {
                 </tbody>
               </Table>
             </div>
+            </RecordViews>
           )}
 
           {context.total > 0 ? (

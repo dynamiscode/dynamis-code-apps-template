@@ -20,3 +20,17 @@ test('compact records pair names and values and preserve access to full actions'
   expect(markup).toContain('Tabla completa')
   expect(markup).toContain('Full actions')
 })
+
+test('compact file selection and actions are separate from the preview link', () => {
+  const record = {
+    href: '/files/7', name: 'Report.txt', context: 'text/plain', value: '13 bytes',
+    selection: createElement('input', { type: 'checkbox', 'aria-label': 'Select Report.txt', defaultChecked: true }),
+    actions: createElement('button', { 'aria-label': 'More actions: Report.txt' }),
+  }
+  const markup = renderToStaticMarkup(createElement(RecordViews, { locale: 'en', records: [record] }))
+  const [before, link, after] = markup.split(/(<a .*?<\/a>)/)
+  expect(before).toContain('Select Report.txt')
+  expect(link).toContain('href="/files/7"')
+  expect(link).toContain('Report.txt')
+  expect(after).toContain('More actions: Report.txt')
+})
