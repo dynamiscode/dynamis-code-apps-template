@@ -163,15 +163,17 @@ func (h *Handler) receivableDetail(w http.ResponseWriter, r *http.Request) {
 		h.receivableError(w, r, err)
 		return
 	}
+	locale := txnLocale(h, r, session, workspace)
 	type revisionView struct {
 		finance.ReceivableRevision
+		Amount      string `json:"amount"`
 		AmountMinor string `json:"amountMinor"`
 	}
 	revisions := make([]revisionView, 0, len(history))
 	for _, revision := range history {
-		revisions = append(revisions, revisionView{ReceivableRevision: revision, AmountMinor: strconv.FormatInt(revision.AmountMinor, 10)})
+		revisions = append(revisions, revisionView{ReceivableRevision: revision, Amount: transactions.FormatAmount(revision.AmountMinor, revision.Currency, locale), AmountMinor: strconv.FormatInt(revision.AmountMinor, 10)})
 	}
-	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, txnLocale(h, r, session, workspace)), "history": revisions, "canUpdate": canUpdate && !v.ReconciliationRequired, "locale": txnLocale(h, r, session, workspace), "reminder": reminder})
+	writeJSON(w, 200, map[string]any{"receivable": receivableJSON(v, locale), "history": revisions, "canUpdate": canUpdate && !v.ReconciliationRequired, "locale": locale, "reminder": reminder})
 }
 
 type receivableReminderSettingsRequest struct {

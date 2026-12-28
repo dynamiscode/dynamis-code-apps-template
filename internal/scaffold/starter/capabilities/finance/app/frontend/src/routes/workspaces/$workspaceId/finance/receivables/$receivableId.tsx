@@ -144,10 +144,12 @@ function ReceiptSection({data,csrf,operationKey,locale,recordHref,workspaceId,re
  const accountHref=(accountId:string,movementId?:string)=>`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}${positionQuery}${movementId?`#movement-${encodeURIComponent(movementId)}`:''}`
  if(!data)return <section><h2>{t('Receipts','Recibos')}</h2><p>{t('Receipt history is unavailable.','El historial de recibos no está disponible.')}</p></section>
  const corrected=new Set(data.receipts.filter(r=>r.correctionOf!==null).map(r=>String(r.correctionOf)))
- return <section className="space-y-4"><h2>{t('Receipts','Recibos')}</h2><p>{t('Receipt references are text references and do not verify an original document.','Las referencias de recibo son referencias de texto y no verifican un documento original.')}</p>{data.reconciliationRequired?<p role="status">{t('Reconciliation is required before the outstanding balance is available or receipts can be recorded or corrected.','Se requiere conciliación antes de conocer el saldo pendiente o registrar o corregir recibos.')}</p>:<p>{t('Outstanding','Pendiente')}: {data.outstanding}</p>}
+ return <section className="space-y-3 border-t pt-4"><h2>{t('Receipts','Recibos')}</h2>{data.reconciliationRequired?<p role="status">{t('Reconciliation is required before the outstanding balance is available or receipts can be recorded or corrected.','Se requiere conciliación antes de conocer el saldo pendiente o registrar o corregir recibos.')}</p>:<p>{t('Outstanding','Pendiente')}: {data.outstanding||t('Unavailable','No disponible')}</p>}
+ {data.canRecord&&!data.reconciliationRequired&&data.outstandingMinor!==null&&BigInt(data.outstandingMinor)>0n&&csrf&&<a className={buttonVariants()} href={recordHref}>{t('Record receipt','Registrar recibo')}</a>}
+ <p className="text-sm text-muted-foreground">{t('Receipt references are text references and do not verify an original document.','Las referencias de recibo son referencias de texto y no verifican un documento original.')}</p>
  {data.receipts.length===0?<p>{t('No receipts recorded.','No hay recibos registrados.')}</p>:<ul>{data.receipts.map(r=><li key={r.id}><p>{r.amount} · {r.effectiveOn} · {t('Account','Cuenta')} <a className="underline underline-offset-2" href={accountHref(r.accountId,r.movementId)}>{r.accountId}</a> · {r.paymentMethod} · {t('Reference (text only)','Referencia (solo texto)')}: {r.reference} {r.correctionOf!==null?`${t('Correction of receipt','Corrección del recibo')} ${r.correctionOf}: ${r.reason}`:corrected.has(r.id)?t('Corrected','Corregido'):''}{r.transactionId&&<> · <a className="underline underline-offset-2" href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(r.transactionId)}`}>{t('View transaction','Ver transacción')}</a></>}</p>
  {data.canCorrect&&csrf&&r.correctionOf===null&&!corrected.has(r.id)&&<ReceiptCorrectionForm receipt={r} workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={csrf} locale={locale} operationKey={operationKey} detail={detail}/>}</li>)}</ul>}
- {data.canRecord&&csrf&&<a href={recordHref}>{t('Record receipt','Registrar recibo')}</a>}</section>
+ </section>
 }
 
 function ReceiptRecordForm({workspaceId,receivableId,csrf,operationKey,locale,draftAccountId,account,methods,detail}:{workspaceId:number;receivableId:string;csrf:string;operationKey:string;locale:string;draftAccountId:string;account:{id:string;name:string;currency:string};methods:{id:string;name:string;enabled:boolean}[];detail:string}){
@@ -222,7 +224,7 @@ function ReceiptRecordForm({workspaceId,receivableId,csrf,operationKey,locale,dr
   {error?<p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p>:null}
   <div><label>{t('Amount','Importe')} <Input name="amount" value={draft.amount} onChange={event=>setDraft({...draft,amount:event.target.value})} required inputMode="decimal"/></label></div>
   <div><label>{t('Effective date','Fecha efectiva')} <Input name="effectiveOn" type="date" value={draft.effectiveOn} onChange={event=>setDraft({...draft,effectiveOn:event.target.value})} required/></label></div>
-  <div><label>{t('Payment method','Método de pago')} <select name="paymentMethod" required value={draft.paymentMethod} onChange={event=>setDraft({...draft,paymentMethod:event.target.value})}><option value="" disabled>{t('Select a method','Selecciona un método')}</option>{methods.filter(m=>m.enabled).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
+  <div><label>{t('Payment method','Método de pago')} <select className="block h-10 w-full rounded-md border bg-background px-3" name="paymentMethod" required value={draft.paymentMethod} onChange={event=>setDraft({...draft,paymentMethod:event.target.value})}><option value="" disabled>{t('Select a method','Selecciona un método')}</option>{methods.filter(m=>m.enabled).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
   <div><label>{t('Reference','Referencia')} <Input name="reference" value={draft.reference} onChange={event=>setDraft({...draft,reference:event.target.value})}/></label></div>
   <div><label>{t('Reason for a past date','Motivo para fecha pasada')} <Input name="reason" value={draft.reason} onChange={event=>setDraft({...draft,reason:event.target.value})}/></label></div>
   <button className={buttonVariants()} type="submit" disabled={busy}>{held?t('Check reconciliation','Comprobar conciliación'):t('Review receipt','Revisar recibo')}</button>
@@ -323,6 +325,12 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
  const [busy,setBusy]=useState(false)
  const errorRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
+ const reviewRef=useRef<HTMLHeadingElement>(null)
+ useEffect(()=>{
+  if(stage!=='review')return
+  reviewRef.current?.focus({preventScroll:true})
+  reviewRef.current?.scrollIntoView({block:'center'})
+ },[stage])
  const labels:Record<string,string>={amount:t('Amount','Importe'),currency:t('Currency','Moneda'),issueOn:t('Issue date','Fecha de emisión'),dueOn:t('Due date','Vencimiento'),correctionOn:t('Correction effective date','Fecha efectiva de corrección'),reason:t('Reason','Motivo'),cancel:t('Cancel receivable','Cancelar cuenta por cobrar')}
  function setField<K extends keyof ReceivableDraft>(key:K,value:ReceivableDraft[K]){setDraft(currentDraft=>({...currentDraft,[key]:value}))}
  async function runPreview(event:FormEvent<HTMLFormElement>){
@@ -351,11 +359,17 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
   const statuses:Record<string,string>={open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada')}
   return <section className="space-y-3"><h2>{t('Correct receivable','Corregir cuenta por cobrar')}</h2>
    {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
-   <h3>{draft.cancel?t('Review cancellation','Revisar cancelación'):t('Review correction','Revisar corrección')}</h3>
-   <h4>{t('Current receivable','Cuenta por cobrar actual')}</h4>
-   <dl><dt>{labels.amount}</dt><dd>{current.amount}</dd><dt>{labels.issueOn}</dt><dd>{current.issueOn}</dd><dt>{labels.dueOn}</dt><dd>{current.dueOn||t('No due date','Sin vencimiento')}</dd><dt>{t('Status','Estado')}</dt><dd>{statuses[current.status]??current.status}</dd></dl>
-   <h4>{draft.cancel?t('Proposed cancellation','Cancelación propuesta'):t('Proposed correction','Corrección propuesta')}</h4>
-   <dl>{['amount','currency','issueOn','dueOn','correctionOn','reason','cancel'].filter(key=>key!=='cancel'||canCancel).map(key=><div key={key}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
+   <h3 ref={reviewRef} tabIndex={-1} className="text-lg font-semibold">{draft.cancel?t('Review cancellation','Revisar cancelación'):t('Review correction','Revisar corrección')}</h3>
+   <div className="grid gap-3 md:grid-cols-2">
+    <div className="space-y-2 rounded-lg border p-3">
+     <h4 className="font-semibold">{t('Current receivable','Cuenta por cobrar actual')}</h4>
+     <dl className={facts}><div><dt>{labels.amount}</dt><dd>{current.amount}</dd></div><div><dt>{labels.issueOn}</dt><dd>{current.issueOn}</dd></div><div><dt>{labels.dueOn}</dt><dd>{current.dueOn||t('No due date','Sin vencimiento')}</dd></div><div><dt>{t('Status','Estado')}</dt><dd>{statuses[current.status]??current.status}</dd></div></dl>
+    </div>
+    <div className="space-y-2 rounded-lg border border-primary p-3">
+     <h4 className="font-semibold">{draft.cancel?t('Proposed cancellation','Cancelación propuesta'):t('Proposed correction','Corrección propuesta')}</h4>
+     <dl className={facts}>{['amount','currency','issueOn','dueOn','correctionOn','reason','cancel'].filter(key=>key!=='cancel'||canCancel).map(key=><div key={key} className={key==='amount'||key==='reason'?'col-span-full':undefined}><dt>{labels[key]}</dt><dd>{key==='cancel'?(draft.cancel?t('Yes','Sí'):t('No','No')):(draft[key as keyof ReceivableDraft] as string||'—')}</dd></div>)}</dl>
+    </div>
+   </div>
    <p>{t('This change preserves the prior revision.','Este cambio conserva la revisión anterior.')}</p>
    {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
    <form className="flex flex-wrap items-start gap-2" noValidate onSubmit={(event)=>{event.preventDefault();void runSubmit()}}>
@@ -417,6 +431,8 @@ function ReceivableCorrectionSection({ workspaceId, receivable, canCancel, csrf,
  </section>
 }
 
+const facts="grid grid-cols-2 gap-3 text-sm tabular-nums [&_dt]:text-muted-foreground [&_dd]:font-medium"
+
 function Page(){
  const result=Route.useLoaderData();const {workspaceId,receivableId}=Route.useParams();const search=Route.useSearch();const locale=useLocale();const t=(en:string,es:string)=>locale==='es'?es:en
  const base=`/workspaces/${encodeURIComponent(workspaceId)}`;const params=new URLSearchParams();for(const key of ['asOf','clientId','engagementId','status','page'] as const){const value=search[key];if(value)params.set(key,String(value))};const back=`${base}/finance/receivables${params.toString()?`?${params}`:''}`
@@ -438,29 +454,63 @@ function Page(){
  if(search.receipt==='record'){
   const receipt=result.receipts;const account=receipt?.account
   if(!receipt?.canRecord||!account||account.archived||account.currency!==v.currency||!result.csrf||!result.methods)return <div><h1>{t('Receipt unavailable','Recibo no disponible')}</h1><p>{t('The account or payment methods are unavailable.','La cuenta o los métodos de pago no están disponibles.')}</p><a href={detail}>{t('Return to receivable','Volver a la cuenta por cobrar')}</a></div>
-  return <div className="space-y-4"><a href={detail}>{t('Cancel','Cancelar')}</a><h1>{t('Record receipt','Registrar recibo')}</h1><p>{t('Client','Cliente')}: {v.clientId}</p><p>{t('Outstanding','Pendiente')}: {receipt.outstanding}</p><p>{t('Account','Cuenta')}: {account.name} ({account.currency})</p><ReceiptRecordForm workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} draftAccountId={account.id} account={{id:account.id,name:account.name,currency:account.currency}} methods={result.methods} detail={detail}/></div>
+  return <div className="max-w-xl space-y-4 [overflow-wrap:anywhere] [&_dt]:text-muted-foreground [&_dd]:font-medium"><a href={detail}>{t('Cancel','Cancelar')}</a><h1 className="text-2xl font-bold">{t('Record receipt','Registrar recibo')}</h1>
+    <dl className={facts+' rounded-lg border p-3'}>
+     <div className="col-span-full"><dt>{t('Outstanding','Pendiente')}</dt><dd className="text-xl">{receipt.outstanding}</dd></div>
+     <div><dt>{t('Client','Cliente')}</dt><dd>{v.clientName||v.clientId}</dd></div>
+     <div><dt>{t('Account','Cuenta')}</dt><dd>{account.name} ({account.currency})</dd></div>
+    </dl>
+    <ReceiptRecordForm workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} draftAccountId={account.id} account={{id:account.id,name:account.name,currency:account.currency}} methods={result.methods} detail={detail}/></div>
  }
  const status:Record<string,string>={open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),partial:t('Partially paid','Pago parcial'),paid:t('Paid','Pagada'),canceled:t('Canceled','Cancelada'),unknown:t('Unknown — reconciliation required','Desconocido — requiere conciliación')}
  const canCancel=['open','due','overdue'].includes(v.status)
- return <div className="space-y-6"><a href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf&&<a href={`${base}/finance/position?${new URLSearchParams({asOf:search.positionAsOf})}`}>{t('Back to financial position','Volver a la situación financiera')}</a>}<h1 className="text-2xl font-bold">{t('Receivable','Cuenta por cobrar')}</h1>{search.saved==='1'&&<p role="status">{t('Receivable saved.','Cuenta por cobrar guardada.')}</p>}{search.saved==='receipt'&&<p role="status">{t('Receipt recorded.','Recibo registrado.')}</p>}{search.saved==='receipt-corrected'&&<p role="status">{t('Receipt corrected.','Recibo corregido.')}</p>}
- <dl><dt>{t('Client','Cliente')}</dt><dd><a href={`${base}/clients/${v.clientId}`}>{v.clientId}</a></dd>{v.engagementId&&<><dt>{t('Engagement','Gestión')}</dt><dd><a href={`${base}/engagements/${v.engagementId}`}>{v.engagementId}</a></dd></>}<dt>{t('Amount','Importe')}</dt><dd>{v.amount}</dd><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{v.issueOn}</dd><dt>{t('Due date','Vencimiento')}</dt><dd>{v.dueOn||t('No due date','Sin vencimiento')}</dd><dt>{t('Status','Estado')}</dt><dd>{status[v.status]??v.status}</dd><dt>{t('As of','A fecha de')}</dt><dd>{v.asOf}</dd></dl>
+ return <div className="space-y-4 [overflow-wrap:anywhere] [&_h2]:text-lg [&_h2]:font-semibold [&_:focus]:scroll-my-52"><a className="underline underline-offset-4" href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf&&<a href={`${base}/finance/position?${new URLSearchParams({asOf:search.positionAsOf})}`}>{t('Back to financial position','Volver a la situación financiera')}</a>}<h1 className="text-2xl font-bold">{t('Receivable','Cuenta por cobrar')}</h1>{search.saved==='1'&&<p role="status">{t('Receivable saved.','Cuenta por cobrar guardada.')}</p>}{search.saved==='receipt'&&<p role="status">{t('Receipt recorded.','Recibo registrado.')}</p>}{search.saved==='receipt-corrected'&&<p role="status">{t('Receipt corrected.','Recibo corregido.')}</p>}
+ <dl className={facts+' sm:grid-cols-4'}>
+  <div className="col-span-full"><dt>{t('Outstanding','Pendiente')}</dt><dd className="text-2xl">{v.outstanding||t('Unavailable','No disponible')}</dd></div>
+  <div><dt>{t('Amount','Importe')}</dt><dd>{v.amount}</dd></div>
+  <div><dt>{t('Status','Estado')}</dt><dd>{status[v.status]??v.status}</dd></div>
+  <div><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{v.issueOn}</dd></div>
+  <div><dt>{t('Due date','Vencimiento')}</dt><dd>{v.dueOn||t('No due date','Sin vencimiento')}</dd></div>
+  <div><dt>{t('Client','Cliente')}</dt><dd><a href={`${base}/clients/${v.clientId}`} className="underline">{v.clientName||v.clientId}</a></dd></div>
+  <div><dt>{t('As of','A fecha de')}</dt><dd>{v.asOf}</dd></div>
+  {v.engagementId&&<div><dt>{t('Engagement','Gestión')}</dt><dd><a href={`${base}/engagements/${v.engagementId}`}>{v.engagementId}</a></dd></div>}
+ </dl>
  {canUpdate&&result.csrf&&(canCancel||v.status==='partial'||v.status==='paid')&&<details className="space-y-3">
   <summary className="min-h-11 cursor-pointer py-2 font-medium">{canCancel?t('Correct or cancel receivable','Corregir o cancelar cuenta por cobrar'):t('Correct receivable','Corregir cuenta por cobrar')}</summary>
   <ReceivableCorrectionSection workspaceId={Number(workspaceId)} receivable={v} canCancel={canCancel} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>
  </details>}
- <FinanceEvidence workspaceId={workspaceId} locale={locale}/>
- <ReceivableReminderSection workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf ?? undefined} locale={locale}/>
- <section><h2>{t('History','Historial')}</h2>{history.length===0?<p>{t('No changes.','Sin cambios.')}</p>:<ul>{history.map(h=><li key={h.revision}>{t('Revision','Revisión')} {h.revision}: {h.canceled?t('Canceled','Cancelada'):`${h.amountMinor} ${t('minor units','unidades menores')} ${h.currency}`}; {h.issueOn}; {h.dueOn||t('No due date','Sin vencimiento')}; {h.reason}; {h.createdAt}{h.revision>1&&<>; {t('Correction effective date','Fecha efectiva de corrección')}: {h.correctionOn??t('Unknown — resolution required','Desconocida — requiere resolución')}{!h.correctionOn&&canUpdate&&result.csrf&&<ResolveDateForm workspaceId={Number(workspaceId)} receivableId={receivableId} revision={h.revision} csrf={result.csrf} locale={locale} detail={detail}/>}</>}</li>)}</ul>}</section>
- <section className="space-y-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
+ <ReceiptSection data={result.receipts} csrf={result.csrf} operationKey={result.operationKey} locale={locale} recordHref={receiptLink('select')} workspaceId={workspaceId} receivableId={receivableId} detail={detail} positionAsOf={search.positionAsOf}/>
+ <section className="space-y-4 border-t pt-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
  {!result.collection?<p role="alert">{t('Collection schedule is unavailable.','El calendario de cobro no está disponible.')}</p>:<><p>{t('Expected collection date','Fecha prevista de cobro')}: {result.collection.expectedOn||t('Not set','Sin fecha')}</p>
  {search.saved==='collection'&&<p role="status">{t('Expected collection date saved.','Fecha prevista de cobro guardada.')}</p>}
  <h3>{t('Schedule history','Historial del calendario')}</h3>{result.collection.history.length===0?<p>{t('No schedule changes.','Sin cambios en el calendario.')}</p>:<ul>{result.collection.history.map(entry=><li key={entry.revision}>{t('Revision','Revisión')} {entry.revision}: {entry.expectedOn} · {entry.createdAt}</li>)}</ul>}
  {result.collection.canUpdate&&result.csrf&&<CollectionScheduleForm collection={result.collection} workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>}</>}</section>
- <ReceiptSection data={result.receipts} csrf={result.csrf} operationKey={result.operationKey} locale={locale} recordHref={receiptLink('select')} workspaceId={workspaceId} receivableId={receivableId} detail={detail} positionAsOf={search.positionAsOf}/>
  <ProviderCollectionsSection history={result.providerHistory} pending={result.providerPending} categories={result.providerCategories} canReadStripe={result.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/>
  {result.providerHistory?.nextCursor&&<a href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),collectionAfter:JSON.stringify(result.providerHistory.nextCursor)})}`}>{t('More collection history','Más historial de cobros')}</a>}
  {search.collectionAfter&&<a href={`${detailPath}?${new URLSearchParams([...detailParams].filter(([key])=>key!=='collectionAfter'))}`}>{t('First collection history page','Primera página del historial de cobros')}</a>}
  {result.providerHistory?.collections.filter(c=>c.provider==='stripe').map(c=><p key={c.id}><a href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),...(search.collectionAfter?{collectionAfter:JSON.stringify(search.collectionAfter)}:{}),reviewId:JSON.stringify(c.id)})}`}>{t('View provider review','Ver revisión del proveedor')} · {c.providerReference}</a></p>)}
  {search.reviewId&&<section><h3>{t('Provider review','Revisión del proveedor')}</h3>{!result.providerReview?<p role="alert">{t('Review unavailable or not authorized.','Revisión no disponible o no autorizada.')}</p>:result.providerReview.status==='matched'?<p>{t('Provider status','Estado del proveedor')}: {result.providerReview.providerStatus}; {t('Review status','Estado de revisión')}: {result.providerReview.reconciliationStatus}</p>:result.providerReview.status==='unmatched'?<p>{t('No matching provider review.','No hay una revisión coincidente del proveedor.')}</p>:<p>{t('No provider review applies.','No corresponde una revisión de proveedor.')}</p>}</section>}
- </div>
+ <FinanceEvidence workspaceId={workspaceId} locale={locale}/>
+ <ReceivableReminderSection workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf ?? undefined} locale={locale}/>
+ <section className="space-y-3 border-t pt-4">
+  <h2>{t('History','Historial')}</h2>
+  {history.length===0?<p>{t('No changes.','Sin cambios.')}</p>:<ul className="divide-y">{history.map(h=><li className="space-y-3 py-3" key={h.revision}>
+   <h3 className="font-semibold">{t('Revision','Revisión')} {h.revision}{h.canceled&&<> · {t('Canceled','Cancelada')}</>}</h3>
+   <dl className={facts+' sm:grid-cols-4'}>
+    <div className="col-span-full"><dt>{t('Amount','Importe')}</dt><dd className="text-lg">{h.amount||`${h.currency} ${h.amountMinor} ${t('minor units','unidades menores')}`}</dd></div>
+    <div><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{h.issueOn}</dd></div>
+    <div><dt>{t('Due date','Vencimiento')}</dt><dd>{h.dueOn||t('No due date','Sin vencimiento')}</dd></div>
+    {h.revision>1&&<div className="col-span-full"><dt>{h.correctionOn?t('Confirmed date','Fecha confirmada'):t('Date to verify','Fecha por verificar')}</dt><dd>{h.correctionOn??t('Unknown — resolution required','Desconocida — requiere resolución')}</dd></div>}
+    <div className="col-span-full"><dt>{t('Reason','Motivo')}</dt><dd>{h.reason||'—'}</dd></div>
+    <div className="col-span-full"><dt>{t('Recorded','Registrada')}</dt><dd><time dateTime={h.createdAt}>{h.createdAt.slice(0,10)}</time></dd></div>
+   </dl>
+   {h.revision>1&&!h.correctionOn&&canUpdate&&result.csrf&&<ResolveDateForm workspaceId={Number(workspaceId)} receivableId={receivableId} revision={h.revision} csrf={result.csrf} locale={locale} detail={detail}/>}
+   <div><details className="text-sm">
+    <summary className="cursor-pointer py-3">{t('Audit details','Datos de auditoría')}</summary>
+    <p>{h.amountMinor} {t('minor units','unidades menores')} {h.currency}</p>
+    <p>{t('Recorded','Registrada')}: {h.createdAt}</p>
+   </details></div>
+  </li>)}</ul>}
+ </section>
+</div>
 }

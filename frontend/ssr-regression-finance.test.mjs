@@ -2755,6 +2755,12 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('form:has(input[name="review"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Proposed correction')`, 'correction review missing')
           assert.equal(await page.locator('h4 + dl').last().locator('dd').first().innerText(), '90071992547409.93')
+          await wait(page, `(() => {
+            const heading = document.activeElement
+            if (heading?.textContent !== 'Review correction') return false
+            const { left, right, top, bottom } = heading.getBoundingClientRect()
+            return top >= 0 && bottom <= innerHeight && document.elementFromPoint((left+right)/2, (top+bottom)/2) === heading
+          })()`, 'review heading is not focused and visible')
           await assertNoOverflow(page, 'correction review overflows at 320px')
           if (process.env.DCS468_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS468_UX_EVIDENCE}/review-${app}-en.png`, fullPage: true })
           const operationKey = await page.evaluate(() => document.querySelector('input[name="operationKey"]').value)
@@ -2766,6 +2772,11 @@ for (const app of ['root', 'generated-finance']) {
           await wait(page, `document.body.textContent.includes('9007199254740993') && document.body.textContent.includes('Receivable saved.')`, 'retry or exact revision amount missing')
           assert.equal(await page.evaluate(() => location.pathname), detailPath, 'retry returned a different receivable')
           assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('section ul li')).filter(item => item.textContent.includes('Large correction')).length), 1, 'correction retry created duplicate history')
+          const revision = page.locator('section ul li').filter({ hasText: 'Large correction' })
+          assert.equal((await revision.locator('dd').first().innerText()).replaceAll(',', ''), 'USD 90071992547409.93')
+          await revision.locator('summary').press('Enter')
+          assert.match(await revision.innerText(), /9007199254740993 minor units USD/)
+          await assertNoOverflow(page, 'revision overflows at 320px')
 
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables?asOf=2026-01-03&clientId=${client}`)
           await wait(page, `document.body.textContent.includes('Overdue') && document.body.textContent.includes('2026-01-03')`, 'overdue status or as-of date missing')
