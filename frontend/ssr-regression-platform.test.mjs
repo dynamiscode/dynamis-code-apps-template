@@ -161,26 +161,62 @@ for (const app of ['root', 'generated']) {
   test(`SSR members keep sorting and actions visible in ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, dbPath) => {
       const db = new DatabaseSync(dbPath)
+      const email = 'long.team.member.with.an.extremely.long.email.address@example.com'
+      const admin = 'admin@example.com'
       let workspace
       try {
         workspace = db.prepare('SELECT workspace_id FROM workspace_members WHERE role = ?').get('owner').workspace_id
-        db.prepare("UPDATE users SET email = ? WHERE email <> ?").run('long.team.member.with.an.extremely.long.email.address@example.com', owner)
+        db.prepare("UPDATE users SET email = ? WHERE email <> ?").run(email, owner)
+        const user = db.prepare('INSERT INTO users(email,password_hash,email_verified_at,created_at) SELECT ?,password_hash,email_verified_at,created_at FROM users WHERE email=? RETURNING id').get(admin, owner)
+        db.prepare("INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES(?,?,'admin','2026-01-01T00:00:00Z')").run(workspace, user.id)
       } finally {
         db.close()
       }
       const url = `${origin}/workspaces/${workspace}/settings/members`
       const [context, page] = await contextPage(360, 812)
       try {
+        await page.addInitScript(() => {
+          const tools = new Map()
+          Object.defineProperty(document, 'modelContext', { value: {
+            tools,
+            registerTool(tool, { signal }) {
+              tools.set(tool.name, tool)
+              signal.addEventListener('abort', () => tools.delete(tool.name))
+            },
+          } })
+        })
         await signIn(page, origin)
         await page.goto(url)
-        const remove = page.locator('[data-webmcp-tool="member-remove-v1"]')
-        const manage = page.locator('tbody summary')
+        const row = address => page.locator('tbody tr').filter({ hasText: address })
+        const remove = row(email).locator('[data-webmcp-tool="member-remove-v1"]')
+        const manage = row(email).locator('summary')
+        const registered = () => page.evaluate(() => [...document.modelContext.tools.keys()].sort())
+        assert.equal(await row(owner).locator('summary').count(), 0)
         await manage.press('Enter')
         await remove.waitFor()
         assert.equal(await remove.count(), 1)
         assert.equal(await remove.locator('input[name="confirm_remove"]').count(), 1)
         await assertNoOverflow(page, 'members overflow at 360px')
         assert.ok(await remove.evaluate(form => form.getBoundingClientRect().right <= innerWidth))
+        const names = ['member-remove-v1', 'member-role-update-v1', 'ownership-transfer-v1']
+        await page.waitForFunction(() => document.modelContext.tools.size > 0)
+        assert.deepEqual(await registered(), names)
+        const oldId = await remove.getAttribute('data-webmcp-id')
+        await manage.press('Enter')
+        assert.deepEqual(await registered(), [])
+        await row(admin).locator('summary').press('Enter')
+        assert.deepEqual(await registered(), names)
+        const memberId = await row(admin).locator('[data-webmcp-tool="member-remove-v1"]').getAttribute('data-webmcp-id')
+        for (const name of names) {
+          const execute = id => page.evaluate(({ name, id }) => document.modelContext.tools.get(name).execute(
+            name === 'member-role-update-v1' ? { memberId: id, role: 'member' } : { memberId: id },
+          ), { name, id })
+          assert.equal((await execute(oldId)).status, 'resource-not-found')
+          assert.equal((await execute(memberId)).status, 'ready-for-user-submission')
+          assert.ok(await row(admin).locator(`[data-webmcp-tool="${name}"]`).evaluate(el => el.contains(document.activeElement)))
+        }
+        await row(admin).locator('summary').press('Enter')
+        assert.deepEqual(await registered(), [])
         const emailSort = page.locator('th[aria-sort="ascending"] a')
         assert.ok((await emailSort.boundingBox()).height >= 44)
         await emailSort.click()
@@ -190,6 +226,13 @@ for (const app of ['root', 'generated']) {
         await page.getByRole('link', { name: 'Clear filters' }).click()
         await manage.waitFor()
         assert.equal(await remove.isVisible(), false)
+        await context.clearCookies()
+        await signIn(page, origin, admin)
+        await page.goto(url)
+        await manage.press('Enter')
+        await page.waitForFunction(() => document.modelContext.tools.size > 0)
+        assert.deepEqual(await registered(), ['member-remove-v1'])
+        assert.equal(await page.locator('tbody summary').count(), 1)
       } finally {
         await context.close()
       }

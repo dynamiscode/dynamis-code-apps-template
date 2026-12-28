@@ -787,7 +787,7 @@ function WorkspaceMembersPage() {
                 const showRoleForm =
                   members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
                 const showRemoveForm =
-                  members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                  members.canDelete && !isSelf && member.role !== 'owner' && (member.role !== 'admin' || members.canTransfer)
                 const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
                   <tr key={member.id}>

@@ -593,7 +593,7 @@ function WorkspaceMembersPage() {
                   members.canDelete && members.canTransfer && member.role !== 'owner' && !isSelf
                 const subject = `${member.email} (#${member.id}) · ${workspace}`
                 const showRemoveForm =
-                  members.canDelete && !isSelf && (member.role !== 'admin' || members.canTransfer)
+                  members.canDelete && !isSelf && member.role !== 'owner' && (member.role !== 'admin' || members.canTransfer)
                 const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
                   <tr key={subject}>

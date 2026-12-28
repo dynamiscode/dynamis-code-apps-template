@@ -30,7 +30,7 @@ const tools: Record<string, Tool> = {
 }
 
 function visible(element: HTMLElement): boolean {
-  if (element.getClientRects().length === 0 || element.closest('[hidden], [inert], [aria-hidden="true"]')) return false
+  if (element.closest('[hidden], [inert], [aria-hidden="true"], details:not([open]) > :not(summary)') || element.getClientRects().length === 0) return false
   for (let current: HTMLElement | null = element; current; current = current.parentElement) {
     const style = getComputedStyle(current)
     if (style.visibility !== 'visible' || style.opacity === '0') return false
