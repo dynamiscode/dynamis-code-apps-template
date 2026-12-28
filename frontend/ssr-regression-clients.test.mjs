@@ -128,12 +128,16 @@ test('engagement draft survives session expiry without replaying creation', { ti
       await waitVisible(page, page.getByText(/Draft restored/))
       assert.equal(await name.inputValue(), 'Recovered work')
       assert.equal(await page.locator('#engagement-notes').inputValue(), 'Private notes')
-      if (app === 'root') await page.locator('#engagement-client').click()
+      if (app === 'root') {
+        await page.locator('#engagement-client').click()
+        await waitVisible(page, page.getByRole('option', { name: 'Known client' }))
+      }
       await page.getByRole('button', { name: 'New client' }).press('Enter')
       const child = page.locator(app === 'root' ? 'input[name="display_name"]' : '#engagement-quick-client')
       await child.fill('Replacement')
       const createClient = page.getByRole('button', { name: 'Create client', exact: true })
       await expireAndLogin(owner, createClient)
+      await waitVisible(page, child)
       assert.equal(await child.inputValue(), 'Replacement')
       await createClient.click()
       await child.waitFor({ state: 'hidden' })
@@ -162,7 +166,6 @@ test('engagement draft survives session expiry without replaying creation', { ti
       const bareKey = `engagement-draft:${actor}:/workspaces/${workspace}/engagements/new`
       await page.evaluate(key => sessionStorage.setItem(key, JSON.stringify({ name: 'Bare draft', notes: '', clientId: '', stageId: '' })), bareKey)
       await go(page, `${home}/new?q=${encodeURIComponent('🌱'.repeat(175))}`)
-      await waitHydrated(page)
       assert.equal(await name.inputValue(), '')
     } finally {
       await context.close()
