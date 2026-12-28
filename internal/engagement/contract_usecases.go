@@ -3,6 +3,7 @@ package engagement
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -482,10 +483,15 @@ func (s *Service) contractActionUseCases() ([]*usecases.Descriptor, error) {
 		if err != nil {
 			return usecases.Reply[engagementBoardMoveResult]{}, engagementContractError(ex.Surface, err)
 		}
-		if input.ExpectedStageID != "" && ParseStageID(input.ExpectedStageID) != current.StageID {
-			return usecases.Reply[engagementBoardMoveResult]{}, fmt.Errorf("%w: expected stage changed", ErrStaleStage)
+		expected := current.StageID
+		if input.ExpectedStageID != "" {
+			expected = ParseStageID(input.ExpectedStageID)
 		}
-		if err := s.Move(ctx, ex.Actor, ex.WorkspaceID, engagementID, stageID, identity.AuditContext{RequestID: ex.RequestID}); err != nil {
+		err = s.MoveIfStage(ctx, ex.Actor, ex.WorkspaceID, engagementID, stageID, expected, identity.AuditContext{RequestID: ex.RequestID})
+		if errors.Is(err, ErrStaleStage) {
+			return usecases.Reply[engagementBoardMoveResult]{}, engagementStageProblem{status: http.StatusConflict, code: "engagement-board-stale", detail: "This engagement has already moved. Review the current board and try again.", cause: err}
+		}
+		if err != nil {
 			return usecases.Reply[engagementBoardMoveResult]{}, engagementContractError(ex.Surface, err)
 		}
 		return usecases.Reply[engagementBoardMoveResult]{

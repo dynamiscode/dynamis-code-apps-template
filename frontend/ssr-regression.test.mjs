@@ -141,6 +141,115 @@ async function assertStageFits(dialog, name) {
   }), 'stage name spills outside its label')
 }
 
+for (const app of ['root', 'generated-full']) {
+  test(`SSR board moves from a scrolled card (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const url = `${origin}/workspaces/${workspace}/engagements/board?kind=won`
+      const db = new DatabaseSync(file)
+      try {
+        const client = db.prepare("INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) SELECT ?,id,'Ada',1,?,? FROM users WHERE email=? RETURNING id").get(workspace, new Date().toISOString(), new Date().toISOString(), owner).id
+        const stage = db.prepare("INSERT INTO engagement_stages(workspace_id,name,kind,position) VALUES(?,?,'won',?) RETURNING id")
+        const destination = 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente'
+        const target = stage.get(workspace, destination, 1).id
+        const other = stage.get(workspace, 'Delivery', 2).id
+        const source = stage.get(workspace, 'Signed', 3).id
+        const insert = db.prepare("INSERT INTO engagements(workspace_id,client_id,stage_id,name,notes) VALUES(?,?,?,?,'')")
+        for (let i = 1; i <= 10; i++) insert.run(workspace, client, source, `ContratoDeMantenimientoPreventivoDelEdificio ${i}`)
+        for (const [locale, width] of [['es', 360], ['en', 1280]]) {
+          db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
+          const [context, page] = await contextPage(width, 800)
+          try {
+            await signIn(page, origin)
+            await page.goto(url)
+            await waitForInteractiveShell(page)
+            page.setDefaultTimeout(5000)
+            const card = page.getByRole('region', { name: 'Signed', exact: true }).locator('ul > li').last()
+            const name = await card.locator('p').first().innerText()
+            const picker = card.locator('[id^=move-target-]')
+            const move = card.locator('button[type=submit]')
+            assert.ok((await move.boundingBox()).y > 800)
+            await picker.press('Enter')
+            await page.getByRole('option', { name: destination }).waitFor()
+            await page.keyboard.press('Home')
+            await page.keyboard.press('Enter')
+            await move.focus()
+            await assertStageFits(card, name)
+            let writes = 0
+            page.on('request', request => { if (request.method() === 'POST') writes++ })
+            const dialog = page.getByRole('alertdialog')
+            const es = locale === 'es'
+            const screenshot = async state => {
+              if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-${locale}-${state}.png` })
+            }
+            for (const key of ['Escape', 'Enter']) {
+              await page.keyboard.press('Enter')
+              await dialog.waitFor()
+              const bounds = await dialog.boundingBox()
+              assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.y >= 0 && bounds.y + bounds.height <= 800)
+              await screenshot('confirm')
+              await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
+              await assertStageFits(dialog, destination)
+              await assertStageFits(dialog, name)
+              await page.keyboard.press(key)
+              await move.and(page.locator(':focus')).waitFor()
+              const box = await move.boundingBox()
+              assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800)
+              assert.equal(await picker.innerText(), destination)
+              assert.equal(page.url(), url)
+              assert.equal(writes, 0)
+              await screenshot('returned')
+            }
+            async function confirm() {
+              await move.press('Enter')
+              await dialog.locator('button:focus').waitFor()
+              await page.keyboard.press('Tab')
+              await dialog.locator('button:focus').filter({ hasText: es ? 'Confirmar movimiento' : 'Confirm move' }).waitFor()
+              await page.keyboard.press('Enter')
+              await dialog.waitFor({ state: 'hidden' })
+            }
+            if (es) {
+              db.prepare('UPDATE engagements SET stage_id=? WHERE name=?').run(other, name)
+              await confirm()
+              const alert = page.locator('#engagement-board-error')
+              assert.match(await alert.innerText(), /ya se movió/)
+              await alert.and(page.locator(':focus')).waitFor()
+              await page.getByRole('region', { name: 'Delivery' }).getByText(name, { exact: true }).waitFor()
+            } else {
+              await confirm()
+              await page.locator('[role=status]:focus').filter({ hasText: 'Engagement moved.' }).filter({ hasText: destination }).waitFor()
+              const moved = page.getByRole('region', { name: destination }).getByRole('listitem').filter({ hasText: name })
+              assert.equal(await moved.locator('[id^=move-target-]').innerText(), 'Move to stage')
+              assert.equal(db.prepare('SELECT stage_id FROM engagements WHERE name=?').get(name).stage_id, target)
+            }
+            assert.equal(writes, 1)
+            await screenshot('result')
+            assert.equal(page.url(), url)
+          } finally {
+            await context.close()
+          }
+        }
+        const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagement_stages:read']
+        db.prepare("UPDATE workspace_roles SET grants=? WHERE workspace_id=? AND id='browser-member'")
+          .run(JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+        const [context, page] = await contextPage()
+        try {
+          await signIn(page, origin, member)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+          const column = page.getByRole('region', { name: 'Signed' })
+          await column.getByRole('listitem').first().waitFor()
+          assert.equal(await column.locator('form').count(), 0)
+        } finally {
+          await context.close()
+        }
+      } finally {
+        db.close()
+      }
+    }, true)
+  })
+}
+
 test('SSR stage moves return focus and archived history stays reachable during setup', async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()
