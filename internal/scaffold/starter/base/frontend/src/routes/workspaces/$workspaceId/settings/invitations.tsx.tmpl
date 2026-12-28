@@ -36,10 +36,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
     lifetimeDecrease: 'Decrease lifetime', lifetimeIncrease: 'Increase lifetime',
-    empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
+    empty: 'No invitations yet.', status: 'Status', expires: 'Expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
-    tableScroll: 'Scroll horizontally, or focus the table and use the arrow keys.',
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
     processed: 'The request was processed. If email delivery is unavailable, an invitation reader can share the link.',
     activeExists: 'An active invitation already exists for this email. Resend or revoke the pending invitation instead.',
@@ -61,10 +60,9 @@ const LABELS: Record<Locale, Record<string, string>> = {
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
     lifetime: 'Duración (minutos)', optional: '(opcional)',
     lifetimeDecrease: 'Reducir duración', lifetimeIncrease: 'Aumentar duración',
-    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
+    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'Vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
-    tableScroll: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
     processed: 'La solicitud se procesó. Si no se puede enviar el correo, una persona con acceso a las invitaciones puede compartir el enlace.',
     activeExists: 'Ya existe una invitación activa para este correo. Reenvía o revoca la invitación pendiente.',
@@ -320,7 +318,10 @@ function WorkspaceInvitationsPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-bold">{labels.title}</h1>
-      {context ? <p className="text-sm opacity-80">{context.workspaceName}</p> : null}
+      {context ? <p className="text-sm opacity-80"><span className="[overflow-wrap:anywhere]">{context.workspaceName}</span></p> : null}
+      {context?.canCreate && context.canRead && context.invitations.length > 0 ? (
+        <a href="#invitation-list-title" className="min-h-11 content-center underline underline-offset-4">{locale === 'es' ? 'Ver invitaciones' : 'View invitations'} ({context.invitations.length})</a>
+      ) : null}
 
       {error ? (
         <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
@@ -352,7 +353,7 @@ function WorkspaceInvitationsPage() {
 
       {context?.canCreate ? (
         <section aria-labelledby="invitation-create-title" className={`${cardClass} min-w-0`}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
             <h2 id="invitation-create-title" className="text-lg font-semibold">{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
@@ -396,7 +397,7 @@ function WorkspaceInvitationsPage() {
                 </div>
                 {fields.roleIds ? <p id="invite-roles-error" className="text-destructive mt-1 text-sm">{fields.roleIds}</p> : null}
               </fieldset>
-              {context.canRead && context.canDelete ? (
+              {context.canRead && context.canDelete && (pendingInvitations.length > 0 || replaceId !== '') ? (
                 <div>
                   <label htmlFor="replace-invitation" className="mt-1 block font-medium">{labels.replace}</label>
                   <ShadcnSelect id="replace-invitation" name="replace_invitation_id" value={replaceId} onValueChange={(next) => setReplaceId((typeof next === 'string' ? next : ''))} aria-describedby="replace-invitation-help" className="mt-1 min-h-11 w-full max-w-md" items={[{ value: '', label: labels.noReplacement }, ...pendingInvitations.map((item) => (
@@ -439,19 +440,17 @@ function WorkspaceInvitationsPage() {
 
       {context?.canRead ? (
         <section aria-labelledby="invitation-list-title" className={`${cardClass} min-w-0`}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
+            <h2 tabIndex={-1} id="invitation-list-title" className="text-lg font-semibold">{labels.title}</h2>
             {context.invitations.length === 0 ? (
               <p className="mt-4">{labels.empty}</p>
             ) : (
               <>
-                <p id="invitation-table-scroll-help" className="mt-2 text-sm opacity-80">{labels.tableScroll}</p>
                 <div
-                  className="table-wrap mt-4 overflow-x-auto"
-                  tabIndex={0} role="region" aria-labelledby="invitation-list-title"
-                  aria-describedby="invitation-table-scroll-help"
+                  className="mt-4 @container"
+                  role="region" aria-labelledby="invitation-list-title"
                 >
-                  <Table>
+                  <Table className="table-fixed [&_thead_th:last-child]:w-1/3 [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!">
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -467,6 +466,7 @@ function WorkspaceInvitationsPage() {
                         <tr key={invitation.id}>
                           <th scope="row">{invitation.email}</th>
                           <td>
+                            <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.role}: </span>
                             {roleLabel(invitation.role)}
                             {invitation.roleIds.length > 0 ? (
                               <ul className="mt-1 list-inside list-disc">
@@ -474,8 +474,8 @@ function WorkspaceInvitationsPage() {
                               </ul>
                             ) : null}
                           </td>
-                          <td>{labels[invitation.status] ?? invitation.status}</td>
-                          <td>{formatTime(locale, invitation.expiresAt)}</td>
+                          <td><span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.status}: </span>{labels[invitation.status] ?? invitation.status}</td>
+                          <td><span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.expires}: </span>{formatTime(locale, invitation.expiresAt)}</td>
                           <td>
                             <div className="flex flex-wrap items-center gap-2"
                               data-webmcp-tool={context.canDelete && invitation.status === 'pending' ? 'invitation-revoke-v1' : undefined}
@@ -500,11 +500,10 @@ function WorkspaceInvitationsPage() {
                                       data-webmcp-control=""
                                       name="confirm" value="yes" required
                                       checked={revokeConfirmed[invitation.id] === true}
-                                      aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                                       onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
                                       className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
                                     />
-                                    <span>{labels.revokeConfirm}</span>
+                                    <span>{labels.revokeConfirm} <strong>{invitation.email}</strong> · {context.workspaceName}</span>
                                   </label>
                                   <button
                                     data-webmcp-control=""

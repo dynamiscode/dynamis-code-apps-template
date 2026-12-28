@@ -179,15 +179,11 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
   const workspaceId = String(overview.workspaceId)
   const targets = (workspace: ManagedWorkspaceSummary, direct: boolean) => (
     <>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.connections}</Link>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.limits}</Link>
-      {' · '}
       <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.features}</Link>
       {direct ? (
         <>
-          {' · '}
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: String(workspace.id) }}>{labels.presetApply}</Link>
         </>
       ) : null}
@@ -204,7 +200,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
         ) : (
           <ul className="mt-2 flex flex-col gap-1">
             {overview.workspaces.map((workspace) => (
-              <li key={workspace.id}>
+              <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                 <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                 {targets(workspace, true)}
               </li>
@@ -216,7 +212,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
             <h3 className="mt-4 font-semibold">{labels.descendants}</h3>
             <ul className="mt-2 flex flex-col gap-1">
               {overview.descendants.map((workspace) => (
-                <li key={workspace.id}>
+                <li className="flex flex-wrap items-center gap-x-4 border-b py-2 [overflow-wrap:anywhere] [&_a]:min-h-11 [&_a]:content-center [&_a:first-child]:basis-full [&_a:first-child]:font-semibold" key={workspace.id}>
                   <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants" params={{ workspaceId, targetId: String(workspace.id) }}>{workspace.name}</Link>
                   {targets(workspace, false)}
                 </li>
@@ -245,8 +241,8 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
                 onColumnsChange={setColumns}
               />
             </div> : null}
-            <div className="mt-2 max-w-full overflow-x-auto" role="region" aria-label={labels.invitationsTable} tabIndex={0}>
-              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass}`}>
+            <div className="mt-2 max-w-full @container" role="region" aria-label={labels.invitationsTable}>
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} table-fixed [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`}>
                 <caption className="sr-only">{labels.invitations}</caption>
                 <thead>
                   <tr>
@@ -268,6 +264,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
                           </th>
                         ) : (
                           <td key={cell.id}>
+                            <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{cell.column.columnDef.header as string}: </span>
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}

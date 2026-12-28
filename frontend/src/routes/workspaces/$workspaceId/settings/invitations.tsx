@@ -16,7 +16,7 @@ import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { checkWorkspaceInvitation, createWorkspaceInvitation, workspaceInvitationsOptions, resendWorkspaceInvitation, revokeWorkspaceInvitation } from '../../../../server/workspace-invitations'
-import {headingSectionClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../server/list-views'
@@ -45,7 +45,7 @@ const LABELS = withCommonLabels({
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
     expiry: 'Invitation expires in', week: '7 days', custom: 'Custom duration (minutes)',
     invalidLifetime: 'Enter a whole number from 1 to 43,200 minutes or leave it blank.',
-    empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
+    empty: 'No invitations yet.', status: 'Status', expires: 'Expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
     copyLink: 'Copy this invitation link', copy: 'Copy', copied: 'Copied',
@@ -69,7 +69,7 @@ const LABELS = withCommonLabels({
     lifetime: 'Duración (minutos)', optional: '(opcional)',
     expiry: 'La invitación vence en', week: '7 días', custom: 'Duración personalizada (minutos)',
     invalidLifetime: 'Introduce un número entero de 1 a 43 200 minutos o deja el campo vacío.',
-    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
+    empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'Vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
     copyLink: 'Copia este enlace de invitación', copy: 'Copiar', copied: 'Copiado',
@@ -345,11 +345,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                   data-webmcp-control=""
                   name="confirm" value="yes" required
                   checked={revokeConfirmed[invitation.id] === true}
-                  aria-label={`${labels.revokeConfirm} ${invitation.email}`}
                   onChange={(event) => setRevokeConfirmed((current) => ({ ...current, [invitation.id]: event.target.checked }))}
                   className={`size-4.5 shrink-0 rounded-xs border border-input accent-primary ${focusRingClass} ${disabledClass}`}
                 />
-                <span>{labels.revokeConfirm}</span>
+                <span>{labels.revokeConfirm} <strong>{invitation.email}</strong> · {context.workspaceName}</span>
               </label>
               <Button
                 data-webmcp-control=""
@@ -473,7 +472,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   return (
     <div className={pageStackClass}>
       <PageHeader title={labels.title} />
-      {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
+      {context ? <p className={MUTED_TEXT}><span className="[overflow-wrap:anywhere]">{context.workspaceName}</span></p> : null}
+      {context?.canCreate && context.canRead && context.invitations.length > 0 ? (
+        <a href="#invitation-list-title" className="min-h-11 content-center underline underline-offset-4">{locale === 'es' ? 'Ver invitaciones' : 'View invitations'} ({context.invitations.length})</a>
+      ) : null}
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">
@@ -500,7 +502,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
 
       {context?.canCreate ? (
         <section aria-labelledby="invitation-create-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
             <h2 id="invitation-create-title" className={headingSectionClass}>{labels.create}</h2>
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
@@ -556,7 +558,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                 </div>
                 {fields.roleIds ? <p id="invite-roles-error" className="text-destructive mt-1 text-sm">{fields.roleIds}</p> : null}
               </fieldset>
-              {context.canRead && context.canDelete ? (
+              {context.canRead && context.canDelete && (pendingInvitations.length > 0 || values.replaceId !== '') ? (
                 <div>
                   <createForm.AppField name="replaceId">
                     {(field) => (
@@ -611,8 +613,8 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
 
       {context?.canRead ? (
         <section aria-labelledby="invitation-list-title" className={panelVariants({ className: 'p-0 min-w-0' })}>
-          <div className="flex flex-col gap-2 p-6 sm:p-8">
-            <h2 id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
+          <div className="flex flex-col gap-2 p-3 sm:p-6 [overflow-wrap:anywhere]">
+            <h2 tabIndex={-1} id="invitation-list-title" className={headingSectionClass}>{labels.title}</h2>
             {context.invitations.length === 0 ? (
               <p className="mt-4">{labels.empty}</p>
             ) : (
@@ -631,10 +633,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                   />
                 </div> : null}
                 <div
-                  className="mt-2 max-w-full overflow-x-auto"
-                  tabIndex={0} role="region" aria-labelledby="invitation-list-title"
+                  className="mt-2 max-w-full @container"
+                  role="region" aria-labelledby="invitation-list-title"
                 >
-                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableStickyActionsClass}`}>
+                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} table-fixed [&_thead_th:last-child]:w-1/3 [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`}>
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -656,6 +658,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                               </th>
                             ) : (
                               <td key={cell.id}>
+                                {cell.column.id !== 'actions' && <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{cell.column.columnDef.header as string}: </span>}
                                 <table.FlexRender cell={cell} />
                               </td>
                             ))}
