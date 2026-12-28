@@ -29,7 +29,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/accounts/
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, columns: null }
     const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/accounts/${encodeURIComponent(params.accountId)}`
     const [result, columnsResult] = await Promise.all([
-      loadFinanceDetail({ data: { workspaceId, accountId: params.accountId } }),
+      loadFinanceDetail({ data: { workspaceId, accountId: params.accountId } }).catch(() => ({ status: 'failed' as const })),
       loadWorkspaceListColumns({ data: { workspaceId, list: 'finance.account_movements' } }),
     ])
     if (result.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
@@ -67,11 +67,50 @@ function AccountContent() {
   if (search.archived === '1') params.set('archived', '1')
   if ((search.page ?? 1) > 1) params.set('page', String(search.page))
   const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
-  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><Link href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer } = result.data
   const locale = pageLocale
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
+  async function refreshAccount() {
+    setRefreshing(true)
+    try {
+      await router.invalidate({ sync: true })
+    } finally {
+      setRefreshing(false)
+    }
+  }
+  const movements = result.status === 'ok' ? result.data.movements : []
+  function movementLink(targetAccount: string, movementId: string, label: string, source = false) {
+    const path = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(targetAccount)}`
+    const hash = `#movement-${encodeURIComponent(movementId)}`
+    const query = source ? '?movementSaved=1' : ''
+    const className = 'underline underline-offset-2'
+    if (targetAccount === accountId && !movements.some(row => row.id === movementId)) {
+      if (refreshing) return <span role="status">{es ? 'Actualizando movimientos…' : 'Refreshing movements…'}</span>
+      if (result.status === 'failed') return null
+      // A hash-only change cannot fetch a row still missing after refresh.
+      return <a className={className} href={`${path}${query}${source ? '&' : '?'}movement=${encodeURIComponent(movementId)}${hash}`}>{label}</a>
+    }
+    return <Link className={className} href={`${path}${query}${hash}`}>{label}</Link>
+  }
+  const receipt = transferResult && <section aria-live="polite" className="max-w-xl space-y-2 [overflow-wrap:anywhere]">
+    <h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2>
+    <p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p>
+    <p>Transfer: {transferResult.id}</p>
+    <ul className="space-y-1">
+      <li>{movementLink(transferResult.sourceAccountId, transferResult.sourceMovementId, 'View source movement', true)}</li>
+      <li>{movementLink(transferResult.destinationAccountId, transferResult.destinationMovementId, 'View destination movement')}</li>
+    </ul>
+  </section>
+  if (result.status === 'failed' || (transferResult && refreshing && result.status === 'ok')) return <div className="space-y-4">
+    <Link href={back}>{t('Back to accounts', 'Volver a cuentas')}</Link>
+    {receipt}
+    {result.status === 'failed' && <>
+      <p role="alert">{t('Could not load the balance and movements.', 'No se pudieron cargar el saldo y los movimientos.')}</p>
+      <Button type="button" disabled={refreshing} onClick={refreshAccount}>{t('Retry loading movements', 'Reintentar cargar movimientos')}</Button>
+    </>}
+  </div>
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><Link href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
+  const { account, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer } = result.data
   const csrf = result.csrf ?? ''
   const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
   const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
@@ -105,18 +144,6 @@ function AccountContent() {
     await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, saved: '1' } })
   }
-  function movementLink(targetAccount: string, movementId: string, label: string, source = false) {
-    const path = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(targetAccount)}`
-    const hash = `#movement-${encodeURIComponent(movementId)}`
-    const query = source ? '?movementSaved=1' : ''
-    const className = 'underline underline-offset-2'
-    if (targetAccount === accountId && !movements.some(row => row.id === movementId)) {
-      if (refreshing) return <span role="status">{es ? 'Actualizando movimientos…' : 'Refreshing movements…'}</span>
-      // A hash-only change cannot fetch a row still missing after refresh.
-      return <a className={className} href={`${path}${query}${source ? '&' : '?'}movement=${encodeURIComponent(movementId)}${hash}`}>{label}</a>
-    }
-    return <Link className={className} href={`${path}${query}${hash}`}>{label}</Link>
-  }
   return <div className="space-y-6"><Link href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}
     <header className="space-y-1 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold">{account.name}</h1>
@@ -134,17 +161,9 @@ function AccountContent() {
       if (!saved.result) return
       setTransferTrigger(null)
       setTransferResult({ sourceAccountId: review.source.id, id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id })
-      setRefreshing(true)
-      try {
-        await router.invalidate({ sync: true })
-      } finally {
-        setRefreshing(false)
-      }
+      await refreshAccount()
     }} onCancel={() => setTransferTrigger(null)} />}
-    {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1">
-      <li>{movementLink(transferResult.sourceAccountId, transferResult.sourceMovementId, 'View source movement', true)}</li>
-      <li>{movementLink(transferResult.destinationAccountId, transferResult.destinationMovementId, 'View destination movement')}</li>
-    </ul></section>}
+    {receipt}
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />

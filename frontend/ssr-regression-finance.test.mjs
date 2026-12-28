@@ -1358,7 +1358,36 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
         await page.locator('button[name="transferAction"][value="review"]').click()
         await wait(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
+        let writes = 0
+        let dropped = false
+        const accountId = new URL(sourceURL).pathname.split('/').at(-1)
+        let refresh
+        const interruptRead = async route => {
+          const request = route.request()
+          if (request.method() === 'POST') writes++
+          if (!dropped && writes && request.method() === 'GET' && request.resourceType() === 'fetch' && decodeURIComponent(request.url()).includes(accountId)) {
+            dropped = true
+            if (refresh) await refresh.promise
+            return route.abort()
+          }
+          return route.continue()
+        }
+        const retryRead = async () => {
+          if (app !== 'root') return
+          const retry = page.getByRole('button', { name: 'Retry loading movements' })
+          await retry.waitFor({ timeout: 10000 })
+          assert.ok(dropped)
+          const receipt = page.getByText(/^Transfer: .+/)
+          const savedId = await receipt.innerText()
+          assert.equal(await page.getByText('Current balance', { exact: false }).count(), 0)
+          await retry.click()
+          await page.getByRole('link', { name: 'View source movement', exact: true }).waitFor()
+          assert.equal(await receipt.innerText(), savedId)
+          assert.equal(writes, 1)
+        }
+        if (app === 'root') await page.route('**/*', interruptRead)
         await page.locator('button[name="transferAction"][value="confirm"]').click()
+        await retryRead()
         await wait(page, `document.body.textContent.includes('Transfer recorded') && document.body.textContent.includes('View source movement') && document.body.textContent.includes('View destination movement')`, 'transfer confirmation or linked movements missing')
         await page.getByRole('link', { name: 'View source movement', exact: true }).click()
         await hydrated(page, 'button[name="transferAction"][value="start-correction"]')
@@ -1367,12 +1396,9 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="reason"]').fill('Incorrect transfer')
         await page.locator('button[name="transferAction"][value="review"]').click()
         await wait(page, `document.body.textContent.includes('Incorrect transfer') && document.body.textContent.includes('Transfer bank')`, 'correction review missing')
-        const refresh = Promise.withResolvers()
-        if (app === 'root') await page.route('**/*', async route => {
-          const request = route.request()
-          if (request.method() === 'GET' && request.resourceType() === 'fetch') await refresh.promise
-          await route.continue()
-        })
+        writes = 0
+        dropped = false
+        refresh = Promise.withResolvers()
         try {
           await page.locator('button[name="transferAction"][value="confirm"]').click()
           await wait(page, `document.body.textContent.includes('Transfer corrected')`, 'correction not confirmed')
@@ -1383,6 +1409,8 @@ for (const app of ['root', 'generated-finance']) {
         } finally {
           refresh.resolve()
         }
+        await retryRead()
+        if (app === 'root') await page.unroute('**/*', interruptRead)
         await page.getByRole('link', { name: 'View source movement', exact: true }).click()
         await hydrated(page, '#movements')
         await complete(page, 'transfer styles not ready')
