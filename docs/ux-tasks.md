@@ -1201,3 +1201,11 @@ an explicit hidden-column run remain pending.
      occurred. Check keyboard and pointer paths. Canceling a proposed
      group change must leave no success message. Preserve immediate
      feedback for local setup edits and announce saved changes in Settings.
+151. After 149, fix the generated compact navigation. At 360px the
+     Spanish Settings link clipped and the breadcrumb showed “Detalles”
+     for the stage page. Name the active destination, keep every permitted
+     link reachable by touch and keyboard and check a minimal starter.
+
+At `3d744813` the two stage journeys passed in the root and full starter
+browser fixtures. Both displayed the long Spanish stage name within the
+move confirmation and history dialog. The screenshots exposed 150–151.
