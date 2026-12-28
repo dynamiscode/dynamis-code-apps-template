@@ -430,3 +430,9 @@ switches and a failed list refresh still need browser evidence for task 38.
   after returning from a bill. All three report profiles passed after the
   fix. A moved or missing source falls back to the heading. Full Spanish
   summary and account coverage still need verification across profiles.
+- Tasks 59 and 60, `cf96f5eb`. The main booking journey retained a
+  nondefault service, linked engagement and time through Escape and a
+  desktop backdrop click. A denied reader and a missing client had no
+  client return action. The link check adds one request for client context.
+  Test a scoped reader, a foreign workspace ID and generated booking
+  dismissal separately.
