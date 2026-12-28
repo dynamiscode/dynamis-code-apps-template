@@ -645,3 +645,40 @@ switches and a failed list refresh still need browser evidence for task 38.
     profile. Recover from an unavailable client list and missing names
     without losing an entered amount or other filters. Ensure prior search
     results cannot replace the new selection. Check paging and both locales.
+
+## Account and record discovery
+
+88. Independent. At 360px Account sessions puts the current-session marker
+    and revoke action at opposite ends of a wide table. Group sign-in method,
+    status, creation, expiry and action. Distinguish two sign-ins in one
+    minute and the current session in the confirmation. Never expose a
+    credential. Expired sessions have no revoke action. With disposable
+    sessions test cancellation, keyboard return, failure and ending another
+    session in the main and generated apps. Preserve WebMCP targeting.
+89. Independent. In compact Files, users must switch to a wide table to
+    download, inspect versions, copy or select. Expose a labelled row menu
+    and selection beside the filename. Reuse the same actions and permission
+    checks in both layouts. Keep the full table for comparison. Verify
+    keyboard dismissal, long names, read-only access, selection across
+    layout changes and return from versions. Check the starter separately.
+90. After 89, extend compact selection to Engagements and Transactions.
+    Preserve original detail links, multi-select scope, voided state,
+    precision and Board return. Opening a record must never toggle selection.
+    Switching layouts must not leave a hidden selection or duplicate controls
+    in the tab order. Exercise the starter with its supported actions.
+91. After 77 and 78, compare narrow settings table behavior across Members,
+    Invitations, Managed workspaces, Audit and Webhook deliveries. Consolidate
+    repeated responsive rules where semantics match. Keep interactive headers
+    visible and test density, hidden columns and long translated labels.
+    Check that Core and Identity build without Finance.
+
+## Report and lookup follow-up
+
+- Task 85, `cb48986e` and `c5f67aba`. The 360px capture now shows the
+  balance and period above the filters. Draft edits kept the applied date in
+  both account links and the main export filename. Workbook contents remain
+  unverified. Both profiles passed Closing and Comparison checks.
+- Task 87, `a1fc4aa3` and `c30e39c8`. Both profiles passed Spanish paging,
+  pointer selection during delayed results, lookup retries, draft amount
+  retention and English status retention. Verify keyboard focus after
+  Retry disappears during loading.
