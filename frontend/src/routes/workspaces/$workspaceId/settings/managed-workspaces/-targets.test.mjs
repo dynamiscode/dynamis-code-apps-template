@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { managedTargets } from './-targets.ts'
+import { directTargets, managedTargets } from './-targets.ts'
 
 test('inspection labels descendants and Apply offers only direct workspaces', () => {
   const child = { id: 1, name: 'North' }
   const other = { id: 2, name: 'South' }
   for (const workspaces of [[], [child], [child, other]]) {
     const overview = { workspaces, descendants: [{ id: 3, name: 'East' }] }
+    assert.deepEqual(directTargets(overview), workspaces.map(({ id, name }) => ({ value: String(id), label: name, direct: true })))
     const view = managedTargets(overview, '3', false, 'Read only')
     assert.equal(view.currentTarget.label, 'East (Read only)')
     assert.equal(view.currentTarget.direct, false)

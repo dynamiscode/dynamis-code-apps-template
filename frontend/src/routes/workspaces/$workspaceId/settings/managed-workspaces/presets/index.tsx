@@ -7,7 +7,9 @@ import { parseRouteId } from '../../../../../../lib/route-id'
 import { createLabels, withCommonLabels, useLabels } from '../../../../../../lib/locale'
 import { z } from 'zod'
 import type { ManagementPreset } from '../../../../../../server/private-ui-types'
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { managedWorkspacesOptions } from '../../../../../../server/managed-workspaces'
+import { directTargets } from '../-targets'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
 import { PageHeader } from '../../../../../../components/PageHeader'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
@@ -27,7 +29,8 @@ const LABELS = withCommonLabels({
     savedTitle: 'Saved presets',
     empty: 'No presets yet.',
     newInvite: 'Create an invitation using a preset',
-    applyLink: 'Apply a preset to a managed workspace',
+    applyLink: 'Apply a preset to',
+    noTargets: 'No directly managed workspaces yet. Use a preset in a workspace creation invitation.',
     invalidPresetLink: 'Create an invitation using a preset',
     selected: 'Selected',
     owner: 'Owner',
@@ -63,7 +66,8 @@ const LABELS = withCommonLabels({
     savedTitle: 'Preajustes guardados',
     empty: 'Aún no hay preajustes.',
     newInvite: 'Crear una invitación con un preajuste',
-    applyLink: 'Aplicar un preajuste a un espacio administrado',
+    applyLink: 'Aplicar un preajuste a',
+    noTargets: 'Aún no administras espacios directamente. Usa un preajuste en una invitación para crear un espacio.',
     invalidPresetLink: 'Crear una invitación con un preajuste',
     selected: 'Seleccionado',
     owner: 'Propietario',
@@ -160,6 +164,8 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   // unchanged; only a failed load throws, to the same boundary as the
   // loader await.
   const { data } = useSuspenseQuery(managementPresetsOptions({ workspaceId: routeWorkspaceId, preset }))
+  // Subscribe to the layout's overview without issuing another request.
+  const overview = useQuery({ ...managedWorkspacesOptions({ workspaceId: routeWorkspaceId }), enabled: false })
   const labels = useLabels(LABELS)
 
   if (data.status === 'signed-out') {
@@ -177,6 +183,7 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   }
 
   const context = data.presets
+  const targets = overview.isSuccess && overview.data.status === 'ok' ? directTargets(overview.data.overview) : undefined
   const workspaceId = String(context.workspaceId)
   const roleLabel = labels[context.role]
 
@@ -239,7 +246,12 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
-          <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>{labels.applyLink}</Link>
+          {targets?.length === 0 ? <span className="text-sm text-muted-foreground">{labels.noTargets}</span> : null}
+          {targets?.map(({ value, label }) => (
+            <Link key={value} className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: value }}>
+              {labels.applyLink} {label}
+            </Link>
+          ))}
         </p>
       </section>
     </div>
