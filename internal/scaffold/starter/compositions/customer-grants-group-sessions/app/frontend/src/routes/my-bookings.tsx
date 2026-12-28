@@ -68,7 +68,18 @@ function CustomerBookingsPage() {
   const original = sessions.find((session) => session.id === search.booking)
   const target = sessions.find((session) => session.id === search.targetBookingId)
   const reservation = original && activeReservation(original.id)
-  const validReview = original && search.operation && (search.operation === 'reserve' ? !reservation : reservation?.id === search.reservation) && (search.operation !== 'move' || (target && target.id !== original.id))
+  const retry = search.error === 'unknown' && Boolean(search.idempotencyKey)
+  const validMove = original && reservation && reservation.id === search.reservation && target && target.id !== original.id &&
+    Date.parse(original.start) > data.now! && eligible(target)
+  const validReview = original && search.operation && (search.operation === 'reserve'
+    ? !reservation && (retry || (eligible(original) && (search.courtesy !== 'yes' || data.courtesy?.status === 'available')))
+    : reservation && reservation.id === search.reservation && (search.operation === 'cancel' || validMove || (retry && target && target.id !== original.id)))
+  const back = new URLSearchParams({ workspace: workspace?.id ?? '' })
+  if (search.operation === 'move' && validMove && reservation && target) {
+    back.set('booking', reservation.bookingId)
+    back.set('reservation', reservation.id)
+    back.set('targetBookingId', target.id)
+  }
   const error = search.error === 'group-session-full' ? t.full : search.error === 'unknown' ? t.unknown : search.error === 'group-session-started' || search.error === 'group-already-reserved' || search.error === 'cancel-too-late' ? t.stale : t.error
   const places = (count: number) => count === 1 ? (locale === 'es' ? '1 plaza disponible' : '1 place remaining') : `${count} ${t.remaining}`
   const details = (session: (typeof sessions)[number]) => <><strong className="font-semibold">{session.entryName || t.sessions}</strong><p className="tabular-nums"><time dateTime={session.start}>{format(session.start)}</time> – <time dateTime={session.end}>{format(session.end)}</time></p><p>{t.resource}: {session.resourceName}</p><p>{places(Math.max(0, session.capacity - session.confirmed))}</p></>
@@ -127,7 +138,7 @@ function CustomerBookingsPage() {
           {search.operation === 'reserve' && search.courtesy === 'yes' && <p className="mt-2">{t.complimentary}</p>}
           <form className="mt-4" noValidate onSubmit={(event) => { event.preventDefault(); void confirmOperation() }}><button className="min-h-11 rounded-md border border-input px-4" type="submit" disabled={busy}>{t.confirm} {search.operation === 'reserve' ? t.reserve : search.operation === 'cancel' ? t.cancel : t.move}</button></form>
         </> : <p className="mt-3">{t.unavailableSelection}</p>}
-        <p className="mt-3"><a className="underline" href={`/my-bookings?workspace=${encodeURIComponent(workspace.id)}#${original ? 'session-' + encodeURIComponent(original.id) : 'sessions-heading'}`}>{t.back}</a></p>
+        <p className="mt-3"><a className="underline" href={`/my-bookings?${back}#${original ? 'session-' + encodeURIComponent(original.id) : 'sessions-heading'}`}>{t.back}</a></p>
       </section>}
       <section className="mt-6" aria-labelledby="courtesy-heading"><h2 id="courtesy-heading" className="text-xl font-semibold">{t.courtesy}</h2><p>{t[data.courtesy.status]}{data.courtesy.bookingId && <> · <a className="underline" href={`#session-${encodeURIComponent(data.courtesy.bookingId)}`}>{t.source}</a></>}</p></section>
       {clientError(codeError)}
@@ -150,7 +161,7 @@ function CustomerBookingsPage() {
                   <textarea id={`check-in-code-${session.id}`} className="block w-full rounded-md border border-input p-2" rows={4} cols={24} readOnly value={checkIn.code} />
                 </section> : null}
               </div>}
-              {new Date(session.start).getTime() > data.now! && (targets.length > 0 ? <details className="mt-4 border-t border-border pt-2">
+              {new Date(session.start).getTime() > data.now! && (targets.length > 0 ? <details open={!search.operation && Boolean(validMove) && search.reservation === own.id} className="mt-4 border-t border-border pt-2">
                 <summary className="min-h-11 cursor-pointer py-3 font-semibold">{t.move}</summary>
                 <form method="get" action="/my-bookings" className="flex flex-col items-start gap-2"><input type="hidden" name="workspace" value={workspace.id} /><input type="hidden" name="booking" value={session.id} /><input type="hidden" name="reservation" value={own.id} /><input type="hidden" name="operation" value="move" /><fieldset className="min-w-0">
                 <legend>{t.target}</legend>
