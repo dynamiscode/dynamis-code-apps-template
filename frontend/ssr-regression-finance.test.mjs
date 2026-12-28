@@ -120,9 +120,12 @@ async function privateApi(context, origin, backend, workspace, path, method, bod
 function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: false }, providerFailure = { value: '' }, dropCredit = { value: false }) {
   let target
   const server = createServer((request, response) => {
-    const pathname = new URL(request.url, 'http://proxy.invalid').pathname
+    const { pathname, searchParams } = new URL(request.url, 'http://proxy.invalid')
     const creating = request.method === 'POST' && pathname.endsWith('/finance/receivables')
-    if (dropCorrection.denyLookup && /\/clients(?:\?.*\bq=|\/[^/]+\/detail$)/.test(request.url)) {
+    if (dropCorrection.denyLookup && (
+      (pathname.endsWith('/clients') && searchParams.has('q')) ||
+      /\/clients\/[^/]+\/detail$/.test(pathname)
+    )) {
       response.writeHead(403)
       response.end()
       return
@@ -150,7 +153,6 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
       method: request.method,
       headers: { ...request.headers, host: upstream.host },
     }, upstreamResponse => {
-      const pathname = new URL(request.url, 'http://proxy.invalid').pathname
       if (request.method === 'POST' && (pathname.endsWith('/provider-collections') || pathname.endsWith('/refunds')) && upstreamResponse.statusCode === 201 && providerFailure.value) {
         const failure = providerFailure.value
         providerFailure.value = ''
