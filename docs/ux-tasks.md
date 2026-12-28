@@ -1209,3 +1209,15 @@ an explicit hidden-column run remain pending.
 At `3d744813` the two stage journeys passed in the root and full starter
 browser fixtures. Both displayed the long Spanish stage name within the
 move confirmation and history dialog. The screenshots exposed 150–151.
+
+152. After 146, distinguish closing just the client form from leaving
+     both drafts. Name exactly what Discard removes and guard pending
+     client saves. Test Back, Keep editing and local cancellation.
+153. After 150, return focus to the initiating menu button or handle on
+     cancellation. Use the row only as fallback. Check the saved-stage
+     summary with a long first name at 360px and interrupt verification.
+
+At `80533498` the starter showed the full Spanish destination and the
+stage confirmation stopped announcing a canceled move as saved. Review
+estimated 8/10. Remaining issues included ambiguous discard scope and
+focus returning to the name field instead of the initiating control.
