@@ -1,7 +1,7 @@
 import { ActivityNavigation, moneyLinks, useMoneyRecords } from './MoneyNavigation'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useIsMutating } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
 import { cn } from '../lib/utils'
@@ -247,6 +247,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const labels = LABELS[locale]
   const pathname = useLocation({ select: (location) => location.pathname })
   const searchStr = useRouterState({ select: (state) => state.location.searchStr })
+  const queryClient = useQueryClient()
   const wideContent = /^\/workspaces\/[^/]+\/(?:clients|engagements|files|catalog|transactions|scheduling)\/?$/.test(pathname)
   const matchRoute = useMatchRoute()
   const mutating = useIsMutating()
@@ -408,6 +409,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   useEffect(() => { assistantStateCache = assistantByWorkspace }, [assistantByWorkspace])
   const [assistantWidth, setAssistantWidth] = useState(ASSISTANT_PANEL_WIDTH_DEFAULT)
   const assistantToggleRef = useRef<HTMLButtonElement>(null)
+  const assistantTrigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const sync = () => setAssistantWidth(readAssistantPanelWidth(window.innerWidth))
     const onWidth = (event: Event) => {
@@ -487,7 +489,10 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   }, [assistantWorkspaceKey, assistantState.conversationId])
   const closeAssistant = useCallback(() => {
     updateAssistant({ open: false })
-    assistantToggleRef.current?.focus()
+    const trigger = assistantTrigger.current
+    assistantTrigger.current = null
+    if (trigger?.isConnected) trigger.focus()
+    else assistantToggleRef.current?.focus()
   }, [updateAssistant])
   useEffect(() => {
     if (!assistantWorkspaceKey) return
@@ -549,7 +554,14 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   return (
     <AssistantLauncherContext.Provider
-      value={{ available: Boolean(current && features.has('ai')), openWithReference }}
+      value={{
+        available: Boolean(current && features.has('ai')),
+        openWithReference,
+        openNew: (trigger) => {
+          assistantTrigger.current = trigger
+          updateAssistant({ open: true, conversationId: null })
+        },
+      }}
     >
     <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
@@ -726,7 +738,12 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
             canReviewProviders={current.role === 'owner'}
-            onConversationChange={(conversationId) => updateAssistant({ conversationId })}
+            onConversationChange={(conversationId) => {
+              updateAssistant({ conversationId })
+              if (conversationId && !assistantState.conversationId) {
+                void queryClient.invalidateQueries({ queryKey: ['assistant-conversations', { workspaceId: Number(current.id) }] })
+              }
+            }}
             onDraftChange={(draft) => updateAssistantDraft(assistantState.conversationId, draft)}
             onReferencesChange={(references) => updateAssistantReferences(assistantState.conversationId, references)}
             onClose={closeAssistant}
