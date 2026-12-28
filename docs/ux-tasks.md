@@ -713,3 +713,14 @@ switches and a failed list refresh still need browser evidence for task 38.
     history and return via the named link and browser Back. Preserve
     workspace, visible selection, filters and focus. Do not reselect
     unavailable files or transfer context between workspaces.
+96. Independent. A Files header link labelled Files actually opens Export
+    files. Inspect every FeatureSettingsLink consumer. Use the destination
+    name for a single operation and name the settings area for a directory.
+    Match the icon, accessible name and visible text to the actual target in
+    both languages. Verify each permitted destination, missing permissions,
+    missing features and a foreign workspace in main and supported starters.
+97. After 89, the 360px Files capture puts Columns above Search while the
+    compact list ignores those column changes. Keep search and upload
+    prominent. Group display preferences with the full table. Keep filters,
+    saved filters, AI, export and precise selection discoverable. Compare
+    empty, filtered, read-only and populated states in both layouts.
