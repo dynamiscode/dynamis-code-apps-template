@@ -1,4 +1,4 @@
-export const reportLabels = new Map([
+const reportLabels = new Map([
   ['date', 'Fecha'], ['kind', 'Tipo'], ['sourceId', 'Origen'], ['accountId', 'Cuenta de origen'],
   ['currency', 'Moneda'], ['amount', 'Importe'], ['status', 'Estado'], ['reference', 'Referencia'],
   ['method', 'Método'], ['createdAt', 'Registrado'], ['sourceType', 'Tipo de origen'], ['recordId', 'Registro'],
@@ -15,7 +15,8 @@ export const reportLabels = new Map([
 
 export const translatedColumns = new Set(['kind', 'status', 'sourceType', 'classification', 'support', 'origin', 'direction', 'corrected', 'period', 'group', 'lowStock', 'costStatus', 'priceMode'])
 
-export const reportValues = new Map([
+const reportValues = new Map([
+  ['valued', 'Valorado'], ['unavailable', 'No disponible'],
   ['fixed', 'Fijo'], ['variable', 'Variable'], ['unclassified', 'Sin clasificar'], ['unsupported', 'Sin respaldo'], ['supported', 'Con respaldo'],
   ['supplier_bill', 'Factura de proveedor'], ['inventory_purchase', 'Compra de inventario'], ['provider_fee', 'Comisión del procesador'],
   ['inventory_consumption', 'Consumo de inventario'], ['card_interest_fee', 'Intereses y comisiones'], ['debt_installment', 'Cuota de deuda'],
@@ -27,3 +28,26 @@ export const reportValues = new Map([
   ['opening', 'Saldo inicial'], ['receipts', 'Cobros'], ['payments', 'Pagos'], ['transfers', 'Transferencias'], ['closing', 'Saldo de cierre'],
   ['day', 'Día'], ['seven', 'Siete días'], ['fifteen', 'Quince días'], ['month', 'Mes'], ['custom', 'Personalizado'],
 ])
+
+function sentenceCase(value: string) {
+  const words = value.replaceAll('_', ' ').replace(/[A-Z]/g, letter => ' ' + letter.toLowerCase())
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function reportLabel(key: string, locale: string) {
+  if (locale === 'es') return reportLabels.get(key) ?? key
+  if (key === 'dueOn') return 'Due date'
+  if (key === 'effectiveOn') return 'Effective date'
+  if (key === 'createdAt') return 'Recorded'
+  return sentenceCase(key.replace(/Id$/, ''))
+}
+
+export function reportValue(value: string, locale: string) {
+  return locale === 'es' ? reportValues.get(value) ?? value : sentenceCase(value)
+}
+
+export function reportTime(value: string) {
+  return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(value)
+    ? `${value.slice(0, 10)} ${value.slice(11, 19)} UTC`
+    : value
+}

@@ -3490,12 +3490,17 @@ for (const fixture of [
         assert.match(supplierScope, /effective_asc/)
         assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
         assert.equal(await page.locator('input[name="to"]').inputValue(), '2021-12-31')
-        const supplierHeaders = await page.locator('table thead th').allTextContents()
+        const supplierHeaders = ['effectiveOn', 'dueOn', 'supplier', 'documentNumber', 'category', 'classification', 'support', 'currency', 'amount', 'outstanding', 'status', 'origin', 'sourceId', 'createdAt']
+        assert.deepEqual((await page.locator('table thead th').allTextContents()).slice(0, 4), ['Effective date', 'Due date', 'Supplier', 'Document number'])
         const supplierKinds = ['date', 'date', 'text', 'text', 'text', 'text', 'text', 'text', 'number', 'number', 'text', 'text', 'identifier', 'date']
-        const displayedFirst = []
+        const displayedRows = rows => rows.evaluateAll(nodes => nodes.map(row =>
+          Array.from(row.cells, cell => cell.querySelector('time')?.dateTime ?? cell.querySelector('data')?.value ??
+            (cell.querySelector('code') ?? cell.querySelector('div') ?? cell).textContent)))
         const pageOneRows = page.locator('table tbody tr')
         assert.equal(await pageOneRows.count(), 50)
-        for (let index = 0; index < 50; index++) displayedFirst.push(await pageOneRows.nth(index).locator('td').allTextContents())
+        assert.match(await pageOneRows.first().innerText(), /Supplier bill/)
+        assert.match(await pageOneRows.first().locator('time').innerText(), / UTC$/)
+        const displayedFirst = await displayedRows(pageOneRows)
         const supplierDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         assert.equal(supplierDownload.suggestedFilename(), 'supplier-bills.csv')
         const supplierCSVPath = await supplierDownload.path()
@@ -3512,13 +3517,29 @@ for (const fixture of [
 
         await page.getByRole('link', { name: 'Next page' }).click()
         await wait(page, `location.search.includes('page=2') && document.body.textContent.includes('Page 2 of 2')`, 'second supplier report page missing', 15000)
-        const displayedSecond = []
         const pageTwoRows = page.locator('table tbody tr')
         assert.equal(await pageTwoRows.count(), 5)
-        for (let index = 0; index < 5; index++) displayedSecond.push(await pageTwoRows.nth(index).locator('td').allTextContents())
+        const displayedSecond = await displayedRows(pageTwoRows)
         assert.deepEqual(supplierParsed.slice(51, 56), expectedCSVRows(displayedSecond, supplierKinds))
 
-        await pageTwoRows.first().locator('a').first().click()
+        await page.setViewportSize({ width: 360, height: 900 })
+        for (const locale of ['es', 'en']) {
+          run(db, 'UPDATE users SET locale = ? WHERE email = ?', locale, owner)
+          await page.reload()
+          const compare = page.getByRole('button', { name: locale === 'es' ? /^Comparar en tabla/ : /^Compare in table/ })
+          await compare.waitFor()
+          const first = pageTwoRows.first()
+          await first.getByRole('link', { name: locale === 'es' ? 'Ver factura' : 'View bill' }).waitFor()
+          await first.locator('summary').first().click()
+          assert.equal(await first.locator('code').first().innerText(), displayedSecond[0][12])
+          assert.ok(await page.locator('table').evaluate(table => table.parentElement.scrollWidth <= table.parentElement.clientWidth))
+          await hydrated(page, '.responsive-table button')
+          await compare.press('Enter')
+          await page.locator('table[data-stack=false]').waitFor()
+          await compare.press('Enter')
+          await page.locator('table[data-stack=true]').waitFor()
+        }
+        await pageTwoRows.first().getByRole('link', { name: 'View bill' }).click()
         await wait(page, `location.pathname.includes('/finance/payables/') && document.body.textContent.includes('Supplier bill')`, 'source bill navigation failed', 15000)
         const backToReport = page.getByRole('link', { name: 'Back to report' }).first()
         await backToReport.waitFor({ state: 'visible', timeout: 15000 })
@@ -3537,6 +3558,8 @@ for (const fixture of [
         await go(page, `${base}?report=supplier-bills&from=2030-01-01&to=2030-12-31`)
         await wait(page, `document.body.textContent.includes('No authorized rows match the selected report and filters.')`, 'empty report state missing', 15000)
         assert.equal(await page.locator('table').count(), 0)
+        assert.equal(await page.getByRole('button', { name: 'Columns' }).count(), 0)
+        await page.setViewportSize({ width: 1280, height: 900 })
         const emptyDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         const emptyCSV = await readFile(await emptyDownload.path(), 'utf8')
         const emptyParsed = parseReportCSV(emptyCSV)
@@ -3620,10 +3643,9 @@ for (const fixture of [
         await wait(page, `document.body.textContent.includes('Current stock as of') && document.body.textContent.includes('not a historical date-filtered report') && document.body.textContent.includes('Authorized rows: 2')`, 'current inventory report missing current label or rows', 15000)
         assert.equal(await page.locator('input[name="from"]').count(), 0)
         assert.equal(await page.locator('input[name="to"]').count(), 0)
-        const inventoryHeaders = await page.locator('table thead th').allTextContents()
+        const inventoryHeaders = ['entryId', 'name', 'unit', 'quantity', 'threshold', 'lowStock', 'currency', 'unitCost', 'totalCost', 'costStatus', 'price', 'priceMode', 'priceCurrency', 'priceVariant']
         const inventoryKinds = ['identifier', 'text', 'text', 'number', 'number', 'text', 'text', 'number', 'number', 'text', 'number', 'text', 'text', 'text']
-        const inventoryRows = []
-        for (let index = 0; index < await page.locator('table tbody tr').count(); index++) inventoryRows.push(await page.locator('table tbody tr').nth(index).locator('td').allTextContents())
+        const inventoryRows = await displayedRows(page.locator('table tbody tr'))
         const inventoryDownload = await downloadFrom(page, page.getByRole('link', { name: 'Download CSV' }))
         assert.equal(inventoryDownload.suggestedFilename(), 'current-inventory.csv')
         const inventoryCSV = await readFile(await inventoryDownload.path(), 'utf8')

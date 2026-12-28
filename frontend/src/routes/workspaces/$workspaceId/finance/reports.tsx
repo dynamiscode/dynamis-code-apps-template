@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute, defer, getRouteApi } from '@tanstack/react-router'
-import { reportLabels, reportValues, translatedColumns } from './-report-labels'
+import { reportLabel, reportTime, reportValue, translatedColumns } from './-report-labels'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
 import { loadFinanceReport } from '../../../../server/finance-reports'
@@ -8,6 +8,7 @@ import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { normalizeDeferredRedirect } from '../../../../lib/deferred-redirect'
 import { useLocale } from '../../../../lib/locale'
+import { ResponsiveRow, ResponsiveTable } from '../../../../components/ResponsiveTable'
 import { buttonVariants } from '../../../../components/ui/button'
 import { DeferredSection } from '../../../../components/DeferredSection'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
@@ -182,7 +183,7 @@ function ReportsPage() {
   const pageRows = data ? data.rows.slice(start, start + PAGE_SIZE) : []
   const listKey = `finance.reports.${report}`
   const reportPrefs = columnPrefs[listKey] ?? result.columns[listKey] ?? null
-  const reportColumnOptions = data ? data.columns.map((column) => ({ key: column.key, label: locale === 'es' ? reportLabels.get(column.key) ?? column.key : column.key })) : []
+  const reportColumnOptions = data?.columns.map(({ key }) => ({ key, label: reportLabel(key, locale) })) ?? []
   const visibleReportColumns = visibleColumnPrefs(reportColumnOptions, reportPrefs, reportPrefs?.fixed ?? REPORT_FIXED[report])
   const columnIndexByKey = new Map(data ? data.columns.map((column, index) => [column.key, index] as const) : [])
   const pageHref = (next: number) => {
@@ -217,38 +218,42 @@ function ReportsPage() {
     report === 'current-inventory' && `Existencias actuales · ${data?.scope.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? ''}`,
     orderLabel,
   ].filter(Boolean).join(' · ')
-  const sourceLink = (row: string[], columnIndex: number): string | null => {
+  const numeric = data?.columns.filter(column => column.kind === 'number').map(column => column.key)
+  const tableName = `${title} · ${t('Page', 'Página')} ${page} ${t('of', 'de')} ${pageCount}`
+  const rowHeader = report === 'cash-closing' && visibleReportColumns.some(column => column.key === 'group') ? 'group' : REPORT_FIXED[report][0]
+  const sourceLink = (row: string[], columnIndex: number) => {
     if (!data) return null
     const value = row[columnIndex] ?? ''
     if (!value) return null
     const ret = `reportReturn=${encodeURIComponent(returnPath)}`
-    const byKey = new Map(data.columns.map((column, index) => [column.key, index]))
+    const byKey = columnIndexByKey
+    const link = (href: string, label: string) => <Link className="underline underline-offset-2" href={href}>{label}</Link>
     const get = (key: string) => row[byKey.get(key) ?? -1] ?? ''
-    if (data.report === 'payments' && columnIndex === byKey.get('sourceId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables/${encodeURIComponent(value)}?${ret}`
+    if (data.report === 'payments' && columnIndex === byKey.get('sourceId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables/${encodeURIComponent(value)}?${ret}`, t('View receivable', 'Ver cuenta por cobrar'))
     if (data.report === 'upcoming-obligations' && columnIndex === byKey.get('sourceId')) {
       const kind = get('kind')
       const section = kind === 'card_statement' ? 'cards' : kind === 'debt_installment' ? 'debts' : 'payables'
-      return `/workspaces/${encodeURIComponent(workspaceId)}/finance/${section}/${encodeURIComponent(value)}?${ret}`
+      return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/${section}/${encodeURIComponent(value)}?${ret}`, section === 'cards' ? t('View card', 'Ver tarjeta') : section === 'debts' ? t('View loan', 'Ver préstamo') : t('View bill', 'Ver factura'))
     }
-    if (data.report === 'supplier-bills' && columnIndex === byKey.get('sourceId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`
+    if (data.report === 'supplier-bills' && columnIndex === byKey.get('sourceId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`, t('View bill', 'Ver factura'))
     if (data.report === 'expenses' && columnIndex === byKey.get('sourceId')) {
       const sourceType = get('sourceType')
-      if (sourceType === 'supplier_bill') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`
-      if (sourceType === 'provider_fee') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(value)}?${ret}`
-      if (sourceType === 'inventory_consumption' && permissions.has('catalog_entries:read')) return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
-      if (sourceType === 'card_interest_fee') return `/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(value)}?${ret}`
+      if (sourceType === 'supplier_bill') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`, t('View bill', 'Ver factura'))
+      if (sourceType === 'provider_fee') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(value)}?${ret}`, t('View settlement', 'Ver liquidación'))
+      if (sourceType === 'inventory_consumption' && permissions.has('catalog_entries:read')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`, t('View catalog item', 'Ver artículo del catálogo'))
+      if (sourceType === 'card_interest_fee') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(value)}?${ret}`, t('View card', 'Ver tarjeta'))
     }
     if (data.report === 'ledger-movements' && columnIndex === byKey.get('movementId')) {
       const accountId = get('accountId')
-      return `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}?${ret}#movement-${encodeURIComponent(value)}`
+      return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}?${ret}#movement-${encodeURIComponent(value)}`, t('View movement', 'Ver movimiento'))
     }
-    if (data.report === 'cash-closing' && columnIndex === byKey.get('accountId')) return `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(value)}?${ret}`
-    if (data.report === 'current-inventory' && permissions.has('catalog_entries:read') && columnIndex === byKey.get('entryId')) return `/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`
+    if (data.report === 'cash-closing' && columnIndex === byKey.get('accountId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(value)}?${ret}`, t('View account', 'Ver cuenta'))
+    if (data.report === 'current-inventory' && permissions.has('catalog_entries:read') && columnIndex === byKey.get('entryId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`, t('View catalog item', 'Ver artículo del catálogo'))
     return null
   }
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
-    <p>{t('Reports use inclusive workspace-local dates where applicable. Exports include all authorized rows matching the active filters and ordering, not only the visible page.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde. Las exportaciones incluyen todas las filas autorizadas que coinciden con los filtros y el orden activos, no solo la página visible.')}</p>
+    <p>{t('Reports use inclusive workspace-local dates where applicable.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde.')}</p>
     <nav aria-label={t('Report types', 'Tipos de informe')} className="flex flex-wrap gap-2">
       {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
     </nav>
@@ -279,40 +284,39 @@ function ReportsPage() {
     {data && <>
       <section aria-labelledby="report-scope-heading" className="space-y-2">
         <h2 id="report-scope-heading" className="text-xl font-semibold">{title}</h2>
-        {report === 'current-inventory' && <p>{t('Report generated', 'Informe generado')} <time dateTime={data.generatedAt}>{data.generatedAt}</time></p>}
+        {report === 'current-inventory' && <p>{t('Report generated', 'Informe generado')} <time dateTime={data.generatedAt}>{reportTime(data.generatedAt)}</time></p>}
         {closing && <Link href={`${base}?${new URLSearchParams({ report: 'ledger-movements', accountId: closing[0], from: closing[3], to: closing[4] })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link>}
         <p id="report-scope">{scope}. {t('This CSV export includes all authorized rows matching these filters and ordering, including rows on other pages.', 'Esta exportación CSV incluye todas las filas autorizadas que coinciden con estos filtros y este orden, incluidas las filas de otras páginas.')} {t('Authorized rows', 'Filas autorizadas')}: {data.totalRows}. {t('Access role', 'Rol de acceso')}: {data.role}.</p>
         <a href={downloadHref} aria-describedby="report-scope" className="underline underline-offset-4 font-medium">{t('Download CSV', 'Descargar CSV')}</a>
       </section>
-      {reportPrefs && <div className="flex flex-wrap items-center gap-2">
+      {data.totalRows > 0 && reportPrefs && <div className="flex flex-wrap items-center gap-2">
         <ServerColumnSelector workspaceId={Number(workspaceId)} listKey={listKey} csrf={csrf} columns={reportPrefs} options={reportColumnOptions} fixedKeys={reportPrefs.fixed ?? REPORT_FIXED[report]} locale={locale} panelId={`finance-report-${report}-columns`} onColumnsChange={(next) => setColumnPrefs((current) => ({ ...current, [listKey]: next }))} />
       </div>}
       {data.totalRows === 0 ? <p role="status">{t('No authorized rows match the selected report and filters.', 'Ninguna fila autorizada coincide con el informe y los filtros seleccionados.')}</p> : <section aria-label={t('Report rows', 'Filas del informe')} className="space-y-3">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <caption className="text-left font-medium">{title} · {t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</caption>
-            <thead><tr>{visibleReportColumns.map(column =>
-              <th scope="col" key={column.key}>{column.label}</th>
-            )}</tr></thead>
-            <tbody>{pageRows.map((row, rowIndex) => <tr key={`${start + rowIndex}-${row[0]}`}>{visibleReportColumns.map(visible => {
-              const columnIndex = columnIndexByKey.get(visible.key) ?? -1
-              const value = columnIndex >= 0 ? row[columnIndex] ?? '' : ''
-              const href = columnIndex >= 0 ? sourceLink(row, columnIndex) : null
-              const column = data.columns[columnIndex]
-              const label = locale === 'es' && translatedColumns.has(column.key) ? reportValues.get(value) ?? value : value
-              if (locale === 'es' && column.kind === 'identifier' && value) return <td key={columnIndex}>
-                {href && <Link className="underline" href={href}>{data.report === 'current-inventory' ? 'Ver catálogo' : 'Ver origen'}</Link>}
-                <details><summary>Identificador</summary>{value}</details>
-              </td>
-              return <td key={columnIndex}>{href ? <Link className="underline underline-offset-2" href={href}>{label}</Link> : label}</td>
-            })}</tr>)}</tbody>
-          </table>
-        </div>
+        <p className="font-medium">{tableName}</p>
+        <ResponsiveTable name={tableName} columns={visibleReportColumns}>
+          {pageRows.map((row, rowIndex) => {
+            const cells = Object.fromEntries(data.columns.map((column, index) => {
+              const value = row[index] ?? ''
+              if (column.kind === 'identifier' && value) return [column.key, <>
+                {sourceLink(row, index) ?? (column.key === rowHeader && t('Source', 'Origen'))}
+                <details>
+                  <summary className="cursor-pointer whitespace-nowrap py-2">{t('Identifier', 'Identificador')}</summary>
+                  <code className="select-all">{value}</code>
+                </details>
+              </>]
+              if (column.key === 'createdAt' && value) return [column.key, <time dateTime={value}>{reportTime(value)}</time>]
+              if (translatedColumns.has(column.key)) return [column.key, <data value={value}>{reportValue(value, locale)}</data>]
+              return [column.key, value]
+            }))
+            return <ResponsiveRow key={`${start + rowIndex}-${row[0]}`} columns={visibleReportColumns}
+              cells={cells} rowHeader={rowHeader} numeric={numeric} />
+          })}
+        </ResponsiveTable>
         {data.totalRows > PAGE_SIZE && <nav aria-label={t('Report pages', 'Páginas del informe')} className="flex flex-wrap items-center gap-4">
           {page > 1 && <Link href={pageHref(page - 1)}>{t('Previous page', 'Página anterior')}</Link>}
           <span>{t('Page', 'Página')} {page} {t('of', 'de')} {pageCount}</span>
           {page < pageCount && <Link href={pageHref(page + 1)}>{t('Next page', 'Página siguiente')}</Link>}
-          <span>{t('The CSV export includes every page matching these filters.', 'La exportación CSV incluye todas las páginas que coinciden con estos filtros.')}</span>
         </nav>}
       </section>}
     </>}
