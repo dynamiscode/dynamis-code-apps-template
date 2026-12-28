@@ -2016,6 +2016,10 @@ for (const app of ['root', 'generated-finance']) {
         await page.setViewportSize({ width: 390, height: 844 })
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme })
+          if (app === 'root') {
+            const summary = page.getByText('Correct or cancel bill', { exact: true })
+            if (!await summary.evaluate(element => element.parentElement.open)) await summary.click()
+          }
           await assertNoOverflow(page, `payable forms overflow in ${scheme} mode`)
           for (const kind of ['creditCorrection', 'payment', 'billCorrection']) {
             const form = page.locator(`form:has(input[name="kind"][value="${kind}"])`)

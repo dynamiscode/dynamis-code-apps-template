@@ -54,7 +54,7 @@ review screenshot|ux-evidence/old/a.png|false|false|false|true|false|false|true|
 review notes|ux-evidence/run/evidence.md|false|false|false|true|false|false|true|false|false|false
 review archive|docs/ux-evidence/a.jpg|false|false|false|true|false|false|true|false|false|false
 review script|ux-evidence/test.js|true|true|true|false|false|false|false|false|false|false
-visual baseline|frontend/.storybook/visual-baselines/ui.png|true|true|true|false|false|false|true|false|false|true
+visual baseline|FIXTURE_FRONTEND/.storybook/visual-baselines/ui.png|true|true|true|false|false|false|true|false|false|true
 release version|VERSION|false|false|false|true|false|false|false|false|false|false
  scaffold guidance|docs/development.md|false|false|true|true|false|false|false|false|false|false
 pr template|.github/pull_request_template.md|false|false|true|true|false|false|false|false|false|false
