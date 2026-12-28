@@ -15,12 +15,26 @@ function processAlive(pid) {
   }
 }
 
-export function acquireBrowserLock(label, { directory = tmpdir() } = {}) {
+export function browserStackStatus(directory = tmpdir()) {
+  let holder
+  try {
+    holder = JSON.parse(readFileSync(path.join(directory, LOCK_FILE), 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return { state: 'idle' }
+    throw new Error('Browser lock is unreadable')
+  }
+  const { pid, label, startedAt, worktree, port } = holder
+  return { state: processAlive(pid) ? 'active' : 'stale', pid, label, startedAt, worktree, port }
+}
+
+export function acquireBrowserLock(label, { directory = tmpdir(), worktree = process.cwd(), port } = {}) {
   mkdirSync(directory, { recursive: true })
   const lockPath = path.join(directory, LOCK_FILE)
   const token = randomBytes(16).toString('hex')
   const payload = JSON.stringify({
     pid: process.pid,
+    worktree,
+    port,
     label,
     token,
     startedAt: new Date().toISOString(),

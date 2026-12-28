@@ -15,7 +15,11 @@ Show Overview, Pending and Transactions as stable destinations when permitted.
 Keep Reports on Overview. Place actions beside the relevant balance, document
 or period. A directory can retain its URL and search entry without appearing
 in navigation. Keep a visible entry for people with partial access. Reserve
-the Record menu for starting work. Never move the route inventory into it.
+the Record dialog for starting work. Never move the route inventory into it.
+
+For Money, use `moneyLinks` for navigation, search and contextual destinations.
+Keep settlement choices separate from new movements. Check both owner and
+restricted access with the [populated fixture](development.md).
 
 ### Reading records — D, combining B and C
 

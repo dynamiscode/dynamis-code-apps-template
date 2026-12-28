@@ -70,6 +70,18 @@ test('existing balances lead to record selection and enforce permissions in sear
   expect(render(reader, 'finance')).not.toContain('Registrar')
 })
 
+test('contextual destinations use the same links as search for partial access', () => {
+  const money = moneyLinks({ ...reader, permissions: ['payables:read', 'finance_accounts:create'] }, 'es')
+  const destination = path => [...money.more, ...money.actions].find(item => item.path === path)
+  expect(destination('finance/suppliers')).toBeUndefined()
+  expect(destination('finance/receivables')).toBeUndefined()
+  for (const path of ['finance/accounts/new', 'finance/payables', 'finance/expected-expenses']) {
+    const item = destination(path)
+    expect(item.href).toBe('/workspaces/42/' + path)
+    expect(money.tasks).toContainEqual(expect.objectContaining(item))
+  }
+})
+
 test('search synonyms resolve to pages and never submit money operations', () => {
   const { tasks } = moneyLinks(reader, 'es')
   for (const term of ['abono', 'excel', 'proveedor', 'caja']) {
