@@ -724,3 +724,34 @@ switches and a failed list refresh still need browser evidence for task 38.
     prominent. Group display preferences with the full table. Keep filters,
     saved filters, AI, export and precise selection discoverable. Compare
     empty, filtered, read-only and populated states in both layouts.
+98. After 90, the compact transaction selection repeats every selected row
+    above the list and Finish selecting silently clears it. Give selection a
+    clear purpose. Show page-scoped incoming, outgoing and net amounts per
+    currency for active entries. Explain excluded voids and unknown precision.
+    Use exact minor units only. Never combine currencies or treat unavailable
+    data as zero. Keep the selected items available for comparison without
+    pushing the list down one row per selection. Name the action that clears
+    selection. Test a large amount, an empty selection, opposite directions,
+    a voided entry, mixed currencies, layout changes and page changes.
+
+## Account and record evidence
+
+- Task 88, `06e4287f`. Both session pages showed creation times to the
+  second, a current marker and distinct row numbers. At 360px and 1280px
+  Escape returned focus, a simulated network failure allowed retry and
+  only the chosen disposable session ended. Spanish, OIDC and ending the
+  active session remain open.
+- Tasks 89 and 90, `c6d442a2` and `8f4707dc`. Owner checks at 360px and
+  1280px covered compact selection, layout changes, detail and Board return.
+  Files also covered keyboard dismissal, download and read-only actions.
+  Generated Transactions and Files do not have bulk selection. The generated
+  Engagements and Transactions check used the main disposable backend.
+- Task 92, `5f98f5ac`. Both audit and delivery history journeys passed with
+  English and Spanish names, unknown codes, restricted access and keyboard
+  return. Only main supports hiding Action. No external deliveries were sent.
+- Task 94, `5f0718ee`. Reproduced the old selector timeout. Both transfer
+  journeys passed at 320px, including the correction anchor and keyboard
+  scrolling in comparison mode. Reran the pair together at `d41e9278`.
+- Task 96, `d41e9278`. The English Files header opened Export files at
+  360px and 1440px. Component tests checked the six feature headers,
+  supported locales and permission boundaries.
