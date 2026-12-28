@@ -7,9 +7,8 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(id, /^[1-9]\d*$/)
 const base = origin + '/workspaces/' + id
 const { browser, page } = await launch()
-function waitForHydration(selector) {
-  return page.waitForFunction(selector => Object.keys(document.querySelector(selector) ?? {}).some(key => key.startsWith('__reactProps$')), selector)
-}
+// Both lists keep the saved views button disabled until hydration.
+const readyViews = page.locator('button[aria-controls="list-view-panel"]:enabled')
 try {
   await page.goto(origin + '/login')
   await signIn(page, 'owner@table.invalid', 'table-fixture-password')
@@ -33,7 +32,7 @@ try {
         await entry.waitFor()
         assert.equal(page.url(), expected)
         if (list === 'clients') {
-          await waitForHydration('#client-search')
+          await readyViews.waitFor()
           await entry.click()
           const back = page.getByRole('link', { name: 'Back to clients' })
           await back.waitFor()
@@ -49,7 +48,7 @@ try {
     const columns = page.getByRole('button', { name: 'Columns' })
     const notes = page.getByRole('checkbox', { name: /Select fixture-notes/ })
     const report = page.getByRole('checkbox', { name: /Select fixture-report/ })
-    await waitForHydration('#file-q')
+    await readyViews.waitFor()
     assert.equal(await columns.isVisible(), width >= 768)
     await notes.click()
     await notes.click()
