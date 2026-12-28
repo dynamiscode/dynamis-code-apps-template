@@ -13,6 +13,8 @@ export type StockFlow = 'purchase' | 'consumption' | 'cost-lot' | 'sale' | 'sale
 
 type FlowProps = {
   flow: StockFlow
+  saleHistory?: SaleContext['history']
+  refreshStock?: () => void
   active: boolean
   onDiscard: () => void
   saleId?: string
@@ -457,11 +459,12 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
   </PanelShell>
 }
 
-function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, basePath, financePath, saleId, correction, onClose, onChanged }: Omit<FlowProps, 'flow'> & { correction: boolean }) {
+function SaleFlow({ saleHistory, refreshStock, active, onDiscard, workspaceId, entryId, csrf, locale, basePath, financePath, saleId, correction, onClose, onChanged }: Omit<FlowProps, 'flow'> & { correction: boolean }) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
   const [context, setContext] = useState<SaleContext | null>(null)
+  const [refreshedAgainst, setRefreshedAgainst] = useState<typeof saleHistory>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [draft, setDraft] = useState<SaleDraft>({ priceId: '', quantity: '', agreedPrice: '', currency: '', effectiveOn: '', reason: '', saleId: saleId ?? '', recordReceipt: false, accountId: '', paymentMethod: '', supportReference: '' })
   const [error, setError] = useState<string | null>(null)
@@ -481,6 +484,8 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
       if ('context' in loaded) {
         setContext(loaded.context)
         if (!correction) {
+          // A later stock read supersedes permissions from Refresh options.
+          if (context) setRefreshedAgainst(saleHistory)
           const prices = loaded.context.item.prices
           const selected = draft.priceId ? prices.find(price => price.id === draft.priceId) : prices[0]
           const unchanged = selected && selected.currency === draft.currency && selected.mode === price?.mode && selected.amount === price.amount
@@ -498,7 +503,9 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
   const update = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft(current => ({ ...current, [key]: value }))
   const price = context?.item.prices.find(item => item.id === draft.priceId)
   const zero = /^0+(?:\.0+)?$/.test(draft.agreedPrice.trim())
-  const receiptSelected = draft.recordReceipt && !zero
+  const receiptAccess = saleHistory?.canReceipt === true || (!!saleHistory && refreshedAgainst === saleHistory && !!context?.history.canReceipt)
+  const canReceipt = !correction && receiptAccess && context?.history.canReceipt === true
+  const receiptSelected = stage === 'edit' ? canReceipt && draft.recordReceipt && !zero : review?.meta.recordReceipt
   const submission = receiptSelected ? draft : { ...draft, recordReceipt: false, accountId: '', paymentMethod: '', supportReference: '' }
   async function submitReview() {
     if (busy) return
@@ -535,6 +542,13 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
     <p role="alert">{loadError ?? t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
     <button type="button" value={correction ? 'sale-correction-edit' : 'sale-edit'} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Retry', 'Reintentar')}</button>
   </PanelShell>
+  if (!receiptAccess && stage !== 'edit' && (review?.meta.recordReceipt || confirmed?.receipt)) {
+    return <PanelShell title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+      <p role="status">{stage === 'success' ? t('Operation confirmed.', 'Operación confirmada.') : t('Receipt details restricted', 'Detalles del recibo restringidos')}</p>
+      <button type="button" className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })} onClick={refreshStock}>{t('Refresh stock', 'Actualizar existencias')}</button>
+      {stage === 'review' && !busy && <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => setStage('edit')}>{t('Edit draft', 'Editar borrador')}</button>}
+    </PanelShell>
+  }
   if (stage === 'success' && confirmed) {
     const status = correction
       ? t('Sale canceled with a compensating stock and cost movement. Original history is retained.', 'La venta se canceló con un movimiento compensatorio de existencias y costo. Se conserva el historial original.')
@@ -564,7 +578,6 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
       onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setErrorField(undefined); setStage('edit') }} />
   </PanelShell>
   const current = context.stock
-  const canReceipt = !correction && context.history.canReceipt === true
   const accounts = context.accounts.filter(account => account.currency === draft.currency)
   const missingOptions = !accounts.length || !context.methods.length
   const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.mode === 'manual' ? t('Manual price', 'Precio manual') : `${t('Fixed', 'Fijo')} ${price.amount}`} {price.currency} — {price.variant}</option>)
@@ -610,5 +623,5 @@ export function CatalogStockFlow(props: FlowProps & { entryName: string }) {
   if (props.flow === 'purchase') return <PurchaseFlow entryName={props.entryName} active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
   if (props.flow === 'consumption') return <ConsumptionFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
   if (props.flow === 'cost-lot') return <CostLotFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
-  return <SaleFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />
+  return <SaleFlow saleHistory={props.saleHistory} refreshStock={props.refreshStock} active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />
 }

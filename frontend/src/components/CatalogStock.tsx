@@ -67,7 +67,7 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
     setRefreshState('idle')
   }
   useEffect(() => { readId.current++ }, [view])
-  const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean; receiptAccess?: boolean }>>([])
+  const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean }>>([])
   const [activeId, setActiveId] = useState('')
   const origin = useRef<HTMLElement | null>(null)
   function closeFlow(discard = false) {
@@ -92,14 +92,12 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
 
   if (!currentView && !savedNow && !pendingEnable && !pendingAdjustment && !flows.length) return null
   const stock = currentView?.stock
-  const receiptAccess = currentView?.saleHistory?.canReceipt
-  const lostReceiptAccess = !receiptAccess && flows.some(item => item.receiptAccess)
   const allowed = {
     'cost-lot': currentView?.canAdjust && currentView.uncostedQuantity !== undefined,
     purchase: currentView?.canPurchase && currentView.canReadPurchases,
     consumption: currentView?.canConsume,
-    sale: currentView?.saleHistory?.canSell && !lostReceiptAccess,
-    'sale-correction': currentView?.saleHistory?.canCorrect && !lostReceiptAccess,
+    sale: currentView?.saleHistory?.canSell,
+    'sale-correction': currentView?.saleHistory?.canCorrect,
   }
   const restricted = !currentView || (pendingAdjustment && !currentView.canAdjust) ||
     (pendingEnable && !currentView.canEnable) || flows.some(({ flow }) => !stock || !allowed[flow])
@@ -110,7 +108,7 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
     return <button type="button" value={`${flow}-start`} className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 h-auto max-w-full whitespace-normal' })}
       onClick={event => {
         origin.current = event.currentTarget
-        const next = existing ?? { id: newKey(), flow, saleId, receiptAccess: (flow === 'sale' || flow === 'sale-correction') && receiptAccess }
+        const next = existing ?? { id: newKey(), flow, saleId }
         if (!existing) setFlows(current => [...current, next])
         setActiveId(next.id)
       }}>{action}</button>
@@ -230,7 +228,7 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
     {launcher('consumption', es ? 'Registrar o corregir consumo' : 'Record or correct consumption', es ? 'Retomar consumo' : 'Resume consumption')}
     {launcher('sale', es ? 'Registrar venta' : 'Record sale', es ? 'Retomar venta' : 'Resume sale')}
     {workspaceId > 0 && !archived && flows.map(({ id, flow, saleId }) =>
-      <CatalogStockFlow key={id} active={id === activeId && !!stock && !!allowed[flow]} flow={flow} saleId={saleId} workspaceId={workspaceId}
+      <CatalogStockFlow key={id} saleHistory={currentView?.saleHistory} refreshStock={refresh} active={id === activeId && !!stock && !!allowed[flow]} flow={flow} saleId={saleId} workspaceId={workspaceId}
         entryId={entryId} entryName={entryName} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath}
         onClose={() => closeFlow()} onDiscard={() => closeFlow(true)} onChanged={() => {
           setFlows(current => current.map(item => item.id === id ? { ...item, completed: true } : item))
