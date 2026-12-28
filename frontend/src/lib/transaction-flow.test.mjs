@@ -9,10 +9,9 @@ test('interrupted creates are scoped to one actor, workspace and exact draft', (
     description: 'Return', direction: 'out', currency: 'USD', paymentMethod: 'cash',
     occurredOn: '2026-01-02', note: '', clientId: '', categoryId: '', refundOfEntryId: 'abc', replacesEntryId: '',
   }
-  expect(restoreCreate(draft.requestId, JSON.stringify(draft))).toEqual(draft)
-  expect(restoreCreate(crypto.randomUUID(), JSON.stringify(draft))).toBeUndefined()
-  for (const raw of [null, '{', '{}', JSON.stringify({ ...draft, checkOnly: true })]) {
-    expect(restoreCreate(draft.requestId, raw)).toBeUndefined()
+  expect(restoreCreate(JSON.stringify(draft))).toEqual(draft)
+  for (const raw of [null, '{', '{}', JSON.stringify({ ...draft, requestId: 'invalid' }), JSON.stringify({ ...draft, checkOnly: true })]) {
+    expect(restoreCreate(raw)).toBeUndefined()
   }
 })
 

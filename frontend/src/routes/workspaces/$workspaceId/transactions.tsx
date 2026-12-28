@@ -701,7 +701,8 @@ function TransactionList() {
   const [optionBusy, setOptionBusy] = useState(false)
   const [verificationPath, setVerificationPath] = useState('')
   const [pending, setPending] = useState('')
-  const uncertain = Boolean(verificationPath || pending)
+  const [storageBlocked, setStorageBlocked] = useState(false)
+  const uncertain = Boolean(verificationPath || pending || storageBlocked)
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DetailDraft>>({})
   const [detailBusy, setDetailBusy] = useState(false)
   const [replacements, setReplacements] = useState<Record<string, string>>({})
@@ -709,7 +710,7 @@ function TransactionList() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   useEffect(() => { setSelectedIds({}) }, [search.page, search.limit])
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<React.ReactNode>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -768,6 +769,10 @@ function TransactionList() {
     defaultValues: defaultCreateDraft,
     onSubmit: async ({ value }) => {
       if (uncertain || option || optionBusy || !scope) return
+      if (!navigator.locks) {
+        setCreateError(es ? 'Usa una conexión segura y un navegador compatible con Web Locks para registrar el movimiento.' : 'Use a secure connection and a browser that supports Web Locks to record this entry.')
+        return
+      }
       let draft: FrozenCreate | undefined
       try {
         const reserve = () => {
@@ -783,8 +788,7 @@ function TransactionList() {
           if (pendingCreate(scope) === requestId) draft = snapshot
           else setPending(pendingCreate(scope))
         }
-        if (navigator.locks) await navigator.locks.request(scope, reserve)
-        else reserve()
+        await navigator.locks.request(scope, reserve)
       } catch {
         setCreateError(storageError)
         return
@@ -800,20 +804,17 @@ function TransactionList() {
   useEffect(() => {
     if (!scope || !txnsForForm?.canCreate) return
     try {
-      const id = pendingCreate(scope)
-      if (!id) {
-        sessionStorage.removeItem(scope)
-        return
-      }
-      setPending(id)
-      const draft = restoreCreate(id, sessionStorage.getItem(scope))
+      // Another tab can resolve the shared request before this tab sees its receipt.
+      const draft = restoreCreate(sessionStorage.getItem(scope))
+      setPending(draft?.requestId ?? pendingCreate(scope))
+      setStorageBlocked(false)
       if (draft) {
         const { requestId, amountLocale, ...values } = draft
         createForm.reset(values, { keepDefaultValues: true })
         setFrozen(draft)
       }
     } catch {
-      setCreateError(storageError)
+      setStorageBlocked(true)
     }
   }, [scope, txnsForForm?.canCreate])
 
@@ -821,7 +822,11 @@ function TransactionList() {
     if (!scope || !txnsForForm?.canCreate || frozen) return
     const sync = (event: StorageEvent) => {
       if (event.key !== scope || event.storageArea !== localStorage) return
-      setPending(pendingCreate(scope))
+      try {
+        setPending(pendingCreate(scope))
+      } catch {
+        setStorageBlocked(true)
+      }
       setCheckedId('')
       setCheckError('')
     }
@@ -855,7 +860,9 @@ function TransactionList() {
         { throwOnError: true },
       )
     } catch {
-      setNotice(es ? 'Movimiento registrado. Recarga para actualizar la lista.' : 'Entry recorded. Reload to refresh the list.')
+      setNotice(<>{labels.saved}{' '}<button type="button" className="min-h-11 underline" onClick={() => window.location.reload()}>
+        {es ? 'Recargar para actualizar la lista' : 'Reload to refresh the list'}
+      </button></>)
     }
   }
 
@@ -1195,7 +1202,9 @@ function TransactionList() {
   const decimals = usableCurrencies.find(c => c.code === formDraft.currency)?.decimals
   const hasDraft = correction || dirty || Boolean(frozen)
   // A ledger match or an empty page cannot identify the original request.
-  const verification = pending && txns.canCreate ? (
+  const verification = storageBlocked ? (
+    <p role="alert">{es ? 'No se pudieron consultar las solicitudes pendientes. Habilita el almacenamiento y recarga antes de repetir la operación.' : 'Could not check pending requests. Enable browser storage and reload before repeating the action.'}</p>
+  ) : pending && txns.canCreate ? (
     <div ref={createErrorRef} tabIndex={-1} className="grid gap-2">
       <p role="status">{submitting ? (es ? 'Registrando…' : 'Recording…') : checking ? (es ? 'Comprobando…' : 'Checking…') :
         checkError || (checked ? (es ? 'Aún no hay confirmación. Puede seguir en curso.' : 'No receipt yet. The entry may still be processing.') : unknown)}</p>

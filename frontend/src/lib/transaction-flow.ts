@@ -19,11 +19,11 @@ const frozenCreate = z.strictObject({
 })
 export type FrozenCreate = z.infer<typeof frozenCreate>
 
-export function restoreCreate(requestId: string, raw: string | null) {
+export function restoreCreate(raw: string | null) {
   if (!raw) return
   try {
     const parsed = frozenCreate.safeParse(JSON.parse(raw))
-    if (parsed.success && parsed.data.requestId === requestId) return parsed.data
+    if (parsed.success && parsed.data.requestId === parsed.data.requestId.toLowerCase()) return parsed.data
   } catch {
     // A damaged draft still permits a receipt check.
   }
