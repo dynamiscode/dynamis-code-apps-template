@@ -46,7 +46,7 @@ function AlertDialog({
       <AlertDialogContent
         className={cn(
           'ui-alert-dialog fixed left-1/2 top-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface-raised p-6 text-foreground shadow-pop',
-          'max-h-dvh overflow-y-auto [overflow-wrap:anywhere]',
+          'max-h-dvh overflow-y-auto scroll-p-1 [overflow-wrap:anywhere]',
           className,
         )}
       >
@@ -55,7 +55,10 @@ function AlertDialog({
           <AlertDialogDescription className="mt-2 text-sm text-muted-foreground">{description}</AlertDialogDescription>
         ) : null}
         {children}
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <div
+          className="mt-6 flex flex-wrap justify-end gap-3"
+          onFocus={event => event.target.scrollIntoView({ block: 'nearest' })}
+        >
           <AlertDialogClose className={cn(buttonVariants({ variant: 'outline' }), actionClass)}>{cancelLabel}</AlertDialogClose>
           <AlertDialogClose value="confirm" action={() => onConfirm()} disabled={confirmDisabled} className={cn(buttonVariants({ variant: confirmVariant }), actionClass)}>
             {confirmLabel}

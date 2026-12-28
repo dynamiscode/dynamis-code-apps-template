@@ -142,7 +142,58 @@ async function assertStageFits(dialog, name) {
   }), 'stage name spills outside its label')
 }
 
+async function assertFocusedAction(page, dialog, label) {
+  const action = dialog.getByRole('button', { name: label, exact: true })
+  await action.and(page.locator(':focus')).waitFor()
+  await dialog.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished)))
+  assert.ok(await action.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const frame = el.closest('[role=alertdialog]').getBoundingClientRect()
+    return el === document.activeElement && box.height >= 44 &&
+      box.left >= Math.max(0, frame.left) && box.right <= Math.min(innerWidth, frame.right) &&
+      box.top >= Math.max(0, frame.top) && box.bottom <= Math.min(innerHeight, frame.bottom) &&
+      el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth
+  }), `${label} must be fully visible while focused`)
+}
+
 for (const app of ['root', 'generated-full']) {
+  test(`SSR short stage archive alert returns to its trigger (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const db = new DatabaseSync(file)
+      try {
+        db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Delivery', 'open', 1), (?, 'Other', 'open', 2)").run(workspace, workspace)
+      } finally {
+        db.close()
+      }
+      const [context, page] = await contextPage(240, 180)
+      try {
+        await signIn(page, origin)
+        await page.goto(`${origin}/workspaces/${workspace}/settings/engagement-stages`)
+        await waitForInteractiveShell(page)
+        const trigger = page.getByRole('button', { name: 'Stage actions for Delivery' })
+        await trigger.press('Enter')
+        await page.getByRole('menuitem', { name: 'Archive Delivery' }).press('Enter')
+        const dialog = page.getByRole('alertdialog')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        await dialog.getByRole('checkbox').press('Space')
+        await page.keyboard.press('Tab')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        await page.keyboard.press('Tab')
+        await assertFocusedAction(page, dialog, 'Confirm archive')
+        if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-archive-short.png` })
+        await page.keyboard.press('Shift+Tab')
+        await assertFocusedAction(page, dialog, 'Cancel')
+        if (process.env.BOARD_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.BOARD_EVIDENCE_DIR}/${app}-archive-cancel-short.png` })
+        await page.keyboard.press('Escape')
+        await dialog.waitFor({ state: 'hidden' })
+        await trigger.and(page.locator(':focus')).waitFor()
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR board moves from a scrolled card (${app})`, async () => {
     await appFixture(app, false, async (origin, file) => {
       const workspace = run(seedBinary, [file, 'workspace']).trim()
@@ -196,19 +247,16 @@ for (const app of ['root', 'generated-full']) {
                 await page.setViewportSize({ width: 240, height: 180 })
                 await page.waitForFunction(() => document.querySelector('[role=alertdialog]').clientHeight <= innerHeight)
                 await page.keyboard.press('Tab')
-                const confirm = dialog.getByRole('button', { name: 'Confirmar movimiento' })
-                await confirm.and(page.locator(':focus')).waitFor()
-                await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= innerHeight)
+                await assertFocusedAction(page, dialog, 'Confirmar movimiento')
                 await screenshot('short')
                 await assertStageFits(dialog, destination)
                 assert.ok(await dialog.evaluate(el => el.clientHeight <= innerHeight && el.scrollHeight > el.clientHeight))
-                for (const action of await dialog.getByRole('button').all()) {
-                  assert.ok(await action.evaluate(el => el.offsetHeight >= 44 && el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth))
-                }
-                await page.setViewportSize({ width, height: 800 })
+                await page.keyboard.press('Shift+Tab')
+                await assertFocusedAction(page, dialog, 'Cancelar')
               }
               await page.keyboard.press(key)
               await move.and(page.locator(':focus')).waitFor()
+              if (es && key === 'Escape') await page.setViewportSize({ width, height: 800 })
               const box = await move.boundingBox()
               assert.ok(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 800)
               assert.equal(await picker.innerText(), destination)
