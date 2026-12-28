@@ -454,20 +454,23 @@ function CorrectionPrefillForm({
   )
 }
 
-// Per-detail void form (hook lives here, not conditional in the page).
+type DetailDraft = { revision: number; values: Record<string, string>; committed?: boolean }
+
 function VoidTransactionForm({
   detail,
-  csrfToken,
+  reason,
+  remember,
   labels,
   onVoid,
 }: {
   detail: TransactionEntry
-  csrfToken: string
+  reason: string
+  remember: (field: string, value: string) => void
   labels: Record<string, string>
   onVoid: (values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) => Promise<void>
 }) {
   const form = useAppForm({
-    defaultValues: { reason: '', confirm_void: false },
+    defaultValues: { reason, confirm_void: false },
     onSubmit: async ({ value }) => {
       await onVoid(value, detail)
     },
@@ -481,7 +484,7 @@ function VoidTransactionForm({
     ><form.AppForm>
       <input type="hidden" name="kind" value={correctionKind(detail)} />
       <p className={MUTED_TEXT}>{labels.voidImpact} · {detail.direction === 'in' ? labels.moneyIn : labels.moneyOut} · {detail.amountFormatted}</p>
-      <form.AppField name="reason">
+      <form.AppField name="reason" listeners={{ onChange: ({ value }) => remember('reason', value) }}>
         {(field) => (
           <field.TextField
             id={`void-reason-${detail.id}`}
@@ -519,7 +522,8 @@ function EditTransactionFieldForm({
   field,
   fieldLabel,
   current,
-  csrfToken,
+  draft,
+  remember,
   submitLabel,
   onUpdate,
 }: {
@@ -527,13 +531,14 @@ function EditTransactionFieldForm({
   field: string
   fieldLabel: string
   current: string
-  csrfToken: string
+  draft?: string
+  remember: (field: string, value: string) => void
   submitLabel: string
   onUpdate: (value: string, entry: TransactionEntry, field: string) => Promise<void>
 }) {
   const key = `${entry.id}:${field}`
   const form = useAppForm({
-    defaultValues: { value: current },
+    defaultValues: { value: draft ?? current },
     onSubmit: async ({ value }) => {
       await onUpdate(value.value, entry, field)
     },
@@ -551,7 +556,7 @@ function EditTransactionFieldForm({
       <input type="hidden" name="version" value={entry.revision} />
       <input type="hidden" name="kind" value={correctionKind(entry)} />
       <div>
-        <form.AppField name="value">
+        <form.AppField name="value" listeners={{ onChange: ({ value }) => remember(field, value) }}>
           {(field) => (
             <field.TextField
               id={`edit-${key}`}
@@ -708,6 +713,8 @@ function TransactionList() {
   const [optionBusy, setOptionBusy] = useState(false)
   const [verificationPath, setVerificationPath] = useState('')
   const uncertain = Boolean(verificationPath)
+  const [detailDrafts, setDetailDrafts] = useState<Record<string, DetailDraft>>({})
+  const [detailBusy, setDetailBusy] = useState(false)
   const [replacements, setReplacements] = useState<Record<string, string>>({})
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -850,6 +857,11 @@ function TransactionList() {
     const query = params.toString()
     return `/workspaces/${routeWorkspaceId}/transactions${query ? `?${query}` : ''}`
   }
+  const openDetail = (id: string) => (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    void navigate({ search: searchFor(search, { details: id }), resetScroll: false })
+  }
 
   const columnOptions = [
     { key: 'description', label: labels.description },
@@ -920,7 +932,7 @@ function TransactionList() {
                 ? <span className={badgeVariants({ variant: 'outline' })}>{labels.statusVoided}</span>
                 : labels.statusNotVoided
                 : column.key === 'description'
-                  ? <a className={tableRowCellLinkClass} href={transactionDetailsHref(row.original.id)}>{String(getValue() ?? '')}</a>
+                  ? <a className={tableRowCellLinkClass} href={transactionDetailsHref(row.original.id)} onClick={openDetail(row.original.id)}>{String(getValue() ?? '')}</a>
                 : column.key === 'category'
                   ? getValue() || labels.unavailable
                 : column.key === 'client'
@@ -1052,8 +1064,20 @@ function TransactionList() {
   const summaryRows = txns.summary ?? []
   const createOnly = txns.mode === 'create-only'
   const detail = txns.detail ?? null
+  const draft = detail && detailDrafts[detail.id]
+  const stale = draft && (draft.revision !== detail?.revision || Boolean(detail?.voidedAt))
+  const awaitingRefresh = draft?.committed && !stale && !detail?.voidedAt
+  const needsReview = stale && Object.keys(draft.values).length > 0
+  const detailLocked = uncertain || detailBusy || Boolean(needsReview || awaitingRefresh)
+  const remember = (field: string, value: string) => {
+    if (!detail || detailLocked) return
+    setDetailDrafts(prev => ({
+      ...prev, [detail.id]: { revision: detail.revision, values: { ...prev[detail.id]?.values, [field]: value } },
+    }))
+  }
   const replacementId = detail && (replacements[detail.id] || txns.entries.find(item => item.replacesEntryId === detail.id)?.id)
   const closeDetail = () => {
+    if (detailBusy) return
     const href = detail && transactionDetailsHref(detail.id)
     void navigate({ replace: true, resetScroll: false, search: searchFor(search, { details: undefined }) }).then(() => {
       const link = Array.from(document.links).find(item => item.getAttribute('href') === href && item.getClientRects().length)
@@ -1165,8 +1189,19 @@ function TransactionList() {
     setActionError(null)
   }
 
+  async function refreshCommitted(entry: TransactionEntry, field: string) {
+    setDetailDrafts(prev => {
+      const values = field === 'reason' ? {} as Record<string, string> : { ...prev[entry.id]?.values }
+      delete values[field]
+      return { ...prev, [entry.id]: { revision: entry.revision, values, committed: true } }
+    })
+    showNotice(field === 'reason' ? labels.voidedSuccess : labels.updated)
+    await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
+  }
+
   async function onVoid(values: { reason: string; confirm_void: boolean }, entry: TransactionEntry) {
-    if (uncertain) return
+    if (detailLocked) return
+    setDetailBusy(true)
     try {
       const result = await voidWorkspaceTransaction({
         data: {
@@ -1189,12 +1224,14 @@ function TransactionList() {
         showError(problemText(result.problem))
         return
       }
-      showNotice(labels.voidedSuccess)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
       setVerificationPath(basePath + '?details=' + encodeURIComponent(entry.id))
       showError(unknown)
+      return
+    } finally {
+      setDetailBusy(false)
     }
+    await refreshCommitted(entry, 'reason')
   }
 
   async function onUpdateField(
@@ -1202,7 +1239,8 @@ function TransactionList() {
     entry: TransactionEntry,
     field: string,
   ) {
-    if (uncertain) return
+    if (detailLocked) return
+    setDetailBusy(true)
     try {
       const result = await updateWorkspaceTransactionField({
         data: {
@@ -1229,12 +1267,14 @@ function TransactionList() {
         )
         return
       }
-      showNotice(labels.updated)
-      await queryClient.invalidateQueries({ queryKey: ['workspace-transactions', { workspaceId }] })
     } catch {
       setVerificationPath(basePath + '?details=' + encodeURIComponent(entry.id))
       showError(unknown)
+      return
+    } finally {
+      setDetailBusy(false)
     }
+    await refreshCommitted(entry, field)
   }
 
   function prefillRefund(entry: TransactionEntry) {
@@ -1468,7 +1508,7 @@ function TransactionList() {
                 </ul>
               )}
             <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
-                  href: transactionDetailsHref(item.id), name: item.description || labels.details,
+              href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
                   context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
                   value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
                 }))}>
@@ -1656,11 +1696,11 @@ function TransactionList() {
       {search.details && !detail && !createOnly && <p role="alert">{labels.unavailable}</p>}
       {detail && !createOnly && !createOpen ? (
         <Dialog surface="panel" key={detail.id} open onClose={closeDetail} title={detail.description || labels.detailsActions} closeLabel={labels.closeDetails}
-          size="form">
+          size="form" preventClose={detailBusy}>
           <div id="transactions-entry-details" className="wrap-anywhere">
-            <button type="button" className="min-h-11 underline" onClick={closeDetail}>{labels.closeDetails}</button>
+            <button type="button" disabled={detailBusy} className="min-h-11 underline" onClick={closeDetail}>{labels.closeDetails}</button>
             <p>{labels.entries} · #{detail.id}</p>
-            {hasDraft && <button type="button" className="min-h-11 underline" onClick={() => setCreateOpen(true)}>
+            {hasDraft && <button type="button" disabled={detailBusy} className="min-h-11 underline" onClick={() => setCreateOpen(true)}>
               {es ? 'Retomar borrador' : 'Resume draft'}
             </button>}
             {(actionError || uncertain) && <p role="alert">{actionError || unknown}</p>}
@@ -1756,7 +1796,21 @@ function TransactionList() {
             {replacementId && <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={searchFor(search, { details: replacementId })} className="underline">
               {es ? 'Ver reemplazo' : 'View replacement'}
             </Link>}
-            <fieldset disabled={uncertain} className="mt-4 flex flex-col gap-4">
+            {awaitingRefresh && <button type="button" disabled={isFetching} className="min-h-11 underline" onClick={() => void refetch()}>
+              {es ? 'Cambio guardado. Actualizar movimiento' : 'Change saved. Refresh entry'}
+            </button>}
+            {needsReview && <div role="alert">
+              <p>{es ? 'El movimiento cambió. Borrador de la revisión' : 'The entry changed. Draft from revision'} {draft.revision}</p>
+              {Object.entries(draft.values).map(([field, value]) => (
+                <p key={field}>{field === 'reason' ? labels.voidReason : field === 'occurred_on' ? labels.date : labels[field as 'description' | 'note' | 'amount']} · {value}</p>
+              ))}
+              {!uncertain && !detailBusy && <button type="button" className="min-h-11 underline" onClick={() => setDetailDrafts(prev => {
+                const next = { ...prev }
+                delete next[detail.id]
+                return next
+              })}>{es ? 'Descartar borrador anterior' : 'Discard previous draft'}</button>}
+            </div>}
+            <fieldset disabled={detailLocked} className="mt-4 flex flex-col gap-4">
               {!hasDraft && txns.canCreate && detail.direction === 'in' && !detail.voidedAt && !balance?.exhausted ? (
                 <CorrectionPrefillForm
                   action="refund"
@@ -1779,19 +1833,19 @@ function TransactionList() {
               ) : null}
 
               {detail.canUpdate && !detail.voidedAt ? (
-                <details key={detail.revision}>
+                <details key={detail.revision} open={Boolean(draft && !stale && Object.keys(draft.values).some(field => field !== 'reason'))}>
                   <summary className="min-h-11 cursor-pointer">{es ? 'Corregir' : 'Correct'}</summary>
-                  <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
-                  <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} csrfToken={csrfToken} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:description`} entry={detail} field="description" fieldLabel={labels.description} current={detail.description} draft={stale ? undefined : draft?.values.description} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:amount`} entry={detail} field="amount" fieldLabel={labels.amount} current="" draft={stale ? undefined : draft?.values.amount} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:note`} entry={detail} field="note" fieldLabel={labels.note} current={detail.note} draft={stale ? undefined : draft?.values.note} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
+                  <EditTransactionFieldForm key={`${detail.id}:occurred_on`} entry={detail} field="occurred_on" fieldLabel={labels.date} current={detail.occurredOn} draft={stale ? undefined : draft?.values.occurred_on} remember={remember} submitLabel={labels.updateField} onUpdate={onUpdateField} />
                 </details>
               ) : null}
 
               {detail.canVoid && !detail.voidedAt ? (
-                <details>
+                <details key={'void-' + detail.revision} open={Boolean(!stale && draft?.values.reason)}>
                   <summary className="min-h-11 cursor-pointer">{labels.voidEntry}</summary>
-                  <VoidTransactionForm detail={detail} csrfToken={csrfToken} labels={labels} onVoid={onVoid} />
+                  <VoidTransactionForm detail={detail} reason={stale ? '' : draft?.values.reason ?? ''} remember={remember} labels={labels} onVoid={onVoid} />
                 </details>
               ) : null}
             </fieldset>

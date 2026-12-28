@@ -2611,6 +2611,70 @@ for (const app of ['root', 'generated-finance']) {
   })
 }
 
+test('SSR transaction detail keeps drafts and locks interrupted writes', { timeout: 180_000 }, async () => {
+  let backendURL
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = workspaceId(db)
+    const [context, page] = await openPage(360, 800)
+    try {
+      await signIn(page, origin)
+      const created = await privateApi(context, origin, backendURL, workspace, '/transactions', 'POST', {
+        description: 'Draft source', direction: 'in', amount: '100', amountMode: 'minor', currency: 'USD', paymentMethod: 'cash',
+      })
+      assert.equal(created.status, 201)
+      const id = created.json().entry.id
+      await go(page, `${origin}/workspaces/${workspace}/transactions?details=${encodeURIComponent(id)}`)
+      const panel = page.locator('#transactions-entry-details')
+      const edit = panel.locator('form:has(input[value="description"])')
+      const description = edit.locator('input[name=value]')
+      const reason = panel.locator('input[name=reason]')
+      await panel.locator('summary').filter({ hasText: /^Correct$/ }).click()
+      await description.fill('Attempted correction')
+      await panel.locator('summary').filter({ hasText: /^Void entry$/ }).click()
+      await reason.fill('Duplicate receipt')
+      async function reopen() {
+        await page.keyboard.press('Escape')
+        await panel.waitFor({ state: 'hidden' })
+        await page.getByRole('link', { name: /Draft source/ }).first().click()
+        await panel.waitFor()
+        assert.equal(await description.inputValue(), 'Attempted correction')
+        assert.equal(await reason.inputValue(), 'Duplicate receipt')
+      }
+      await reopen()
+      let writes = 0
+      const gate = Promise.withResolvers()
+      await page.route('**/*', async route => {
+        if (route.request().method() !== 'POST') return route.continue()
+        writes++
+        await gate.promise
+        await route.abort()
+      })
+      await edit.locator('button[type=submit]').click()
+      await panel.locator('button:disabled').first().waitFor()
+      await page.keyboard.press('Escape')
+      assert.ok(await panel.isVisible())
+      gate.resolve()
+      await panel.getByRole('link', { name: 'Check entries in a new tab' }).waitFor()
+      await reopen()
+      assert.ok(await description.isDisabled())
+      assert.ok(await reason.isDisabled())
+      assert.equal(writes, 1)
+      const revision = await edit.locator('input[name=version]').inputValue()
+      run(db, "UPDATE transactions_entries SET revision = revision + 1 WHERE workspace_id=? AND description='Draft source'", workspace)
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
+      await page.getByRole('link', { name: /Draft source/ }).first().click()
+      await panel.getByText('Draft from revision ' + revision, { exact: false }).waitFor()
+      assert.ok((await panel.textContent()).includes('Attempted correction'))
+      assert.ok((await panel.textContent()).includes('Duplicate receipt'))
+      assert.ok(await description.isDisabled())
+      assert.equal(writes, 1)
+    } finally {
+      await context.close()
+    }
+  }, true, { wrapBackend(backend) { backendURL = backend; return backend } })
+})
+
 test('SSR transaction amount format and lost response', { timeout: 180_000 }, async () => {
   await appFixture('root', false, async (origin, db) => {
     const ledger = `${origin}/workspaces/${workspaceId(db)}/transactions`

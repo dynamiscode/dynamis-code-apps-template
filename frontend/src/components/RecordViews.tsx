@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 
-type RecordSummary = { href: string; name: string; context: string; value: string; voided?: boolean }
+type RecordSummary = { href: string; name: string; context: string; value: string; voided?: boolean; onClick?: React.MouseEventHandler<HTMLAnchorElement> }
 
 export function RecordViews({ locale, records, children }: {
   locale: string
@@ -20,7 +20,7 @@ export function RecordViews({ locale, records, children }: {
         {!expanded && <ul className="divide-y divide-border border-y border-border">
           {records.map(record => (
             <li key={record.href} className="odd:bg-muted">
-              <a href={record.href} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-3 hover:bg-accent">
+              <a href={record.href} onClick={record.onClick} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-3 hover:bg-accent">
                 <span className="min-w-0 flex-auto basis-32 wrap-anywhere">
                   <strong className="block font-semibold">{record.name}</strong>
                   <span className="block text-sm text-muted-foreground">{record.context}</span>
