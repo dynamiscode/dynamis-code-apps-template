@@ -91,6 +91,9 @@ test('engagement draft works without client creation or engagement read access',
       const create = `${home}/engagements/new`
       const picker = page.locator('#engagement-client')
       await go(page, create)
+      const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+      await waitVisible(page, breadcrumb.getByText('Engagements', { exact: true }))
+      assert.equal(await breadcrumb.getByRole('link', { name: 'Engagements' }).count(), 0)
       if (app === 'root') await picker.click()
       await waitVisible(page, page.getByText('No clients are available. Ask a workspace administrator to add a client.'))
       assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
@@ -106,6 +109,10 @@ test('engagement draft works without client creation or engagement read access',
       await waitVisible(page, page.getByRole('option', { name: 'Existing client' }))
       assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
       await page.getByRole('option', { name: 'Existing client' }).click()
+      if (app !== 'root') {
+        await page.locator('#engagement-stage').click()
+        await page.getByRole('option', { name: 'Open', exact: true }).click()
+      }
       await page.getByRole('button', { name: 'Create engagement' }).click()
       await page.waitForURL(home)
       assert.equal(withDb(dbPath, db => db.prepare("SELECT client_id FROM engagements WHERE workspace_id = ? AND name = 'Restricted work'").get(workspace)?.client_id), client)
@@ -129,6 +136,9 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
     })
     const [context, page] = await openTab(origin, owner, { width: 1280 })
     try {
+      await go(page, `${origin}/workspaces/${workspace}/engagements/new`)
+      const parent = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Engagements' })
+      assert.equal(await parent.getAttribute('href'), `/workspaces/${workspace}/engagements`)
       await go(page, `${origin}/workspaces/${workspace}/engagements?q=Draft`)
       const list = page.url()
       await page.getByRole('link', { name: 'Clear filters' }).first().press('Enter')

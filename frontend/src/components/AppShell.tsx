@@ -140,7 +140,12 @@ function NavLink({ href, active, exact, onClick, shortcut, icon: Icon, children 
   )
 }
 
-function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
+function Breadcrumbs({ shell, labels, pathname, sections }: {
+  shell: ShellContext
+  labels: Record<string, string>
+  pathname: string
+  sections: { to: string; visible: boolean }[]
+}) {
   const { routesByPath } = useRouter()
   const leaf = useMatches().at(-1)
   const locale = shell.user.locale === 'es' ? 'es' : 'en'
@@ -194,7 +199,8 @@ function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels:
       : undefined
     const label = segment === '$roleId' && segments[i] === 'new' ? labels.newRole
       : (dynamic && recordName()) || settingsLabel || (key && labels[key]) || labels.details
-    crumbs.push({ label: label!, href: parent ? href : undefined })
+    const section = sections.find((link) => link.to === route)
+    crumbs.push({ label: label!, href: parent && section?.visible !== false ? href : undefined })
   })
   return (
     <nav aria-label={labels.breadcrumb} className="mb-1 max-w-full text-sm">
@@ -252,7 +258,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const features = new Set(current?.features ?? [])
   const displayName = shell.user.displayName.trim() || shell.user.email
 
-  const visibleWorkspaceLinks = current
+  const workspaceSections = current
     ? [
         { to: '/workspaces/$workspaceId' as const, label: labels.home!, icon: HomeIcon, group: 0, visible: can('workspace:read') },
         { to: '/workspaces/$workspaceId/conversations' as const, label: labels.conversations!, icon: MessagesSquare, group: 0, visible: features.has('ai') },
@@ -265,8 +271,9 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         { to: '/workspaces/$workspaceId/scheduling' as const, label: labels.scheduling!, icon: Calendar, group: 2, visible: features.has('catalog') && (can('scheduling_resources:read') || can('scheduling_resources:create') || can('working_hours:update') || (can('scheduling_resources:update') && can('members:read'))) },
         { to: '/workspaces/$workspaceId/settings' as const, label: labels.settings!, icon: Settings, group: 3, visible: can('workspace:read') || can('workspace:export') || can('members:read') || can('audit:read') || can('exports:create') },
         // href is derived from the typed `to` template below (single source).
-      ].filter((link) => link.visible).map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
+      ].map((link) => ({ ...link, href: link.to.replace('$workspaceId', String(current.id)) }))
     : []
+  const visibleWorkspaceLinks = workspaceSections.filter((link) => link.visible)
   const workspaceId = current ? String(current.id) : ''
   const list = useMatch({ from: '/workspaces/$workspaceId/engagements/', shouldThrow: false })
   const [lastList, setLastList] = useState({ workspaceId: '', query: '' })
@@ -724,7 +731,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             ? <ActivityNavigation key={pathname} title={labels.money} items={money.tabs} money={money} locale={locale} pathname={pathname.replace(/\/$/, '')} />
           : engagementViews.some(view => view.href === pathname.replace(/\/$/, ''))
           ? <ActivityNavigation title={labels.engagements} locale={locale} pathname={pathname.replace(/\/$/, '')} items={engagementViews} />
-            : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} />}
+            : <Breadcrumbs shell={shell} labels={labels} pathname={pathname} sections={workspaceSections} />}
           <main id="main-content" tabIndex={-1} className={cn('w-full py-4 outline-none', wideContent ? 'px-1 lg:px-2' : 'mx-auto max-w-5xl')}>
             {children}
           </main>
