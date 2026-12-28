@@ -16,7 +16,9 @@
   #main-content table.w-full.text-left:not(.table-density-cells) :is(td,th) { padding: .75rem; }
   #main-content table { font-variant-numeric: tabular-nums; }
   .activity-navigation { container-type: inline-size; }
-  .section-links { max-height: min(55dvh, 28rem); }
+  .section-links {
+    max-height: min(55dvh, 28rem, calc(100dvh - 100% - var(--money-header-height, var(--topbar-h)) - 1rem));
+  }
   .activity-link {
     display: flex;
     align-items: center;
@@ -36,7 +38,6 @@
   @container (max-width: 20rem) {
     .activity-navigation > div { flex-wrap:wrap; }
   }
-  html:has(.activity-navigation) { scroll-padding-top: calc(var(--topbar-h) + 6rem); }
   .money-flows { container-type:inline-size; }
   .money-switch { display:none; }
   @container (max-width: 40rem) {
@@ -385,6 +386,12 @@ h3[tabindex="-1"]:focus-visible {
 }
 html {
   scroll-padding-top: calc(var(--topbar-h) + 8px);
+}
+html:has(.activity-navigation [name="money-menu"]) {
+  scroll-padding-top: calc(var(--money-nav-height, 105px) + 8px);
+  @media (width >= 40rem) {
+    scroll-padding-top: calc(var(--money-header-height, var(--topbar-h)) + var(--money-nav-height, 105px) + 8px);
+  }
 }
 h1,
 h2,

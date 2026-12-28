@@ -196,6 +196,23 @@ export function ActivityNavigation({
     : (es ? 'Explorar Dinero' : 'Explore Money'))
   const menu = useRef<HTMLElement>(null)
   useEffect(() => {
+    const header = document.querySelector('header')
+    const nav = menu.current
+    if (!money || !header || !nav) return
+    const style = document.documentElement.style
+    const observer = new ResizeObserver(() => {
+      style.setProperty('--money-header-height', header.offsetHeight + 'px')
+      style.setProperty('--money-nav-height', nav.offsetHeight + 'px')
+    })
+    observer.observe(header)
+    observer.observe(nav)
+    return () => {
+      observer.disconnect()
+      style.removeProperty('--money-header-height')
+      style.removeProperty('--money-nav-height')
+    }
+  }, [!!money])
+  useEffect(() => {
     const close = (event: Event) => {
       menu.current?.querySelectorAll('details[open]').forEach(detail => {
         if (!detail.contains(event.target as Node)) detail.removeAttribute('open')
@@ -223,7 +240,7 @@ export function ActivityNavigation({
       {item.label}
     </a>
   )
-  const showRecord = money && (money.actions.length || money.settlements.length) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
+  const showRecord = money && (money.actions.length > 0 || money.settlements.length > 0) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
   const dropdown = (label: string, groups: ReturnType<typeof moneyLinks>['groups']) => (
     <details name="money-menu" onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -247,13 +264,17 @@ export function ActivityNavigation({
   return (
     <nav
       ref={menu}
-      className="activity-navigation sticky top-0 z-20 bg-background sm:top-(--topbar-h) print:hidden"
+      className="activity-navigation sticky top-0 z-20 bg-background sm:top-[var(--money-header-height,var(--topbar-h))] print:hidden"
       aria-label={title}
     >
       <div className="flex flex-wrap items-center gap-2 border-b border-border py-1 text-sm font-medium">
         <div className="flex flex-wrap">{items.map(render)}</div>
-        {money && money.groups.length > 0 && dropdown(directory, money.groups)}
-        {showRecord ? <div className="ml-auto"><RecordMoney money={money} es={es} /></div> : null}
+        {money && (money.groups.length > 0 || showRecord) && (
+          <div className="flex grow items-center gap-2">
+            {money.groups.length > 0 && dropdown(directory, money.groups)}
+            {showRecord && <div className="ml-auto"><RecordMoney money={money} es={es} /></div>}
+          </div>
+        )}
       </div>
     </nav>
   )
