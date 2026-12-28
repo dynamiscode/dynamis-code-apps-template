@@ -1306,3 +1306,10 @@ Both reviewers rated tasks 163–164 at 10/10 for that path.
 168. After 167, check keyboard entry and narrow layout in both
      languages. Verify payment and permission gates and exact review
      of 90071992547409.93. Compare the generated experience.
+
+## Keyboard sign-in
+
+169. After 159, reproduce the accessibility smoke failure at the
+     login Tab sequence. Verify readiness before the interactive
+     keyboard journey. Keep every focus assertion and delayed-script
+     protection. Verify the full accessibility smoke command.
