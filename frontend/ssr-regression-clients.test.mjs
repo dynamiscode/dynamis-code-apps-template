@@ -76,6 +76,45 @@ after(async () => {
   await teardownHarness()
 })
 
+test('engagement draft works without client creation or engagement read access', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const id = db.prepare('SELECT workspace_id FROM workspace_members JOIN users ON users.id = user_id WHERE email = ?').get(member).workspace_id
+      runSql(db, `UPDATE workspace_roles SET grants = '[{"Permission":"workspace:read"},{"Permission":"clients:read"},{"Permission":"engagement_stages:read"},{"Permission":"engagements:create"}]' WHERE workspace_id = ? AND id = 'browser-member'`, id)
+      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", id)
+      return id
+    })
+    const [context, page] = await openTab(origin, member)
+    try {
+      const home = `${origin}/workspaces/${workspace}`
+      const create = `${home}/engagements/new`
+      const picker = page.locator('#engagement-client')
+      await go(page, create)
+      if (app === 'root') await picker.click()
+      await waitVisible(page, page.getByText('No clients are available. Ask a workspace administrator to add a client.'))
+      assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      await page.waitForURL(home)
+
+      const now = new Date().toISOString()
+      const client = withDb(dbPath, db => insertId(db, "INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Existing client', 1, ?, ?, (SELECT id FROM users WHERE email = ?)) RETURNING id", workspace, now, now, owner))
+      await go(page, create)
+      await page.locator('#engagement-name').fill('Restricted work')
+      await picker.click()
+      await waitVisible(page, page.getByRole('option', { name: 'Existing client' }))
+      assert.equal(await page.getByText('New client', { exact: true }).count(), 0)
+      await page.getByRole('option', { name: 'Existing client' }).click()
+      await page.getByRole('button', { name: 'Create engagement' }).click()
+      await page.waitForURL(home)
+      assert.equal(withDb(dbPath, db => db.prepare("SELECT client_id FROM engagements WHERE workspace_id = ? AND name = 'Restricted work'").get(workspace)?.client_id), client)
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('engagement draft survives panel dismissal until discarded', { timeout: 900_000 }, async () => {
   const app = process.env.DCS435_APP || 'root'
   const inline = app !== 'root'

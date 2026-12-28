@@ -20,6 +20,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
     name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
     noClients: 'There are no clients yet. Create a client before creating an engagement.',
+    askForClient: 'No clients are available. Ask a workspace administrator to add a client.',
     noClientMatches: 'No clients match your search.', newClient: 'New client',
     stage: 'Stage', selectStage: 'Select an open stage',
     noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
@@ -47,6 +48,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
     name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
     noClients: 'Aún no hay clientes. Crea un cliente antes de crear una gestión.',
+    askForClient: 'No hay clientes disponibles. Pide a un administrador del espacio de trabajo que añada un cliente.',
     noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
     stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
     noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
@@ -218,6 +220,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
   const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
+  const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
   const backHref = canRead ? engagementsPath : workspacePath
   const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
 
@@ -488,12 +491,12 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
                   <p role="status" className="mt-1 text-sm">{labels.noClientMatches}</p>
                 ) : (
                   <div className="mt-2">
-                    <p role="status" className="rounded-md border border-border bg-muted p-4">{labels.noClients}</p>
-                    <p className="mt-3">
+                    <p role="status" className="rounded-md border border-border bg-muted p-4">{canCreateClient ? labels.noClients : labels.askForClient}</p>
+                    {canCreateClient && <p className="mt-3">
                       <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={`${workspacePath}/clients/new`}>
                         {labels.newClient}
                       </a>
-                    </p>
+                    </p>}
                   </div>
                 )
               ) : null}
@@ -520,7 +523,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
                   <span id="engagement-client-search-loading" role="status" className="text-sm">{labels.loading}</span>
                 ) : null}
               </div>
-              <div className="mt-3">
+              {canCreateClient && <div className="mt-3">
                 <Button type="button" variant="outline" disabled={busy || quickBusy} aria-expanded={quickOpen} onClick={() => { setQuickOpen(!quickOpen); setQuickError(null) }}>{labels.newClient}</Button>
                 {quickOpen ? (
                   <div className="mt-3">
@@ -530,7 +533,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
                     <Button type="button" disabled={busy || quickBusy} onClick={() => void createClient()}>{quickBusy ? labels.saving : labels.createClient}</Button>
                   </div>
                 ) : null}
-              </div>
+              </div>}
               {hasPrev || hasNext ? (
                 <nav aria-label={labels.pages} className="mt-3 flex flex-wrap gap-2">
                   {hasPrev ? (

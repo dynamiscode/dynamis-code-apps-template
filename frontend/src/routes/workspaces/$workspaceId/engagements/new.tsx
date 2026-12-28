@@ -31,6 +31,7 @@ const LABELS = withCommonLabels({
   create: 'Create engagement', title: 'Engagements', back: 'Back to engagements',
   name: 'Name', client: 'Client', chooseClient: 'Choose a client', searchClients: 'Search clients',
   noClients: 'There are no clients yet. Create a client before creating engagements.',
+  askForClient: 'No clients are available. Ask a workspace administrator to add a client.',
   noClientMatches: 'No clients match your search.', newClient: 'New client',
   stage: 'Stage', selectStage: 'Select an open stage',
   noOpenStage: 'The workspace has no open stage.', setupStages: 'Set up stages',
@@ -59,6 +60,7 @@ const LABELS = withCommonLabels({
   create: 'Crear gestión', title: 'Gestiones', back: 'Volver a gestiones',
   name: 'Nombre', client: 'Cliente', chooseClient: 'Elige un cliente', searchClients: 'Buscar clientes',
   noClients: 'Aún no hay clientes. Crea un cliente antes de crear gestiones.',
+  askForClient: 'No hay clientes disponibles. Pide a un administrador del espacio de trabajo que añada un cliente.',
   noClientMatches: 'Ningún cliente coincide con la búsqueda.', newClient: 'Nuevo cliente',
   stage: 'Etapa', selectStage: 'Selecciona una etapa abierta',
   noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.', setupStages: 'Configurar etapas',
@@ -194,6 +196,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
   const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
+  const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
   const backHref = canRead ? engagementsPath : workspacePath
   const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
   const serverStages = data.status === 'ok' ? data.stages : []
@@ -490,12 +493,12 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
                       aria-describedby={fieldErrors.client ? 'engagement-client-error' : undefined}
                       triggerLabel={labels.searchClients}
                       clearLabel={labels.clearClient}
-                      emptyMessage={clientQuery.trim() ? labels.noClientMatches : labels.noClients}
+                      emptyMessage={clientQuery.trim() ? labels.noClientMatches : canCreateClient ? labels.noClients : labels.askForClient}
                       loadingMessage={labels.loading}
                       loadErrorMessage={labels.failure}
                       className={FIELD_CLASS}
                       error={Boolean(fieldErrors.client)}
-                      footer={(
+                      footer={canCreateClient && (
                         <button
                           type="button"
                           disabled={busy}
@@ -571,7 +574,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           </form>
         </div>
       </section>
-      <NewClientDialog
+      {canCreateClient && <NewClientDialog
         open={newClientOpen}
         parentDraft={{ dirty, labels }}
         onClose={() => setNewClientOpen(false)}
@@ -587,7 +590,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           form.setFieldValue('clientId', option.id)
           setFieldErrors((current) => { const next = { ...current }; delete next.client; return next })
         }}
-      />
+      />}
     </div>
   )
 }
