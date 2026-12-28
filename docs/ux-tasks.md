@@ -436,3 +436,18 @@ switches and a failed list refresh still need browser evidence for task 38.
   client return action. The link check adds one request for client context.
   Test a scoped reader, a foreign workspace ID and generated booking
   dismissal separately.
+
+## Inventory follow-through
+
+67. After 61, separate confirmed stock changes from refresh errors. A
+    failed read after enabling or adjusting stock must leave success visible,
+    explain that the displayed count may be stale and offer a read-only
+    refresh. Verify a failed then successful refresh sends only one write.
+68. After 61, check in-flight edits across enable, adjustment, sale,
+    consumption, purchase and cost entry. While reviewing or saving, prevent
+    a changed field from diverging from the submitted values. Verify rejection
+    restores editing without erasing the original item, date or quantity.
+69. After 62, exercise permission loss between response loss and verification.
+    Keep an unverified change distinct from a rejected change. Recheck the
+    same request after restoring access. Inspect stock and related financial
+    records for duplicate effects. Cover both main and generated Inventory.
