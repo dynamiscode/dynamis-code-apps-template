@@ -64,6 +64,29 @@ and desktop views with long labels, empty sections and populated rows. Check
 column changes, comparison, exact amounts, actions and return. Mark untested
 paths pending.
 
+## Forms that change with a choice
+
+Apply these checks to new forms and fixes in both the app and its starter.
+
+- Keep the subject and required decision visible. For a short set of
+  mutually exclusive choices, use one labelled radio group. Reveal only
+  fields needed by the chosen path. See [Microsoft Fluent radio groups](https://fluent2.microsoft.design/components/web/react/core/radiogroup/usage)
+  and [IBM Carbon forms](https://www.carbondesignsystem.com/building-blocks/core/patterns/forms).
+- Keep inactive values in the local draft for switching back. Exclude
+  them from validation, review and submission. Changing the choice after
+  review requires a fresh preview. Check both directions with filled fields.
+- Use the shared field components where possible. Apply `NATIVE_FIELD_CLASS`
+  to standalone native text inputs and selects that need the standard form
+  treatment. `FIELD_CLASS` only sizes controls. Check empty, focused, invalid
+  and disabled states in both themes. Avoid double borders on composed fields.
+- Lock the reviewed values while saving. After a lost response, keep the
+  original request and identifier for verification. A later access denial
+  cannot establish whether the earlier write committed. After confirmed
+  success, retry a failed read without submitting the change again.
+- Test with the response dropped after commit. Close, reopen, lose access,
+  restore access and verify the actual record and every related effect once.
+  State whether drafts survive route changes, reload and workspace switches.
+
 ## Choose by task
 
 | Need | First choice | Escalate when |
