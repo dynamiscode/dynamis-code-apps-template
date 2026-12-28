@@ -690,10 +690,8 @@ for (const app of ['root', 'generated-finance']) {
           const section = page.locator('section').filter({ has: page.getByRole('heading', { name: source.heading, exact: true }) })
           const link = section.getByRole('link', { name: new RegExp(source.name) })
           await link.waitFor({ state: 'visible', timeout: 15000 })
-          if (app === 'root') {
-            const table = section.getByRole('table', { name: source.heading })
-            assert.ok(await table.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), `${source.heading} requires horizontal scrolling`)
-          }
+          const table = section.getByRole('table', { name: source.heading })
+          assert.ok(await table.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), `${source.heading} requires horizontal scrolling`)
           if (source.detail) assert.ok((await link.innerText()).includes(source.detail), `${source.heading} link lacks source detail`)
           const href = new URL(await link.getAttribute('href'), origin)
           assert.equal(href.pathname, source.path, `${source.heading} links to the wrong record`)
@@ -1671,17 +1669,19 @@ for (const app of ['root', 'generated-finance']) {
         if (app === 'root') {
           assert.equal(await page.getByRole('button', { name: /^Columns:/ }).count(), 3, 'only populated position sections should offer columns')
           assert.equal(await cardExpenses.getByRole('button', { name: /^Columns:/ }).count(), 1)
-          const charges = cardExpenses.getByRole('table', { name: /Card interest and fees/ })
-          assert.ok(await charges.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), 'card fees require horizontal scrolling')
-          const compare = cardExpenses.getByRole('button', { name: /Compare in table/ })
-          await compare.click()
-          assert.equal(await compare.getAttribute('aria-pressed'), 'true')
-          await compare.click()
-          const feeCard = charges.getByRole('link', { name: 'Statement card' })
-          assert.equal(new URL(await feeCard.getAttribute('href'), origin).href, `${cardURL}?positionAsOf=2020-01-03`)
-          await feeCard.click()
-          await page.getByRole('link', { name: 'Back to financial position' }).click()
-          await wait(page, `location.pathname.endsWith('/finance/position') && document.querySelector('input[name="asOf"]')?.value === '2020-01-03'`, 'fee return lost the report date')
+        }
+        const charges = cardExpenses.getByRole('table', { name: /Card interest and fees/ })
+        assert.ok(await charges.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), 'card fees require horizontal scrolling')
+        const compare = cardExpenses.getByRole('button', { name: /Compare in table/ })
+        await compare.click()
+        assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+        await compare.click()
+        const feeCard = charges.getByRole('link', { name: 'Statement card' })
+        assert.equal(new URL(await feeCard.getAttribute('href'), origin).href, `${cardURL}?positionAsOf=2020-01-03`)
+        await feeCard.click()
+        await page.getByRole('link', { name: 'Back to financial position' }).click()
+        await wait(page, `location.pathname.endsWith('/finance/position') && document.querySelector('input[name="asOf"]')?.value === '2020-01-03'`, 'fee return lost the report date')
+        if (app === 'root') {
           const balances = page.getByRole('table', { name: 'Account balances' })
           const currency = balances.getByRole('columnheader', { name: 'Currency' })
           await currency.waitFor({ state: 'attached' })
@@ -3132,29 +3132,30 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(reportText, /Scheduled payments are shown separately from full principal/)
         assert.match(reportText, /2024-11-30.*2024-12-07/)
         await assertNoOverflow(page, 'obligations report overflows at 320px')
-        if (app === 'root') {
-          for (const locale of ['es', 'en']) {
-            run(db, 'UPDATE users SET locale = ? WHERE email = ?', locale, owner)
-            await page.reload()
-            await page.getByRole('heading', { name: locale === 'es' ? 'Obligaciones a la fecha de corte' : 'Obligations at cutoff' }).waitFor()
-            for (const width of [360, 1440]) {
-              await page.setViewportSize({ width, height: 900 })
-              await page.evaluate(() => document.fonts.ready)
-              const tables = page.locator('main table')
-              assert.equal(await tables.count(), 6)
-              assert.deepEqual(await tables.evaluateAll(nodes => nodes.filter(table =>
-                table.parentElement.scrollWidth > table.parentElement.clientWidth
-              ).map(table => table.ariaLabel)), [], `sideways scrolling at ${width}px (${locale})`)
-            }
+        for (const locale of ['es', 'en']) {
+          run(db, 'UPDATE users SET locale = ? WHERE email = ?', locale, owner)
+          await page.reload()
+          await page.getByRole('heading', { name: locale === 'es' ? 'Obligaciones a la fecha de corte' : 'Obligations at cutoff' }).waitFor()
+          for (const width of [360, 1440]) {
+            await page.setViewportSize({ width, height: 900 })
+            await page.evaluate(() => document.fonts.ready)
+            const tables = page.locator('main table')
+            assert.equal(await tables.count(), 6)
+            assert.deepEqual(await tables.evaluateAll(nodes => nodes.filter(table =>
+              table.parentElement.scrollWidth > table.parentElement.clientWidth
+            ).map(table => table.ariaLabel)), [], `sideways scrolling at ${width}px (${locale})`)
           }
-          await page.setViewportSize({ width: 320, height: 800 })
-          const compare = page.getByRole('button', { name: 'Compare in table: Upcoming amounts due · USD' })
-          await hydrated(page, 'button[aria-label="Compare in table: Upcoming amounts due · USD"]')
-          await compare.focus()
-          await page.keyboard.press('Enter')
-          await page.locator('button[aria-pressed=true]').filter({ hasText: 'Compare in table' }).waitFor()
-          await page.keyboard.press('Space')
-          const upcoming = page.getByRole('table', { name: 'Upcoming amounts due · USD' })
+        }
+        await page.setViewportSize({ width: 320, height: 800 })
+        const compare = page.getByRole('button', { name: 'Compare in table: Upcoming amounts due · USD' })
+        await hydrated(page, 'button[aria-label="Compare in table: Upcoming amounts due · USD"]')
+        await compare.focus()
+        await page.keyboard.press('Enter')
+        await page.locator('button[aria-pressed=true]').filter({ hasText: 'Compare in table' }).waitFor()
+        await page.keyboard.press('Space')
+        const upcoming = page.getByRole('table', { name: 'Upcoming amounts due · USD' })
+        assert.match(await upcoming.locator('tfoot').innerText(), /480\.00 USD/)
+        if (app === 'root') {
           await page.getByRole('button', { name: 'Columns: Upcoming amounts due' }).click()
           await page.getByRole('button', { name: 'Move up: Scheduled amount' }).click()
           await wait(page, `document.querySelector('main tfoot th')?.colSpan === 2`, 'scheduled total did not follow reordered column')

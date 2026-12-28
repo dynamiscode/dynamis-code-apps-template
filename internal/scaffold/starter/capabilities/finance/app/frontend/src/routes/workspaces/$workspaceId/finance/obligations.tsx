@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadObligations } from '../../../../server/finance-obligations'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 import { buttonVariants } from '../../../../components/ui/button'
+import { ResponsiveRow, ResponsiveTable } from '../../../../components/ResponsiveTable'
 
 const searchSchema = z.object({ cutoff: z.string().optional().catch(undefined) })
 
@@ -62,6 +64,39 @@ function ObligationsPage() {
   const totalRows = [...totals.values()].sort((a, b) => a.currency.localeCompare(b.currency))
   const empty = data !== null && data.supplierBills.length === 0 && data.cardDebt.length === 0 && data.loans.length === 0 && data.upcoming.length === 0
   const laterPayments = (group: { currency: string; decimals: number }, payments: { effectiveOn: string; amountMinor: string; kind: string }[]) => payments.map((payment, index) => <p key={`${payment.kind}-${payment.effectiveOn}-${index}`}>{t('Later', 'Posterior')} {laterKind(payment.kind).toLowerCase()} · {payment.effectiveOn} · {formatExactMinor(payment.amountMinor, group.decimals, locale)} {group.currency}</p>)
+  const totalColumns = [
+    { key: 'currency', label: t('Currency', 'Moneda') },
+    { key: 'bills', label: t('Supplier bills', 'Facturas de proveedores') },
+    { key: 'cards', label: t('Card debt', 'Deuda de tarjetas') },
+    { key: 'loans', label: t('Loans', 'Préstamos') },
+    { key: 'total', label: t('Total', 'Total') },
+  ]
+  const supplierBillColumns = [
+    { key: 'source', label: t('Source record', 'Registro de origen') },
+    { key: 'effectiveOn', label: t('Effective date', 'Fecha efectiva') },
+    { key: 'dueOn', label: t('Due date', 'Vencimiento') },
+    { key: 'amount', label: t('Amount', 'Importe') },
+    { key: 'status', label: t('Status', 'Estado') },
+  ]
+  const cardDebtColumns = [
+    { key: 'source', label: t('Source record', 'Registro de origen') },
+    { key: 'effectiveOn', label: t('Effective date', 'Fecha efectiva') },
+    { key: 'amount', label: t('Amount', 'Importe') },
+    { key: 'status', label: t('Status', 'Estado') },
+  ]
+  const loanColumns = [
+    { key: 'source', label: t('Source record', 'Registro de origen') },
+    { key: 'effectiveOn', label: t('Effective date', 'Fecha efectiva') },
+    { key: 'principal', label: t('Principal outstanding', 'Principal pendiente') },
+    { key: 'status', label: t('Status', 'Estado') },
+  ]
+  const upcomingColumns = [
+    { key: 'source', label: t('Source record', 'Registro de origen') },
+    { key: 'dueOn', label: t('Due date', 'Vencimiento') },
+    { key: 'kind', label: t('Kind', 'Tipo') },
+    { key: 'scheduled', label: t('Scheduled amount', 'Importe previsto') },
+    { key: 'principal', label: t('Full principal', 'Principal total') },
+  ]
   return <div className="space-y-6">
     <h1 className="text-2xl font-bold">{t('Obligations at cutoff', 'Obligaciones a la fecha de corte')}</h1>
     <p>{t('Outstanding supplier bills, card debt and loans at an inclusive workspace-local cutoff. Later payments are labeled and do not change the historical amount. This report does not verify bank settlement.', 'Facturas de proveedores pendientes, deuda de tarjetas y préstamos a una fecha de corte local e inclusiva. Los pagos posteriores se etiquetan y no cambian el importe histórico. Este informe no verifica la liquidación bancaria.')}</p>
@@ -77,25 +112,36 @@ function ObligationsPage() {
       {totalRows.length > 0 && <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Debt at cutoff by currency', 'Deuda a la fecha de corte por moneda')}</h2>
         <p>{t('Currencies are never combined or converted.', 'Las monedas nunca se combinan ni convierten.')}</p>
-        <div className="overflow-x-auto"><table className="w-full text-left">
-          <thead><tr><th scope="col">{t('Currency', 'Moneda')}</th><th scope="col">{t('Supplier bills', 'Facturas de proveedores')}</th><th scope="col">{t('Card debt', 'Deuda de tarjetas')}</th><th scope="col">{t('Loans', 'Préstamos')}</th><th scope="col">{t('Total', 'Total')}</th></tr></thead>
-          <tbody>{totalRows.map(row => <tr key={row.currency}><th scope="row">{row.currency}</th><td>{formatExactMinor(row.bills.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor(row.cards.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor(row.loans.toString(), row.decimals, locale)} {row.currency}</td><td>{formatExactMinor((row.bills + row.cards + row.loans).toString(), row.decimals, locale)} {row.currency}</td></tr>)}</tbody>
-        </table></div>
+        <ResponsiveTable name={t('Debt at cutoff by currency', 'Deuda a la fecha de corte por moneda')} columns={totalColumns}>
+          {totalRows.map(row => {
+            const cells: Record<string, ReactNode> = {
+              currency: row.currency,
+              bills: <>{formatExactMinor(row.bills.toString(), row.decimals, locale)} {row.currency}</>,
+              cards: <>{formatExactMinor(row.cards.toString(), row.decimals, locale)} {row.currency}</>,
+              loans: <>{formatExactMinor(row.loans.toString(), row.decimals, locale)} {row.currency}</>,
+              total: <>{formatExactMinor((row.bills + row.cards + row.loans).toString(), row.decimals, locale)} {row.currency}</>,
+            }
+            return <ResponsiveRow key={row.currency} columns={totalColumns} cells={cells} rowHeader="currency" numeric={['bills', 'cards', 'loans', 'total']} />
+          })}
+        </ResponsiveTable>
       </section>}
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Supplier bills', 'Facturas de proveedores')}</h2>
         {data.supplierBills.length === 0 ? <p>{t('No outstanding supplier bills at this cutoff.', 'No hay facturas de proveedores pendientes en esta fecha de corte.')}</p> : data.supplierBills.map(group => <section key={group.currency} className="space-y-2">
           <h3 className="font-semibold">{group.currency}</h3>
           <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
-          <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Due date', 'Vencimiento')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
-            <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('payables', item.id, 'record-payment')}>{item.supplierName}{item.documentNumber ? ` · ${item.documentNumber}` : ''}</a></td>
-              <td>{item.effectiveOn}</td><td>{item.dueOn}</td>
-              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
-              <td><p>{item.settledAfterCutoff ? `${t('Settled after cutoff', 'Saldada después de la fecha de corte')}${item.settledOn ? ` · ${item.settledOn}` : ''}` : item.status === 'overdue' ? t('Overdue', 'Vencida') : t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
-            </tr>)}</tbody>
-          </table></div>
+          <ResponsiveTable name={t('Supplier bills', 'Facturas de proveedores') + ' · ' + group.currency} columns={supplierBillColumns}>
+            {group.items.map(item => {
+              const cells: Record<string, ReactNode> = {
+                source: <a href={sourceLink('payables', item.id, 'record-payment')}>{item.supplierName}{item.documentNumber ? ` · ${item.documentNumber}` : ''}</a>,
+                effectiveOn: item.effectiveOn,
+                dueOn: item.dueOn,
+                amount: <>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</>,
+                status: <><p>{item.settledAfterCutoff ? `${t('Settled after cutoff', 'Saldada después de la fecha de corte')}${item.settledOn ? ` · ${item.settledOn}` : ''}` : item.status === 'overdue' ? t('Overdue', 'Vencida') : t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</>,
+              }
+              return <ResponsiveRow key={item.id} columns={supplierBillColumns} cells={cells} rowHeader="source" numeric={['amount']} />
+            })}
+          </ResponsiveTable>
         </section>)}
       </section>
       <section className="space-y-3">
@@ -103,15 +149,17 @@ function ObligationsPage() {
         {data.cardDebt.length === 0 ? <p>{t('No card debt at this cutoff.', 'No hay deuda de tarjetas en esta fecha de corte.')}</p> : data.cardDebt.map(group => <section key={group.currency} className="space-y-2">
           <h3 className="font-semibold">{group.currency}</h3>
           <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
-          <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Amount', 'Importe')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
-            <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('cards', item.id, 'record-card-payment')}>{item.name}</a></td>
-              <td>{item.effectiveOn}</td>
-              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
-              <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
-            </tr>)}</tbody>
-          </table></div>
+          <ResponsiveTable name={t('Card debt', 'Deuda de tarjetas') + ' · ' + group.currency} columns={cardDebtColumns}>
+            {group.items.map(item => {
+              const cells: Record<string, ReactNode> = {
+                source: <a href={sourceLink('cards', item.id, 'record-card-payment')}>{item.name}</a>,
+                effectiveOn: item.effectiveOn,
+                amount: <>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</>,
+                status: <><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</>,
+              }
+              return <ResponsiveRow key={item.id} columns={cardDebtColumns} cells={cells} rowHeader="source" numeric={['amount']} />
+            })}
+          </ResponsiveTable>
         </section>)}
       </section>
       <section className="space-y-3">
@@ -119,15 +167,17 @@ function ObligationsPage() {
         {data.loans.length === 0 ? <p>{t('No loans at this cutoff.', 'No hay préstamos en esta fecha de corte.')}</p> : data.loans.map(group => <section key={group.currency} className="space-y-2">
           <h3 className="font-semibold">{group.currency}</h3>
           <p>{t('Total', 'Total')}: {formatExactMinor(group.amountMinor, group.decimals, locale)} {group.currency}</p>
-          <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Effective date', 'Fecha efectiva')}</th><th scope="col">{t('Principal outstanding', 'Principal pendiente')}</th><th scope="col">{t('Status', 'Estado')}</th></tr></thead>
-            <tbody>{group.items.map(item => <tr key={item.id}>
-              <td><a href={sourceLink('debts', item.id, 'record-principal-repayment')}>{item.counterparty}</a></td>
-              <td>{item.effectiveOn}</td>
-              <td>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</td>
-              <td><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</td>
-            </tr>)}</tbody>
-          </table></div>
+          <ResponsiveTable name={t('Loans', 'Préstamos') + ' · ' + group.currency} columns={loanColumns}>
+            {group.items.map(item => {
+              const cells: Record<string, ReactNode> = {
+                source: <a href={sourceLink('debts', item.id, 'record-principal-repayment')}>{item.counterparty}</a>,
+                effectiveOn: item.effectiveOn,
+                principal: <>{formatExactMinor(item.amountMinor, group.decimals, locale)} {group.currency}</>,
+                status: <><p>{t('Outstanding', 'Pendiente')}</p>{laterPayments(group, item.laterPayments)}</>,
+              }
+              return <ResponsiveRow key={item.id} columns={loanColumns} cells={cells} rowHeader="source" numeric={['principal']} />
+            })}
+          </ResponsiveTable>
         </section>)}
       </section>
       <section className="space-y-3">
@@ -135,21 +185,22 @@ function ObligationsPage() {
         <p>{t('Due from', 'Vencen desde')} {data.cutoff} {t('through', 'hasta')} {data.upcomingThrough} ({t('inclusive', 'inclusivo')}). {t('Scheduled payments are shown separately from full principal.', 'Los pagos previstos se muestran por separado del principal total.')}</p>
         {data.upcoming.length === 0 ? <p>{t('No amounts due in this window.', 'No hay importes pendientes en esta ventana.')}</p> : data.upcoming.map(group => <section key={group.currency} className="space-y-2">
           <h3 className="font-semibold">{group.currency}</h3>
-          <div className="overflow-x-auto"><table className="w-full text-left">
-            <thead><tr><th scope="col">{t('Due date', 'Vencimiento')}</th><th scope="col">{t('Source record', 'Registro de origen')}</th><th scope="col">{t('Kind', 'Tipo')}</th><th scope="col">{t('Scheduled amount', 'Importe previsto')}</th><th scope="col">{t('Full principal', 'Principal total')}</th></tr></thead>
-            <tbody>{group.items.map(item => {
+          <ResponsiveTable name={t('Upcoming amounts due', 'Importes próximos a vencer') + ' · ' + group.currency} columns={upcomingColumns} footer={
+            <tfoot><tr><th scope="row" colSpan={3}>{t('Total scheduled', 'Total previsto')}</th><td className="text-right">{formatExactMinor(group.scheduledMinor, group.decimals, locale)} {group.currency}</td><td></td></tr></tfoot>
+          }>
+            {group.items.map(item => {
               const section = item.kind === 'supplier_bill' ? 'payables' : item.kind === 'card_statement' ? 'cards' : 'debts'
               const anchor = section === 'payables' ? 'record-payment' : section === 'cards' ? 'record-card-payment' : 'record-principal-repayment'
-              return <tr key={`${item.kind}-${item.sourceId}-${item.installmentId ?? ''}-${item.dueOn}`}>
-                <td>{item.dueOn}</td>
-                <td><a href={sourceLink(section, item.sourceId, anchor)}>{item.name}{item.documentNumber ? ` · ${item.documentNumber}` : ''}{item.reference ? ` · ${item.reference}` : ''}{item.installmentId ? ` · ${t('Installment', 'Cuota')} ${item.installmentId}` : ''}</a></td>
-                <td>{upcomingKind(item.kind)}</td>
-                <td>{formatExactMinor(item.scheduledMinor, group.decimals, locale)} {group.currency}</td>
-                <td>{formatExactMinor(item.principalMinor, group.decimals, locale)} {group.currency}</td>
-              </tr>
-            })}</tbody>
-            <tfoot><tr><th scope="row" colSpan={3}>{t('Total scheduled', 'Total previsto')}</th><td>{formatExactMinor(group.scheduledMinor, group.decimals, locale)} {group.currency}</td><td></td></tr></tfoot>
-          </table></div>
+              const cells: Record<string, ReactNode> = {
+                dueOn: item.dueOn,
+                source: <a href={sourceLink(section, item.sourceId, anchor)}>{item.name}{item.documentNumber ? ` · ${item.documentNumber}` : ''}{item.reference ? ` · ${item.reference}` : ''}{item.installmentId ? ` · ${t('Installment', 'Cuota')} ${item.installmentId}` : ''}</a>,
+                kind: upcomingKind(item.kind),
+                scheduled: <>{formatExactMinor(item.scheduledMinor, group.decimals, locale)} {group.currency}</>,
+                principal: <>{formatExactMinor(item.principalMinor, group.decimals, locale)} {group.currency}</>,
+              }
+              return <ResponsiveRow key={`${item.kind}-${item.sourceId}-${item.installmentId ?? ''}-${item.dueOn}`} columns={upcomingColumns} cells={cells} rowHeader="source" numeric={['scheduled', 'principal']} />
+            })}
+          </ResponsiveTable>
         </section>)}
       </section>
     </>}
