@@ -1,3 +1,4 @@
+import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -53,6 +54,14 @@ function AccountPage() {
   const [refreshing, setRefreshing] = useState(false)
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
+  const movementColumns = [
+    { key: 'date', label: es ? 'Fecha' : 'Date' },
+    { key: 'source', label: es ? 'Origen' : 'Source' },
+    { key: 'concept', label: es ? 'Concepto' : 'Concept' },
+    { key: 'category', label: es ? 'Categoría' : 'Category' },
+    { key: 'amount', label: es ? 'Importe' : 'Amount' },
+    { key: 'actions', label: es ? 'Acciones' : 'Actions' },
+  ]
   const openTransfer = (trigger: TransferTrigger) => { setTransferTrigger(trigger); setMovementTrigger(null); setPanelKey(previous => previous + 1) }
   const onMovementSaved = async () => {
     setMovementTrigger(null)
@@ -82,8 +91,32 @@ function AccountPage() {
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo actual' : 'Current balance'}</dt><dd>{account.balance}</dd><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd><dt>{es ? 'Referencia de respaldo' : 'Support reference'}</dt><dd>{account.openingReference}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />
-    <section id="movements"><h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2><div className="overflow-x-auto"><table className="w-full text-left"><thead><tr><th>{es ? 'Fecha' : 'Date'}</th><th>{es ? 'Origen' : 'Source'}</th><th>{es ? 'Concepto' : 'Concept'}</th><th>{es ? 'Categoría' : 'Category'}</th><th>{es ? 'Importe' : 'Amount'}</th><th>{es ? 'Acciones' : 'Actions'}</th></tr></thead><tbody>{movements.map(movement => <tr id={`movement-${movement.id}`} key={movement.id}><td>{movement.date}</td><td>{movement.transferId ? (es ? 'Transferencia' : 'Transfer') : movement.sourceType === 'opening' ? (es ? 'Saldo inicial' : 'Opening balance') : movement.sourceType === 'provider_settlement' && movement.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</a> : movement.sourceType}{movement.originalMovementId && <span> {movements.some(original => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span>}</td><td>{movement.description}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</td><td>{movement.category}</td><td>{movement.amount}</td><td>{movement.transactionId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</a>}{movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</a>}{movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}{canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}{canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}</td></tr>)}</tbody></table></div></section>
-    {canUpdate && csrf && <AccountUpdateSection workspaceId={Number(workspaceId)} accountId={accountId} csrf={csrf} operationKey={result.operationKey} account={account} locale={locale} onSaved={onAccountSaved} />}
+    <section id="movements">
+      <h2 className="text-xl font-semibold">{es ? 'Movimientos' : 'Movements'}</h2>
+      {movements.length === 0 ? <p>{es ? 'No hay movimientos todavía.' : 'No movements yet.'}</p> : <>
+        <ResponsiveTable name={es ? 'Movimientos' : 'Movements'} columns={movementColumns}>
+          {movements.map((movement) => {
+            const cells = {
+              date: movement.date,
+              source: movement.transferId ? (es ? 'Transferencia' : 'Transfer') : movement.sourceType === 'opening' ? (es ? 'Saldo inicial' : 'Opening balance') : movement.sourceType === 'provider_settlement' && movement.settlementId ? <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(movement.settlementId)}${search.positionAsOf ? `?${new URLSearchParams({ positionAsOf: search.positionAsOf })}` : ''}`}>{es ? 'Liquidación bancaria' : 'Bank settlement'}</a> : movement.sourceType,
+              concept: <>{movement.description || `${es ? 'Movimiento' : 'Movement'} #${movement.id}`}{movement.counterparty && <p>{es ? 'Contraparte' : 'Counterparty'}: {movement.counterparty}</p>}{movement.reference && <p>{es ? 'Referencia (solo texto)' : 'Reference (text only)'}: {movement.reference}</p>}{movement.reason && <p>{es ? 'Motivo' : 'Reason'}: {movement.reason}</p>}</>,
+              category: movement.category,
+              amount: movement.amount,
+              actions: <div className="flex flex-wrap items-center gap-2 [&_a]:underline [&_button]:h-auto [&_button]:whitespace-normal">
+                {movement.originalMovementId ? <span> {movements.some((original) => original.id === movement.originalMovementId) ? <a href={`#movement-${encodeURIComponent(movement.originalMovementId)}`}>{es ? 'Ver movimiento original' : 'View original movement'}</a> : <span>{es ? 'Movimiento original' : 'Original movement'}: {movement.originalMovementId}</span>}</span> : null}
+                {movement.transactionId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/transactions?details=${encodeURIComponent(movement.transactionId)}`}>{es ? 'Ver transacción' : 'View transaction'}</a>}
+                {movement.transferId && movement.counterpartAccountId && movement.counterpartMovementId && <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(movement.counterpartAccountId)}#movement-${encodeURIComponent(movement.counterpartMovementId)}`}>{es ? 'Ver otro movimiento' : 'View other movement'}</a>}
+                {movement.corrected && <span>{es ? ' Corregido' : ' Corrected'}</span>}
+                {canCorrectTransfer && csrf && movement.transferId && movement.direction === 'out' && !movement.originalMovementId && !movement.corrected && <Button type="button" variant="outline" name="transferAction" value="start-correction" onClick={() => openTransfer({ transferId: movement.transferId, destinationAccountId: movement.counterpartAccountId })}>{es ? 'Corregir transferencia' : 'Correct transfer'}</Button>}
+                {canCorrect && csrf && movement.sourceType === 'direct' && !movement.corrected && <Button type="button" variant="outline" name="movementAction" value="start-correction" onClick={() => openMovement({ movementId: movement.id })}>{es ? 'Corregir' : 'Correct'}</Button>}
+              </div>,
+            }
+            return <ResponsiveRow key={movement.id} id={`movement-${movement.id}`} columns={movementColumns}
+              cells={cells} rowHeader="concept" numeric={['amount']} />
+          })}
+        </ResponsiveTable>
+      </>}
+    </section>
   </div>
 }
 

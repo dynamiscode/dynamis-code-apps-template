@@ -1,3 +1,4 @@
+import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { useEffect, useState } from 'react'
 import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
@@ -72,15 +73,17 @@ function AccountsPage() {
           onColumnsChange={setColumns}
         />
       </div>}
-      <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr>{visibleColumns.map((column) => <th key={column.key}>{column.label}</th>)}</tr></thead><tbody>{result.data.accounts.map(account => {
-        const cells = {
-          name: <Link href={`${base}/${encodeURIComponent(account.id)}${context}`}>{account.name}</Link>,
-          currency: account.currency,
-          balance: account.balance,
-          status: account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active'),
-        }
-        return <tr key={account.id}>{visibleColumns.map((column) => <td key={column.key}>{cells[column.key as keyof typeof cells]}</td>)}</tr>
-      })}</tbody></table></div>
+      <ResponsiveTable name={es ? 'Cuentas' : 'Accounts'} columns={visibleColumns}>
+        {result.data.accounts.map(account => {
+          const cells = {
+            name: <Link href={`${base}/${encodeURIComponent(account.id)}${context}`}>{account.name}</Link>,
+            currency: account.currency,
+            balance: account.balance,
+            status: account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active'),
+          }
+          return <ResponsiveRow key={account.id} columns={visibleColumns} cells={cells} rowHeader="name" numeric={['balance']} />
+        })}
+      </ResponsiveTable>
     </>}
     {result.data.canRead && (result.data.page > 1 || result.data.hasNext) && <nav aria-label={es ? 'Páginas de cuentas' : 'Account pages'} className="flex gap-4">{result.data.page > 1 && <Link href={`${base}?${new URLSearchParams({ ...(archived ? { archived: '1' } : {}), page: String(result.data.page - 1) })}`}>{es ? 'Anterior' : 'Previous'}</Link>}<span>{es ? 'Página' : 'Page'} {result.data.page}</span>{result.data.hasNext && <Link href={`${base}?${new URLSearchParams({ ...(archived ? { archived: '1' } : {}), page: String(result.data.page + 1) })}`}>{es ? 'Siguiente' : 'Next'}</Link>}</nav>}
   </div>

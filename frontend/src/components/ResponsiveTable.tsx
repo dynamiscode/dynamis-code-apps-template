@@ -29,13 +29,14 @@ export function ResponsiveTable({ name, columns, children, footer }: {
   </div>
 }
 
-export function ResponsiveRow({ columns, cells, rowHeader, numeric = [] }: {
+export function ResponsiveRow({ id, columns, cells, rowHeader, numeric = [] }: {
+  id?: string
   columns: Columns
   cells: Record<string, ReactNode>
   rowHeader: string
   numeric?: string[]
 }) {
-  return <tr role="row">{columns.map(({ key, label }) => key === rowHeader
+  return <tr id={id} role="row">{columns.map(({ key, label }) => key === rowHeader
     ? <th role="rowheader" scope="row" key={key}>{cells[key]}</th>
     : <td role="cell" key={key} className={numeric.includes(key) ? 'text-right' : undefined}>
         <span aria-hidden="true" className="hidden text-left text-sm">{label}</span>
