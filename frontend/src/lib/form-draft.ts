@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
 
 // Session-scoped draft preservation for plain string-field forms (P25):
 // values persist in sessionStorage so a typed entry survives a session
@@ -41,16 +41,16 @@ export function useFormDraft({ storageKey, values, apply }: {
 }): boolean {
   const [restored, setRestored] = useState(false)
   const [readyKey, setReadyKey] = useState<string | null>(null)
-  const applyRef = useRef(apply)
-  applyRef.current = apply
+  const restore = useEffectEvent((key: string | null) => {
+    const draft = key ? readStringDraft(key) : null
+    const next = Object.fromEntries(Object.keys(values).map(name => [name, draft?.[name] ?? '']))
+    apply(next)
+    setRestored(Object.values(next).some(Boolean))
+  })
 
-  useEffect(() => {
-    if (!storageKey) return
-    const draft = readStringDraft(storageKey)
-    if (draft && Object.values(draft).some((value) => value !== '')) {
-      applyRef.current(draft)
-      setRestored(true)
-    }
+  // Replace every field before paint, including when the next scope has no storage.
+  useLayoutEffect(() => {
+    restore(storageKey)
     setReadyKey(storageKey)
   }, [storageKey])
 

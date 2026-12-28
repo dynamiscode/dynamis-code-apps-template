@@ -174,6 +174,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
     storageKey: draftKey,
     values,
     apply: (draft) => {
+      form.reset()
       for (const name of ['displayName', 'email', 'phone', 'notes'] as const) {
         const value = draft[name]
         if (value) form.setFieldValue(name, value)
