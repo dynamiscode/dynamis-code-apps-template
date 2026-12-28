@@ -18,12 +18,21 @@ function files(dir) {
 const roots = ["docs/reviews", "docs/evidence", "docs/ux-evidence", "ux-evidence"];
 const image = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|heic)$/i;
 if (existsSync(path.join(root, ".git"))) {
-  const tracked = execFileSync("git", ["ls-files", "-z", "--", ...roots], {
+  // Preserve historical evidence. Compare the index to the PR merge base parent in CI.
+  const base = process.argv[3] === "--pr-merge" ? ["HEAD^1"] : [];
+  const additions = execFileSync("git", [
+    "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=A", "-z", ...base, "--", ...roots,
+  ], { cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+  const added = new Set(additions.split("\0"));
+  const tracked = execFileSync("git", ["ls-files", "-z", "--", ...roots, "docs/*.md"], {
     cwd: root, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
   for (const name of tracked.split("\0")) {
-    if (!image.test(name)) continue;
-    console.error(`Attach review images to the PR instead of tracking ${JSON.stringify(name)}`);
+    const taskLog = /^docs\/(?:ux-tasks(?:-\d+)?|ux-review-\d+|pr-\d+-(?:tasks|evidence))\.md$/i.test(name);
+    const evidenceIndex = /^(?:docs\/)?(?:ux-)?evidence\/.+\/README\.md$/i.test(name);
+    const newEvidence = added.has(name) && /\.md$/i.test(name) && !roots.some(dir => name === dir + "/README.md");
+    if (!taskLog && !evidenceIndex && !newEvidence && !image.test(name)) continue;
+    console.error(`Keep review artifacts on the PR instead of tracking ${JSON.stringify(name)}`);
     process.exitCode = 1;
   }
 } else {

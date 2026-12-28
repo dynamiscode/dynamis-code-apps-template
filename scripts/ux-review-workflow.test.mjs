@@ -154,7 +154,15 @@ esac
   const exercised = body.replace("error | not applicable | Not relevant", `error | exercised | Opened | ${link}`);
   assert.equal(run(exercised).code, "UX_REVIEW_VALID");
   assert.equal(run(exercised.replace(`Opened | ${link}`, "Opened | https://example.org/private")).code, "ARTIFACT_INCONCLUSIVE");
-  assert.equal(run(body.replace(link, Array(21).fill(link).join(" "))).code, "ARTIFACT_UNSAFE");
+  const references = count => Array.from({ length: count }, (_, i) => `${link}#L${i+1}-L${i+2}`).join(" ");
+  writeFileSync(calls, "");
+  assert.equal(run(body.replace(link, references(256))).code, "UX_REVIEW_VALID");
+  assert.equal(readFileSync(calls, "utf8").match(/contents\/evidence/g)?.length, 1);
+  assert.equal(run(body.replace(link, references(257))).code, "ARTIFACT_UNSAFE");
+  assert.equal(run(body.replace(link, Array.from({ length: 21 }, (_, i) => link + i).join(" "))).code, "ARTIFACT_UNSAFE");
+  for (const suffix of ["#L0", "#L3-L2", "#L2?x", "#L1#L2", "#L1000000000"]) {
+    assert.equal(run(body.replace(link, link + suffix)).code, "ARTIFACT_UNSAFE");
+  }
   assert.equal(run(exempt).code, "UX_REVIEW_VALID");
   assert.equal(run(Buffer.from([0xff])).code, "INVALID_BODY_FILE");
   assert.equal(run("x".repeat(1024 * 1024 + 1)).code, "INVALID_BODY_FILE");
@@ -292,7 +300,9 @@ test("PR CI runs fast checks by default and gates heavy jobs on automatic path t
   assert.match(ci, /^  schedule:$/m);
   assert.match(ci, /^  push:\n    branches: \[main\]$/m);
   assert.match(ci, /^concurrency:\n  group: .*github\.event_name == 'push' && github\.ref_name.*\n  cancel-in-progress: .*github\.event_name == 'push'/m);
-  assert.match(ci, /types: \[opened, synchronize, reopened, edited\]/);
+  assert.match(ci, /types: \[opened, synchronize, reopened\]/);
+  assert.match(jobBlock(ci, "changes"), /check-review-images\.mjs \. --pr-merge/);
+  assert.match(jobBlock(ci, "go"), /action-semantic-pull-request@/);
 });
 
 test("source security and UX review use automatic path tiers without labels", () => {
@@ -309,11 +319,16 @@ test("source security and UX review use automatic path tiers without labels", ()
   assert.match(jobBlock(security, "fuzz-smoke"), /needs\.changes\.outputs\.go == 'true'/);
 
   const ux = workflow("ux-review.yml");
+  assert.match(ux, /types: \[opened, synchronize, reopened, edited\]/);
+  assert.match(jobBlock(ux, "changes"), /github.event.action == 'edited'/);
+  assert.match(jobBlock(ux, "changes"), /action-semantic-pull-request@/);
   assert.match(ux, /^  workflow_dispatch:$/m);
   assert.match(ux, /^  release:$/m);
   assert.doesNotMatch(ux, /full-ci|labels\.\*\.name/);
   assert.match(jobBlock(ux, "changes"), /scripts\/ci-paths\.sh/);
   const uxJob = jobBlock(ux, "ux-review");
+  assert.match(ux, /group: .*github.event.action == 'edited' && github.run_id/);
+  assert.match(uxJob, /check-current-pr-ux-review\.mjs/);
   assert.match(uxJob, /needs\.changes\.outputs\.ux == 'true'/);
   assert.match(uxJob, /if: github\.event_name == 'workflow_dispatch'/);
   assert.match(uxJob, /if: github\.event_name == 'pull_request'/);

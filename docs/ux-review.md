@@ -59,6 +59,15 @@ and HTTPS link syntax. It does not fetch links or establish that artifacts are
 durable, accessible, or genuine; nor does it validate reasons, completeness of
 the journey inventory or path filter, or usability. Reviewers must judge those.
 
+Editing the PR checks the title and applicable UX record without restarting
+the build or browser suite. If a required job failed on metadata, correct the
+record and rerun the failed job. Confirm the current head and full check rollup.
+
+Local artifact verification accepts up to 256 references to 20 distinct
+same-repository files pinned to full commit hashes. Line anchors such as
+`#L12` and `#L12-L18` must be positive and ordered. The verifier checks file
+availability once per file. Reviewers still check the cited lines and claims.
+
 The `ux-review` workflow listens for pull request creation, updates, reopening,
 and body edits, plus manual dispatch and releases. Its `ux-review` job runs only
 when a pull request changes UX paths, on `workflow_dispatch`, or on a published
