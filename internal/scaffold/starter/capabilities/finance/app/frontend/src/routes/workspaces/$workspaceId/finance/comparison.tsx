@@ -1,3 +1,4 @@
+import { sourceKindLabel } from '../../../../lib/finance-source'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadComparison, type ComparisonRow, type ComparisonSource } from '../../../../server/finance-comparison'
@@ -42,34 +43,6 @@ function exactAmount(amount: string, decimals: number, locale: string) {
   const digits = (negative ? amount.slice(1) : amount).padStart(decimals + 1, '0')
   const whole = decimals ? digits.slice(0, -decimals) : digits
   return `${negative ? '-' : ''}${whole}${decimals ? `${locale === 'es' ? ',' : '.'}${digits.slice(-decimals)}` : ''}`
-}
-
-function sourceKindLabel(kind: string, t: (en: string, es: string) => string) {
-  switch (kind) {
-    case 'inventory_sale': return t('Sale', 'Venta')
-    case 'inventory_sale_correction': return t('Sale reversal', 'Reversión de venta')
-    case 'inventory_sale_cost': return t('Inventory cost on sale', 'Costo de inventario al vender')
-    case 'inventory_sale_cost_correction': return t('Inventory cost reversal', 'Reversión de costo de inventario')
-    case 'inventory_consumption': return t('Non-sale consumption', 'Consumo sin venta')
-    case 'inventory_consumption_correction': return t('Consumption correction', 'Corrección de consumo')
-    case 'supplier_bill': return t('Supplier bill', 'Factura del proveedor')
-    case 'supplier_credit': return t('Supplier credit', 'Crédito del proveedor')
-    case 'supplier_credit_correction': return t('Supplier credit correction', 'Corrección de crédito del proveedor')
-    case 'card_purchase_credit': return t('Card purchase credit', 'Crédito de compra con tarjeta')
-    case 'card_fee': return t('Card fee', 'Comisión de tarjeta')
-    case 'card_interest': return t('Card interest', 'Interés de tarjeta')
-    case 'provider_fee': return t('Provider fee', 'Comisión del proveedor')
-    case 'direct': return t('Account receipt', 'Ingreso en cuenta')
-    case 'direct_correction': return t('Receipt reversal', 'Reversión de ingreso')
-    case 'payable_payment': return t('Supplier payment', 'Pago a proveedor')
-    case 'payable_payment_correction': return t('Payment correction', 'Corrección de pago')
-    case 'card_payment': return t('Card payment', 'Pago de tarjeta')
-    case 'principal': return t('Principal movement', 'Movimiento de principal')
-    case 'principal_correction': return t('Principal correction', 'Corrección de principal')
-    case 'provider_settlement': return t('Provider settlement deposit', 'Depósito de liquidación del proveedor')
-    case 'provider_refund': return t('Provider refund', 'Reembolso del proveedor')
-    default: return kind
-  }
 }
 
 function ComparisonPage() {

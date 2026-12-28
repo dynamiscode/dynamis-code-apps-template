@@ -15,6 +15,7 @@ async function checkLayout(name, width) {
   const toggle = page.getByRole('button', { name: 'Compare in table: ' + name })
   assert.equal(await toggle.isVisible(), width === 360)
   if (width === 360) {
+    await page.waitForFunction(button => Object.keys(button).some(key => key.startsWith('__reactProps$')), await toggle.elementHandle())
     await toggle.press('Enter')
     assert.equal(await table.getAttribute('data-stack'), 'false')
     await toggle.press('Enter')
@@ -35,6 +36,14 @@ try {
     const detail = await bank.getAttribute('href')
     await bank.click()
     await checkLayout('Movements', width)
+    await page.getByText('Supplier payment', { exact: true }).waitFor()
+    assert.equal(await page.getByText(/Opening statement/).count(), 1)
+    assert.match(await page.locator('header:has(h1)').innerText(), /USD 4,930\.00/)
+    if (width === 360) {
+      const payment = page.getByRole('row').filter({ hasText: 'Supplier payment' })
+      assert.equal(await payment.locator('td').count(), 5)
+      assert.doesNotMatch(await payment.innerText(), /Actions|Category/)
+    }
     const transfer = page.getByRole('row').filter({ hasText: 'Synthetic transfer' })
     assert.match(await transfer.innerText(), /-USD 200\.00/)
     await transfer.getByRole('button', { name: 'Correct transfer' }).waitFor()

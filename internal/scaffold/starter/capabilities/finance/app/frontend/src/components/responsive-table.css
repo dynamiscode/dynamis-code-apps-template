@@ -17,6 +17,10 @@
       td, th { padding: .25rem 0; white-space: normal; }
       td { display: grid; grid-template-columns: 40% minmax(0,1fr); gap: .5rem; text-align: right; }
       td > span[aria-hidden] { display: block; }
+      #movements & td:has(> div:empty, > div > div:only-child:empty) {
+        padding: 0;
+        > span[aria-hidden] { display: none; }
+      }
       tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; font-weight: 600; }
       tfoot td { display: block; }
       tfoot td:empty { display: none; }
