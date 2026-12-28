@@ -13,6 +13,8 @@ export type StockFlow = 'purchase' | 'consumption' | 'cost-lot' | 'sale' | 'sale
 
 type FlowProps = {
   flow: StockFlow
+  active: boolean
+  onDiscard: () => void
   saleId?: string
   workspaceId: number
   entryId: string
@@ -34,17 +36,18 @@ function ErrorAlert({ message, field, errorRef, locale }: { message: string | nu
   </div>
 }
 
-function PanelShell({ title, children, onClose, closeLabel }: { title: string; children: ReactNode; onClose: () => void; closeLabel: string }) {
+function PanelShell({ discard, title, children, onClose, closeLabel }: { discard?: ReactNode; title: string; children: ReactNode; onClose: () => void; closeLabel: string }) {
   return <section className="mt-4 grid gap-4 rounded-md border border-border p-4" aria-label={title}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h4 className="text-lg font-semibold">{title}</h4>
       <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onClose}>{closeLabel}</button>
     </div>
     {children}
+    {discard}
   </section>
 }
 
-function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId'>) {
+function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, financePath, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId'>) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
@@ -100,6 +103,8 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
     finally { setBusy(false) }
   }
 
+  if (!active) return null
+  const discard = <button type="button" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onDiscard}>{t('Discard draft', 'Descartar borrador')}</button>
   if (loading) return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
   if (loadError || !context) return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p role="alert">{loadError ?? t('Purchase details or required permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
@@ -118,7 +123,7 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
-  if (stage === 'review' && review) return <PanelShell title={t('Review purchase', 'Revisar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  if (stage === 'review' && review) return <PanelShell discard={discard} title={t('Review purchase', 'Revisar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <ReviewDetails rows={review.details} />
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
@@ -134,7 +139,7 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
       ? <><a className="text-primary underline underline-offset-4" href={createHref} target="_blank" rel="noopener">{supplier ? t('Create a supplier', 'Crear proveedor') : t('Create an expense category', 'Crear categoría de gasto')}</a>. {t('Opens in a new tab. Return here and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve aquí y actualiza las opciones para conservar tu borrador.')}</>
       : t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree uno y después actualiza las opciones.')}</p>
   }
-  return <PanelShell title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  return <PanelShell discard={discard} title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Enter a due date for credit, or select an account and payment method for immediate payment.', 'Introduce un vencimiento para crédito, o selecciona una cuenta y un método de pago inmediato.')}</p>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
@@ -157,7 +162,7 @@ function PurchaseFlow({ workspaceId, entryId, csrf, locale, financePath, basePat
   </PanelShell>
 }
 
-function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
+function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
@@ -212,6 +217,8 @@ function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose
     finally { setBusy(false) }
   }
 
+  if (!active) return null
+  const discard = <button type="button" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onDiscard}>{t('Discard draft', 'Descartar borrador')}</button>
   if (loading) return <PanelShell title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
   if (loadError || !context) return <PanelShell title={t('Consumption unavailable', 'Consumo no disponible')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p role="alert">{loadError ?? t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
@@ -222,7 +229,7 @@ function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="consumption-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
-  if (stage === 'review' && review) return <PanelShell title={t('Review consumption', 'Revisar consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  if (stage === 'review' && review) return <PanelShell discard={discard} title={t('Review consumption', 'Revisar consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     {review.original ? <section><h5 className="font-semibold">{t('Original consumption', 'Consumo original')}</h5><dl><dt>{t('Date', 'Fecha')}</dt><dd>{review.original.effectiveOn}</dd><dt>{t('Reason', 'Motivo')}</dt><dd>{review.original.reason}</dd></dl></section> : null}
     <ReviewDetails rows={review.details} />
     <h5 className="font-semibold">{review.correction ? t('Original expense to reverse', 'Gasto original a revertir') : t('FIFO expense', 'Gasto FIFO')}</h5>
@@ -233,7 +240,7 @@ function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose
       confirmLabel={t('Confirm', 'Confirmar')} editLabel={t('Edit draft', 'Editar borrador')}
       onConfirm={() => void submitConfirm()} onEdit={() => { setError(null); setStage('edit') }} />
   </PanelShell>
-  return <PanelShell title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  return <PanelShell discard={discard} title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Available stock', 'Existencias disponibles')}: {context.stock.quantity} {context.stock.unit}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
@@ -249,7 +256,7 @@ function ConsumptionFlow({ workspaceId, entryId, csrf, locale, basePath, onClose
   </PanelShell>
 }
 
-function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
+function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, basePath, onClose, onChanged }: Omit<FlowProps, 'flow' | 'saleId' | 'financePath'>) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
@@ -304,6 +311,8 @@ function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, on
     finally { setBusy(false) }
   }
 
+  if (!active) return null
+  const discard = <button type="button" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onDiscard}>{t('Discard draft', 'Descartar borrador')}</button>
   if (loading) return <PanelShell title={t('Stock costs', 'Costos de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
   if (loadError || !context) return <PanelShell title={t('Stock costs unavailable', 'Costos de existencias no disponibles')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p role="alert">{loadError ?? t('Unable to load stock costs. Try again.', 'No se pudieron cargar los costos. Inténtalo de nuevo.')}</p>
@@ -314,7 +323,7 @@ function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, on
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="cost-lot-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
-  if (stage === 'review' && review) return <PanelShell title={t('Review stock cost', 'Revisar costo de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  if (stage === 'review' && review) return <PanelShell discard={discard} title={t('Review stock cost', 'Revisar costo de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     {review.original ? <><h5 className="font-semibold">{t('Current lot', 'Lote actual')}</h5><dl className="grid gap-2 break-words">{review.original.entries.map(([label, value]) => <div key={label}><dt className="font-medium">{label}</dt><dd>{value}</dd></div>)}</dl><h5 className="font-semibold">{t('Proposed correction', 'Corrección propuesta')}</h5></> : null}
     <ReviewDetails rows={review.details} />
     <h5 className="font-semibold">{t('Source allocations', 'Asignaciones de origen')}</h5>
@@ -331,7 +340,7 @@ function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, on
   const evidenceControl = context.filesAvailable
     ? <p><label className="grid gap-1 font-medium">{t('Existing evidence file (optional)', 'Archivo existente de respaldo (opcional)')}<select className={FIELD_CLASS} name="evidenceFileId" value={draft.evidenceFileId} onChange={(event) => update('evidenceFileId', event.target.value)}><option value="">{t('None', 'Ninguno')}</option>{draft.evidenceFileId && !context.files.some(file => file.id === draft.evidenceFileId) ? <option value={draft.evidenceFileId}>{t('Unavailable file', 'Archivo no disponible')}: {draft.evidenceFileId}</option> : null}{context.files.map(file => <option key={file.id} value={file.id}>{file.name} ({file.id})</option>)}</select></label></p>
     : draft.evidenceFileId ? <p role="alert">{t('The selected evidence file cannot be checked right now. Remove it or retry later.', 'No se puede comprobar el archivo de respaldo seleccionado. Elimínalo o vuelve a intentarlo más tarde.')}</p> : null
-  return <PanelShell title={t('Stock costs', 'Costos de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  return <PanelShell discard={discard} title={t('Stock costs', 'Costos de existencias')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Uncosted units', 'Unidades sin costo')}: {context.uncostedQuantity} {context.stock.unit}</p>
     <p>{t('Correct only an unconsumed lot. Corrections do not change stock quantity. Lots marked source unresolved have no verified source; past consumption remains unresolved.', 'Corrige solo un lote no consumido. Las correcciones no cambian las existencias. Los lotes con origen sin resolver no tienen origen verificado; el consumo pasado sigue sin resolver.')}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
@@ -363,7 +372,7 @@ function CostLotFlow({ workspaceId, entryId, csrf, locale, basePath, onClose, on
   </PanelShell>
 }
 
-function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, saleId, correction, onClose, onChanged }: Omit<FlowProps, 'flow'> & { correction: boolean }) {
+function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, basePath, financePath, saleId, correction, onClose, onChanged }: Omit<FlowProps, 'flow'> & { correction: boolean }) {
   const es = locale === 'es'
   const t = (en: string, spanish: string) => es ? spanish : en
   const [loading, setLoading] = useState(true)
@@ -425,6 +434,8 @@ function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, s
   }
 
   const title = correction ? t('Cancel sale', 'Cancelar venta') : t('Record sale', 'Registrar venta')
+  if (!active) return null
+  const discard = <button type="button" disabled={busy} className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={onDiscard}>{t('Discard draft', 'Descartar borrador')}</button>
   if (loading) return <PanelShell title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p>{t('Loading…', 'Cargando…')}</p></PanelShell>
   if (loadError || !context) return <PanelShell title={t('Sale unavailable', 'Venta no disponible')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p role="alert">{loadError ?? t('Required details or permissions are unavailable.', 'Los datos o permisos necesarios no están disponibles.')}</p>
@@ -449,7 +460,7 @@ function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, s
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
-  if (stage === 'review' && review) return <PanelShell title={correction ? t('Review cancellation', 'Revisar cancelación') : t('Review sale', 'Revisar venta')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  if (stage === 'review' && review) return <PanelShell discard={discard} title={correction ? t('Review cancellation', 'Revisar cancelación') : t('Review sale', 'Revisar venta')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <ReviewDetails rows={review.details} />
     <p>{review.note}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
@@ -461,7 +472,7 @@ function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, s
   const canReceipt = !correction && context.history.canReceipt === true
   const receiptSelected = draft.recordReceipt
   const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.variant} — {price.amount ?? t('Manual price', 'Precio manual')} {price.currency}</option>)
-  return <PanelShell title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+  return <PanelShell discard={discard} title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
     <p>{t('Current quantity', 'Cantidad actual')}: {current.quantity} {current.unit}</p>
     {correction && context.original ? <p>{t('Original sale', 'Venta original')}: {context.original.quantity} {current.unit} — {context.original.effectiveOn}</p> : <p>{t('The listed price is a starting value. Enter the agreed price. Unpaid sales do not create a receipt.', 'El precio de catálogo es un valor inicial. Introduce el precio acordado. Las ventas sin cobro no crean recibo.')}</p>}
@@ -488,8 +499,8 @@ function SaleFlow({ workspaceId, entryId, csrf, locale, basePath, financePath, s
 }
 
 export function CatalogStockFlow(props: FlowProps) {
-  if (props.flow === 'purchase') return <PurchaseFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
-  if (props.flow === 'consumption') return <ConsumptionFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
-  if (props.flow === 'cost-lot') return <CostLotFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
-  return <SaleFlow workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />
+  if (props.flow === 'purchase') return <PurchaseFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} onClose={props.onClose} onChanged={props.onChanged} />
+  if (props.flow === 'consumption') return <ConsumptionFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
+  if (props.flow === 'cost-lot') return <CostLotFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} onClose={props.onClose} onChanged={props.onChanged} />
+  return <SaleFlow active={props.active} onDiscard={props.onDiscard} workspaceId={props.workspaceId} entryId={props.entryId} csrf={props.csrf} locale={props.locale} basePath={props.basePath} financePath={props.financePath} saleId={props.saleId} correction={props.flow === 'sale-correction'} onClose={props.onClose} onChanged={props.onChanged} />
 }

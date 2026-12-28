@@ -15,9 +15,15 @@ function money(minor: string, decimals: number): string {
 
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
-export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }: {
+type StockProps = {
   view: StockView | null; entryId: string; archived: boolean; csrf: string; locale: string; basePath: string
-}) {
+}
+
+export function CatalogStock(props: StockProps) {
+  return <ItemStock key={`${props.basePath.split('?')[0]}:${props.entryId}`} {...props} />
+}
+
+function ItemStock({ view, entryId, archived, csrf, locale, basePath }: StockProps) {
   const es = locale === 'es'
   const labels = es ? {
     title: 'Existencias', untracked: 'Sin seguimiento', quantity: 'Cantidad disponible', zero: 'Sin existencias', low: 'Existencias bajas',
@@ -43,9 +49,21 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
   const [currentView, setCurrentView] = useState(view)
   useEffect(() => { setCurrentView(view) }, [view])
   const [savedNow, setSavedNow] = useState(false)
-  const [activeFlow, setActiveFlow] = useState<{ flow: StockFlow; saleId?: string; nonce: number } | null>(null)
-  const [flowNonce, setFlowNonce] = useState(0)
-  const openFlow = (flow: StockFlow, saleId?: string) => { setFlowNonce(current => current + 1); setActiveFlow({ flow, saleId, nonce: flowNonce + 1 }) }
+  const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean }>>([])
+  const [activeId, setActiveId] = useState('')
+  const origin = useRef<HTMLElement | null>(null)
+  function openFlow(flow: StockFlow, saleId?: string) {
+    origin.current = document.activeElement as HTMLElement
+    const existing = flows.find(item => item.flow === flow && item.saleId === saleId && !item.completed)
+    const next = existing ?? { id: newKey(), flow, saleId }
+    setFlows([...flows.filter(item => !item.completed && item !== existing), next])
+    setActiveId(next.id)
+  }
+  function closeFlow(discard = false) {
+    setFlows(current => current.filter(item => !item.completed && !(discard && item.id === activeId)))
+    setActiveId('')
+    origin.current?.focus()
+  }
   const [enableDraft, setEnableDraft] = useState({ unit: '', quantity: '', threshold: '', effectiveOn: '' })
   const [enableError, setEnableError] = useState<string | null>(null)
   const [enableBusy, setEnableBusy] = useState(false)
@@ -63,6 +81,19 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
 
   if (!currentView) return null
   const stock = currentView.stock
+  const allowed = {
+    'cost-lot': currentView.uncostedQuantity !== undefined,
+    purchase: currentView.canPurchase,
+    consumption: currentView.canConsume,
+    sale: currentView.saleHistory?.canSell,
+    'sale-correction': currentView.saleHistory?.canCorrect,
+  }
+  function launcher(flow: StockFlow, label: string, resume: string, saleId?: string) {
+    if (!stock || archived || !allowed[flow]) return null
+    const paused = flows.some(item => item.flow === flow && item.saleId === saleId && item.id !== activeId && !item.completed)
+    return <button type="button" value={`${flow}-start`} className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 h-auto max-w-full whitespace-normal' })}
+      onClick={() => openFlow(flow, saleId)}>{paused ? resume : label}</button>
+  }
 
   async function refresh() {
     try {
@@ -152,11 +183,17 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
         <button type="submit" disabled={enableBusy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{labels.enable}</button>
       </form>
     </details> : null}
-    {stock && currentView.uncostedQuantity !== undefined && !archived ? <button type="button" value="cost-lot-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('cost-lot')}>{es ? 'Gestionar costos de existencias' : 'Manage stock costs'}</button> : null}
-    {stock && currentView.canPurchase && !archived ? <button type="button" value="purchase-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('purchase')}>{es ? 'Registrar compra' : 'Record purchase'}</button> : null}
-    {stock && currentView.canConsume && !archived ? <button type="button" value="consumption-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('consumption')}>{es ? 'Registrar o corregir consumo' : 'Record or correct consumption'}</button> : null}
-    {stock && currentView.saleHistory?.canSell && !archived ? <button type="button" value="sale-start" className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 w-fit' })} onClick={() => openFlow('sale')}>{es ? 'Registrar venta' : 'Record sale'}</button> : null}
-    {activeFlow && workspaceId > 0 ? <CatalogStockFlow key={`${activeFlow.flow}-${activeFlow.saleId ?? ''}-${activeFlow.nonce}`} flow={activeFlow.flow} saleId={activeFlow.saleId} workspaceId={workspaceId} entryId={entryId} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath} onClose={() => setActiveFlow(null)} onChanged={() => { void refresh() }} /> : null}
+    {launcher('cost-lot', es ? 'Gestionar costos de existencias' : 'Manage stock costs', es ? 'Retomar costos' : 'Resume stock costs')}
+    {launcher('purchase', es ? 'Registrar compra' : 'Record purchase', es ? 'Retomar compra' : 'Resume purchase')}
+    {launcher('consumption', es ? 'Registrar o corregir consumo' : 'Record or correct consumption', es ? 'Retomar consumo' : 'Resume consumption')}
+    {launcher('sale', es ? 'Registrar venta' : 'Record sale', es ? 'Retomar venta' : 'Resume sale')}
+    {workspaceId > 0 && stock && !archived && flows.map(({ id, flow, saleId }) => allowed[flow] &&
+      <CatalogStockFlow key={id} active={id === activeId} flow={flow} saleId={saleId} workspaceId={workspaceId}
+        entryId={entryId} csrf={csrf} locale={locale} basePath={basePath} financePath={financePath}
+        onClose={() => closeFlow()} onDiscard={() => closeFlow(true)} onChanged={() => {
+          setFlows(current => current.map(item => item.id === id ? { ...item, completed: true } : item))
+          void refresh()
+        }} />)}
     {stock && currentView.canAdjust && !archived ? <details className="mt-3" open={adjustOpen} onToggle={(event) => setAdjustOpen(event.currentTarget.open)}>
       <summary className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit cursor-pointer' })}>{labels.adjust}</summary>
       {adjustReview ? <div className="mt-3 flex max-w-md flex-col gap-3">
@@ -223,7 +260,7 @@ export function CatalogStock({ view, entryId, archived, csrf, locale, basePath }
           {sale.costAmounts ? <p>{es ? 'Costo FIFO' : 'FIFO cost'}: {(sale.costAmounts ?? []).length ? sale.costAmounts.map(cost => <span key={cost.currency}>{money(cost.amountMinor, cost.currencyDecimals ?? sale.currencyDecimals)} {cost.currency} </span>) : '—'}</p> : null}
           {sale.costAmounts && sale.marginMinor !== undefined ? <p>{es ? 'Margen bruto' : 'Gross margin'}: {sale.marginMinor === null ? (es ? 'No disponible entre monedas' : 'Unavailable across currencies') : `${money(sale.marginMinor, sale.currencyDecimals)} ${sale.currency}`}</p> : null}
           {receipt ? <p>{receipt.correctionOf ? (es ? 'Reversión de recibo' : 'Receipt reversal') : (es ? 'Recibo' : 'Receipt')}: {money(receipt.amountMinor, receipt.currencyDecimals)} {receipt.currency} · {receipt.accountName} · {receipt.paymentMethod} · <a href={`${financePath}/accounts/${encodeURIComponent(receipt.accountId)}#movement-${encodeURIComponent(receipt.movementId)}`}>{es ? 'Ver movimiento de cuenta' : 'View account movement'}</a></p> : sale.hasReceipt ? <p>{es ? 'Detalles del recibo restringidos' : 'Receipt details restricted'}</p> : null}
-          {currentView.saleHistory?.canCorrect && !sale.correctionOf && !corrected ? <button type="button" value="sale-correction-start" className={buttonVariants({ variant: 'secondary', className: 'min-h-11 w-fit' })} onClick={() => openFlow('sale-correction', sale.id)}>{es ? 'Cancelar venta' : 'Cancel sale'}</button> : null}
+          {!sale.correctionOf && !corrected ? launcher('sale-correction', es ? 'Cancelar venta' : 'Cancel sale', es ? 'Retomar cancelación' : 'Resume cancellation', sale.id) : null}
         </li>
       })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}
     </section> : null}
