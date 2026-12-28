@@ -618,7 +618,8 @@ for (const app of ['root', 'generated-finance']) {
         await signIn(page, origin)
         const base = `${origin}/workspaces/${workspace}/finance`
 
-        await createAccount(page, origin, workspace, { name: 'Position cash', amount: '100.00', date: '2024-01-01' })
+        const accountName = 'Position cash InternationalOperationsAndProcurementReserve'
+        await createAccount(page, origin, workspace, { name: accountName, amount: '100.00', date: '2024-01-01' })
         const accountPath = new URL(page.url()).pathname
 
         await go(page, `${base}/suppliers/new`)
@@ -677,7 +678,7 @@ for (const app of ['root', 'generated-finance']) {
         const asOf = '2024-02-01'
         const positionURL = `${base}/position?asOf=${asOf}`
         const sources = [
-          { heading: 'Account balances', name: 'Position cash', path: accountPath },
+          { heading: 'Account balances', name: accountName, path: accountPath },
           { heading: 'Open receivables', name: 'Position client', detail: '2024-01-02', path: receivablePath },
           { heading: 'Open payables', name: 'Position supplier', detail: '2024-01-03', path: payablePath },
           { heading: 'Principal outstanding', name: 'Position supplier', detail: '2024-01-04', path: debtPath },
@@ -688,6 +689,10 @@ for (const app of ['root', 'generated-finance']) {
           const section = page.locator('section').filter({ has: page.getByRole('heading', { name: source.heading, exact: true }) })
           const link = section.getByRole('link', { name: new RegExp(source.name) })
           await link.waitFor({ state: 'visible', timeout: 15000 })
+          if (app === 'root') {
+            const table = section.getByRole('table', { name: source.heading })
+            assert.ok(await table.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), `${source.heading} requires horizontal scrolling`)
+          }
           if (source.detail) assert.ok((await link.innerText()).includes(source.detail), `${source.heading} link lacks source detail`)
           const href = new URL(await link.getAttribute('href'), origin)
           assert.equal(href.pathname, source.path, `${source.heading} links to the wrong record`)
@@ -1663,11 +1668,26 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(await cardExpenses.innerText(), /5[.,]00/)
         assert.doesNotMatch(await cardExpenses.innerText(), /\bPaid\b|\bOutstanding\b/)
         if (app === 'root') {
-          const feeCard = cardExpenses.getByRole('link', { name: 'Statement card' })
+          const charges = cardExpenses.getByRole('table', { name: /Card interest and fees/ })
+          assert.ok(await charges.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), 'card fees require horizontal scrolling')
+          const compare = cardExpenses.getByRole('button', { name: /Compare in table/ })
+          await compare.click()
+          assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+          await compare.click()
+          const feeCard = charges.getByRole('link', { name: 'Statement card' })
           assert.equal(new URL(await feeCard.getAttribute('href'), origin).href, `${cardURL}?positionAsOf=2020-01-03`)
           await feeCard.click()
           await page.getByRole('link', { name: 'Back to financial position' }).click()
           await wait(page, `location.pathname.endsWith('/finance/position') && document.querySelector('input[name="asOf"]')?.value === '2020-01-03'`, 'fee return lost the report date')
+          const balances = page.getByRole('table', { name: 'Account balances' })
+          const currency = balances.getByRole('columnheader', { name: 'Currency' })
+          await currency.waitFor({ state: 'attached' })
+          await page.getByRole('button', { name: 'Columns: Account balances' }).click()
+          await page.getByRole('checkbox', { name: 'Currency' }).click()
+          await currency.waitFor({ state: 'detached' })
+          await go(page, page.url())
+          assert.equal(await currency.count(), 0)
+          assert.match(await balances.innerText(), /USD 89[.,]00/)
         }
         const [deniedContext, deniedPage] = await openPage(375, 812)
         try {
