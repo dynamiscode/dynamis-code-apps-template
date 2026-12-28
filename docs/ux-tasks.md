@@ -1005,3 +1005,13 @@ blocking findings require another pass.
      another version. Verify both entry modes, unavailable offerings,
      long names, validation and one final submission. Never send a
      fragment token in the URL or include it in screenshots.
+127. After 125, from a signed-in account with no staff workspaces find
+     My bookings and enter a customer invitation code without knowing a
+     URL. Customer access currently offers only Home after acceptance.
+     Provide a direct return to bookings and distinguish staff workspaces
+     from customer access. Keep customer-only links out of builds without
+     the corresponding routes. Preserve automatic staff redirects.
+128. After 127, exercise invalid invitation, review, cancel and acceptance.
+     Move focus deliberately. Never persist or echo an invitation code in
+     the URL. Verify a customer can find their booking and cannot enter
+     staff pages. Check English and Spanish and a grants-only starter.
