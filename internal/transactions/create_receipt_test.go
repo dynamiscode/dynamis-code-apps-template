@@ -10,7 +10,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/usecases"
 )
 
-const receiptKey = "740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"
+const receiptRequestID = "740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"
 
 func postgresReceiptFixture(t *testing.T) (*Service, identity.Principal) {
 	t.Helper()
@@ -35,11 +35,11 @@ func postgresReceiptFixture(t *testing.T) (*Service, identity.Principal) {
 func TestPostgresCreateReceiptConcurrentRetry(t *testing.T) {
 	service, actor := postgresReceiptFixture(t)
 	ctx, workspace, db := t.Context(), actor.WorkspaceID, service.db
-	input := Input{RequestID: receiptKey, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "missing"}
+	input := Input{RequestID: receiptRequestID, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "missing"}
 	if _, err := service.Create(ctx, actor, workspace, input); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("missing payment method = %v", err)
 	}
-	if ok, err := service.CheckCreate(ctx, actor, workspace, receiptKey); err != nil || ok != (CreateReceipt{}) {
+	if ok, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); err != nil || ok != (CreateReceipt{}) {
 		t.Fatalf("rolled back receipt = %v, %v", ok, err)
 	}
 
@@ -65,7 +65,7 @@ func TestPostgresCreateReceiptConcurrentRetry(t *testing.T) {
 	if _, err := service.Create(ctx, actor, workspace, input); !errors.Is(err, usecases.ErrIdempotencyConflict) {
 		t.Fatalf("changed amount = %v", err)
 	}
-	if ok, err := service.CheckCreate(ctx, actor, workspace, receiptKey); err != nil || ok != (CreateReceipt{Committed: true}) {
+	if ok, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); err != nil || ok != (CreateReceipt{Committed: true}) {
 		t.Fatalf("committed receipt = %v, %v", ok, err)
 	}
 	var entries, audits int
@@ -77,10 +77,10 @@ func TestPostgresCreateReceiptConcurrentRetry(t *testing.T) {
 func TestCreateReceiptRollbackAndScope(t *testing.T) {
 	service, auth, actor, workspace := transactionUseCaseFixture(t)
 	ctx := t.Context()
-	input := Input{RequestID: receiptKey, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "missing"}
+	input := Input{RequestID: receiptRequestID, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "missing"}
 	status := func(want bool) {
 		t.Helper()
-		if ok, err := service.CheckCreate(ctx, actor, workspace, receiptKey); err != nil || ok != (CreateReceipt{Committed: want}) {
+		if ok, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); err != nil || ok != (CreateReceipt{Committed: want}) {
 			t.Fatalf("receipt = %v, %v", ok, err)
 		}
 	}
@@ -107,7 +107,7 @@ func TestCreateReceiptBlindConcurrentRetry(t *testing.T) {
 		{Permission: "transactions:create"}, {Permission: "currencies:read"}, {Permission: "payment_methods:read"},
 	})
 	ctx, workspace := t.Context(), actor.WorkspaceID
-	input := Input{RequestID: receiptKey, Description: "expense", Direction: "out", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"}
+	input := Input{RequestID: receiptRequestID, Description: "expense", Direction: "out", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"}
 	results := make(chan error, 2)
 	for range 2 {
 		go func() {
@@ -127,16 +127,16 @@ func TestCreateReceiptBlindConcurrentRetry(t *testing.T) {
 	if err := service.db.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM transactions_entries), (SELECT COUNT(*) FROM audit_events WHERE event_type = 'transactions.entry.created')`).Scan(&entries, &audits); err != nil || entries != 1 || audits != 1 {
 		t.Fatalf("entries=%d audits=%d err=%v", entries, audits, err)
 	}
-	if ok, err := service.CancelCreate(ctx, actor, workspace, receiptKey); err != nil || ok != (CreateReceipt{Committed: true}) {
+	if ok, err := service.CancelCreate(ctx, actor, workspace, receiptRequestID); err != nil || ok != (CreateReceipt{Committed: true}) {
 		t.Fatalf("blind lookup = %v, %v", ok, err)
 	}
-	if ok, err := service.CheckCreate(ctx, owner, workspace, receiptKey); err != nil || ok != (CreateReceipt{}) {
+	if ok, err := service.CheckCreate(ctx, owner, workspace, receiptRequestID); err != nil || ok != (CreateReceipt{}) {
 		t.Fatalf("other user lookup = %v, %v", ok, err)
 	}
-	if got, err := service.CancelCreate(ctx, owner, workspace, receiptKey); err != nil || got != (CreateReceipt{Canceled: true}) {
+	if got, err := service.CancelCreate(ctx, owner, workspace, receiptRequestID); err != nil || got != (CreateReceipt{Canceled: true}) {
 		t.Fatalf("other user cancel = %v, %v", got, err)
 	}
-	if got, err := service.CheckCreate(ctx, actor, workspace, receiptKey); err != nil || got != (CreateReceipt{Committed: true}) {
+	if got, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); err != nil || got != (CreateReceipt{Committed: true}) {
 		t.Fatalf("blind lookup = %v, %v", got, err)
 	}
 	role.Grants = nil
@@ -148,7 +148,7 @@ func TestCreateReceiptBlindConcurrentRetry(t *testing.T) {
 	if err := auth.ApplyWorkspaceRoleChange(ctx, owner, change, preview.PreviewToken, identity.AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.CheckCreate(ctx, actor, workspace, receiptKey); !errors.Is(err, identity.ErrForbidden) {
+	if _, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); !errors.Is(err, identity.ErrForbidden) {
 		t.Fatalf("revoked lookup = %v", err)
 	}
 	if _, err := service.CancelCreate(ctx, actor, workspace, "revoked"); !errors.Is(err, identity.ErrForbidden) {
@@ -175,13 +175,13 @@ func TestPostgresCreateReceiptCancelRace(t *testing.T) {
 
 func testCreateReceiptCancelRace(t *testing.T, service *Service, actor identity.Principal, workspace identity.WorkspaceID) {
 	ctx := t.Context()
-	input := Input{RequestID: receiptKey, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"}
+	input := Input{RequestID: receiptRequestID, Description: "Sale", Direction: "in", AmountMinor: 10, Currency: "USD", PaymentMethod: "cash"}
 	created := make(chan error, 1)
 	go func() {
 		_, err := service.Create(ctx, actor, workspace, input)
 		created <- err
 	}()
-	got, err := service.CancelCreate(ctx, actor, workspace, receiptKey)
+	got, err := service.CancelCreate(ctx, actor, workspace, receiptRequestID)
 	createErr := <-created
 	want := CreateReceipt{Committed: true}
 	entries := 1
@@ -194,7 +194,7 @@ func testCreateReceiptCancelRace(t *testing.T, service *Service, actor identity.
 	if err != nil || got != want {
 		t.Fatalf("cancel = %+v, %v, want %+v", got, err, want)
 	}
-	if status, err := service.CheckCreate(ctx, actor, workspace, receiptKey); err != nil || status != want {
+	if status, err := service.CheckCreate(ctx, actor, workspace, receiptRequestID); err != nil || status != want {
 		t.Fatalf("status = %+v, %v, want %+v", status, err, want)
 	}
 	var count int
