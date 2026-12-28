@@ -206,3 +206,10 @@ dimensions to pass. Never average away a failure.
     locked storage and a failed refresh. Verify database counts after retries.
     Require exact request field names. Three mixed-case regressions failed
     before `62064309` and passed afterward.
+
+Independent review of recovery progressed from 7/10 to 8/10 at `5232a1c5`
+and 9/10 at `d1aa644b`. The isolated English mobile browser test reproduced
+the quota failure before the fix and verified zero writes and a usable form
+after reload. Stopping an older request preserved the newer shared ID.
+Browsers without Web Locks cannot submit new entries. Actor and workspace
+switches and a failed list refresh still need browser evidence for task 38.
