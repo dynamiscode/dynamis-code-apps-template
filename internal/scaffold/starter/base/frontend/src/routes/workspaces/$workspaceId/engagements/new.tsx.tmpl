@@ -8,6 +8,7 @@ import { createNewEngagement, loadNewEngagement, type NewEngagementLoadResult } 
 import { loadEngagementStages } from '../../../../server/engagement-stages'
 import { createNewClient } from '../../../../server/client-new'
 import { StageSetup } from './-stage-setup'
+import { engagementEntry, useEngagementDraft, type Entry } from './-engagement-draft'
 import type { NewEngagementClientOption } from '../../../../server/private-ui-types'
 import { settingsPageById } from '../../../../settings-manifest.gen'
 import { SettingsLink } from '../../../../settings/SettingsLink'
@@ -88,17 +89,17 @@ type PickerState = {
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
   head: () => ({ meta: [{ title: 'Create engagement' }] }),
   validateSearch: (search: Record<string, unknown>): { client?: string; q?: string; page?: number } => {
-    const page = typeof search.page === 'string' ? Number(search.page) : undefined
+    const page = typeof search.page === 'string' || typeof search.page === 'number' ? Number(search.page) : undefined
     return {
       client: typeof search.client === 'string' && search.client ? search.client : undefined,
       q: typeof search.q === 'string' && search.q ? search.q : undefined,
-      page: page !== undefined && Number.isInteger(page) && page > 0 ? page : undefined,
+      page: page !== undefined && Number.isSafeInteger(page) && page > 0 ? page : undefined,
     }
   },
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
   loader: ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
-    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`
+    const returnTo = engagementEntry(workspaceId, deps)
     if (!Number.isInteger(workspaceId) || workspaceId <= 0) return Promise.resolve({ status: 'denied' as const })
     return loadNewEngagement({ data: { workspaceId, client: deps.client, q: deps.q, page: deps.page } }).then((result) => {
       if (result.status === 'signed-out') {
@@ -115,10 +116,17 @@ type FieldErrors = { name?: string; client?: string; stage?: string; notes?: str
 function NewEngagementPage() {
   const data = Route.useLoaderData()
   const params = Route.useParams()
-  return <NewEngagementContent data={data} params={params} />
+  const search = Route.useSearch()
+  return <NewEngagementContent key={engagementEntry(Number(params.workspaceId), search)} data={data} params={params} search={search} />
 }
 
-export function NewEngagementContent({ data, params, onClose, onCreated, cancelRef, onBusyChange }: {
+export function NewEngagementContent(props: Parameters<typeof EngagementForm>[0]) {
+  const actor = getRouteApi('__root__').useLoaderData()?.shell?.user.id
+  return <EngagementForm key={`${actor}:${props.params.workspaceId}`} {...props} />
+}
+
+function EngagementForm({ data, params, search = {}, onClose, onCreated, cancelRef, onBusyChange }: {
+  search?: Entry
   data: NewEngagementLoadResult
   params: { workspaceId: string }
   onClose?: () => void
@@ -146,7 +154,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   })
   const [selectedClient, setSelectedClient] = useState<NewEngagementClientOption | null>(initial?.selectedClient ?? null)
   const [pickerBusy, setPickerBusy] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [saving, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(
     initial?.invalidClient ? { client: labels.invalidClient } : {},
@@ -160,6 +168,28 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   const [quickBusy, setQuickBusy] = useState(false)
   const [stageLookup, setStageLookup] = useState<{ active: boolean; open: boolean } | null>(null)
 
+  const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
+  const draft = useEngagementDraft(rootData?.shell?.user.id, Number(params.workspaceId), search, initial, (saved, client, stage) => {
+    setName(saved.name)
+    setNotes(saved.notes)
+    setClientId(client?.id ?? '')
+    setSelectedClient(client ?? null)
+    setStageId(stage)
+    setFieldErrors({
+      client: saved.clientId && !client ? labels.invalidClient : undefined,
+      stage: saved.stageId && !stage ? labels.invalidStage : undefined,
+    })
+    if (canCreateClient && saved.quickName) {
+      setQuickName(saved.quickName)
+      setQuickOpen(true)
+    }
+  })
+  const currentDraft = useRef({ name, notes, clientId, stageId, quickName })
+  currentDraft.current = { name, notes, clientId, stageId, quickName }
+  function reauthenticate() {
+    if (!draft.resume(currentDraft.current)) setError(labels.failure)
+  }
+  const busy = saving || draft.checking || draft.redirecting
   useEffect(() => { onBusyChange?.(busy || quickBusy) }, [busy, quickBusy, onBusyChange])
   const engagementDirty = name !== '' || clientId !== (initial?.selectedClient?.id ?? '') || stageId !== '' || notes !== ''
   const dirty = engagementDirty || quickName !== ''
@@ -168,7 +198,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   const router = useRouter()
   const blocker = useBlocker({
     shouldBlockFn: () => true,
-    disabled: !dirty || submitted,
+    disabled: !dirty || submitted || draft.redirecting,
     withResolver: true,
   })
   useEffect(() => {
@@ -194,7 +224,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
           open: activeStages.some((stage) => stage.kind === 'open'),
         })
       } else if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`
+        window.location.href = `/login?return_to=${encodeURIComponent(engagementEntry(workspaceId, search))}`
       } else {
         setStageLookup({ active: true, open: false })
       }
@@ -220,7 +250,6 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   const engagementStagesPage = settingsPageById.engagementStages
   const engagementsPath = `${workspacePath}/engagements`
   const canRead = rootData?.shell?.currentWorkspace?.permissions.includes('engagements:read')
-  const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
   const backHref = canRead ? engagementsPath : workspacePath
   const backLabel = canRead ? labels.back : (locale === 'es' ? 'Volver al espacio de trabajo' : 'Back to workspace')
 
@@ -237,6 +266,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   }
 
   function leave() {
+    draft.clear()
     if (onClose) { onClose(); return }
     void navigate({
       to: canRead ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
@@ -245,6 +275,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
   }
 
   function onDiscard(event: MouseEvent) {
+    draft.clear()
     event.preventDefault()
     setConfirmDiscard(false)
     if (blocker.status !== 'blocked') return leave()
@@ -272,7 +303,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
           search: result.context.search,
         })
       } else if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
+        reauthenticate()
       } else {
         setError(labels.forbidden)
       }
@@ -299,7 +330,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
         setQuickOpen(false)
         setQuickName('')
       } else {
-        if (outcome.status === 401) window.location.href = `/login?return_to=${encodeURIComponent(`${workspacePath}/engagements/new`)}`
+        if (outcome.status === 401) return reauthenticate()
         setQuickError(outcome.status === 403 ? labels.forbidden : outcome.problem?.detail ?? labels.failure)
       }
     } catch {
@@ -336,6 +367,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
         data: { workspaceId, csrf, body: { name, clientId, stageId, notes } },
       })
       if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
+        draft.clear()
         navigating = true
         setSubmitted(true)
         if (onCreated) { onCreated(); return }
@@ -347,6 +379,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
         })
         return
       }
+      if (outcome.status === 401) return reauthenticate()
       if (outcome.problem) showProblem(outcome.problem.code, outcome.status, outcome.problem.fields)
       else setError(labels.failure)
     } catch {
@@ -429,6 +462,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
         </div>
       ) : null}
 
+      {draft.restored && <p role="status">{locale === 'es' ? 'Borrador restaurado. Revisa los datos antes de crear la gestión.' : 'Draft restored. Review the details before creating the engagement.'}</p>}
       {confirmDiscard ? (
         <div role="alertdialog" aria-labelledby="discard-title" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
           <h2 id="discard-title" className="font-semibold">{discardTitle}</h2>
@@ -566,7 +600,7 @@ export function NewEngagementContent({ data, params, onClose, onCreated, cancelR
               ) : null}
             </div>
 
-            <details open={fieldErrors.notes ? true : undefined}>
+            <details open={fieldErrors.notes || (draft.restored && notes) ? true : undefined}>
               <summary className="min-h-11 cursor-pointer font-medium">{labels.advanced}</summary>
               <label htmlFor="engagement-notes" className="mt-1 block font-medium">
                 {labels.notes} {labels.optional}

@@ -11,6 +11,7 @@ import {
   go,
   member,
   owner,
+  password,
   run,
   seedBinary,
   setupHarness,
@@ -74,6 +75,76 @@ before(async () => {
 
 after(async () => {
   await teardownHarness()
+})
+
+test('engagement draft survives session expiry without replaying creation', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = run(seedBinary, [dbPath, 'workspace']).trim()
+    const now = new Date().toISOString()
+    withDb(dbPath, db => {
+      const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagements:create', 'engagement_stages:read']
+      runSql(db, "UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'", JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+      runSql(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1)", workspace)
+      runSql(db, "INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at, created_by_user_id) VALUES (?, 'Known client', 1, ?, ?, (SELECT id FROM users WHERE email = ?))", workspace, now, now, owner)
+    })
+    const [context, page] = await openTab(origin, owner)
+    try {
+      const home = `${origin}/workspaces/${workspace}/engagements`
+      const path = `/workspaces/${workspace}/engagements/new?q=Known&page=1`
+      await go(page, origin + path + '&unknown=drop')
+      const name = page.locator('#engagement-name')
+      await name.fill('Recovered work')
+      await page.getByText('Advanced', { exact: true }).click()
+      await page.locator('#engagement-notes').fill('Private notes')
+      const create = page.getByRole('button', { name: 'Create engagement' })
+      async function resumeAs(email) {
+        if (app !== 'root') {
+          await page.locator('#engagement-stage').click()
+          await page.getByRole('option', { name: 'Open', exact: true }).click()
+        }
+        await page.locator('#engagement-client').click()
+        await page.getByRole('option', { name: 'Known client' }).click()
+        await context.clearCookies({ name: 'session' })
+        await create.click()
+        await page.waitForURL(url => url.pathname === '/login').catch(async error => {
+          assert.fail(`${error.message} ${await page.getByRole('alert').allTextContents()}`)
+        })
+        assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
+        await page.waitForFunction(() => Object.keys(document.querySelector('form:has(#email)') ?? {}).some(key => key.startsWith('__reactProps')))
+        await page.locator('#email').fill(email)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+        await page.getByRole('button', { name: 'Cancel' }).waitFor()
+      }
+      await resumeAs(member)
+      assert.equal(await name.inputValue(), '')
+      await name.fill('Member work')
+      await resumeAs(owner)
+      await waitVisible(page, page.getByText(/Draft restored/))
+      assert.equal(await name.inputValue(), 'Recovered work')
+      assert.equal(await page.locator('#engagement-notes').inputValue(), 'Private notes')
+      const count = () => withDb(dbPath, db => db.prepare("SELECT count(*) AS n FROM engagements WHERE workspace_id = ? AND name = 'Recovered work'").get(workspace).n)
+      assert.equal(count(), 0)
+      await create.click()
+      await page.waitForURL(home)
+      assert.equal(count(), 1)
+      await go(page, origin + path)
+      assert.equal(await name.inputValue(), '')
+      await name.fill('Another draft')
+      await resumeAs(member)
+      await waitVisible(page, page.getByText(/Draft restored/))
+      assert.equal(await name.inputValue(), 'Member work')
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      await page.getByText('Discard changes', { exact: true }).click()
+      await page.waitForURL(home)
+      await go(page, origin + path)
+      assert.equal(await name.inputValue(), '')
+    } finally {
+      await context.close()
+    }
+  }, true)
 })
 
 test('engagement draft works without client creation or engagement read access', { timeout: 900_000 }, async () => {

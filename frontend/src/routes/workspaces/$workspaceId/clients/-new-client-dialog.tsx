@@ -58,7 +58,10 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   csrf: string
   onCreated: (client: CreatedClient) => void
   returnTo?: string
-  parentDraft?: { dirty: boolean; labels: { unsaved: string; clientDraft: string; bothDrafts: string; discard: string; keepEditing: string } }
+  parentDraft?: {
+    key: string | null; dirty: boolean; redirecting: boolean; on401: () => boolean; clear: () => void
+    labels: { unsaved: string; clientDraft: string; bothDrafts: string; discard: string; keepEditing: string }
+  }
 }) {
   const labels = useLabels(LABELS)
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
@@ -71,7 +74,8 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   }
   const clientsPath = `/workspaces/${workspaceId}/clients`
   const rootData = rootApi.useLoaderData()
-  const draftKey = rootData?.shell?.user.id ? `new-client-draft:${rootData.shell.user.id}:${workspaceId}` : null
+  const draftKey = parentDraft ? (parentDraft.key && parentDraft.key + ':client')
+    : rootData?.shell?.user.id ? `new-client-draft:${rootData.shell.user.id}:${workspaceId}` : null
   const errorRef = useRef<HTMLDivElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
 
@@ -103,6 +107,10 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
           form.reset()
           onCreated(outcome.result.client)
           closeDialog()
+          return
+        }
+        if (outcome.status === 401 && parentDraft) {
+          if (!parentDraft.on401()) setError(labels.failure)
           return
         }
         if (outcome.problem) {
@@ -152,7 +160,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
   const dirty = Object.values(values).some(Boolean)
   const blocker = useBlocker({
     shouldBlockFn: () => true,
-    disabled: !open || !parentDraft || (!busy && !dirty && !parentDraft.dirty),
+    disabled: !open || !parentDraft || parentDraft.redirecting || (!busy && !dirty && !parentDraft.dirty),
     withResolver: true,
   })
   useEffect(() => {
@@ -198,7 +206,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
               <button type="button" className={buttonVariants({ variant: 'destructive' })} onClick={() => {
                 setConfirmCancel(false)
                 cancelDialog()
-                if (blocker.status === 'blocked') blocker.proceed()
+                if (blocker.status === 'blocked') { parentDraft.clear(); blocker.proceed() }
               }}>{parentDraft.labels.discard}</button>
               <button ref={keepRef} type="button" className={buttonVariants({ variant: 'outline' })} onClick={keepEditing}>{parentDraft.labels.keepEditing}</button>
             </div>

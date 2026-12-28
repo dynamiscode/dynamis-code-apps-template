@@ -22,7 +22,8 @@ import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
 import { RoutePending, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { settingsPageById } from '../../../../settings-manifest.gen'
 import { SettingsLink } from '../../../../settings/SettingsLink'
-import { throwSignedOut, goToLogin } from '../../../../lib/auth-redirects'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { engagementEntry, useEngagementDraft } from './-engagement-draft'
 import {headingPageClass, MUTED_TEXT, formErrorClass, formFieldClass, formLabelClass, pageStackClass} from '../../../../lib/table-classes'
 
 
@@ -92,12 +93,11 @@ const LABELS = withCommonLabels({
 // chrome stays mounted while this route's loader/suspense settles.
 
 // catch+prefault: missing/invalid -> undefined (key always present, as manual validator).
-// page: string-only as manual (numeric input -> undefined), then positive integer.
 const textParam = z.string().min(1).optional().catch(undefined).prefault(undefined)
 const newEngagementSearchSchema = z.object({
   client: textParam,
   q: textParam,
-  page: z.string().transform((value) => Number(value)).pipe(z.number().int().positive()).optional().catch(undefined).prefault(undefined),
+  page: z.union([z.string(), z.number()]).transform(Number).pipe(z.number().int().positive()).optional().catch(undefined).prefault(undefined),
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')({
@@ -107,12 +107,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/engagements/new')
   loaderDeps: ({ search }) => ({ client: search.client, q: search.q, page: search.page }),
   loader: async ({ params, deps, context }: { params: { workspaceId: string }; deps: { client?: string; q?: string; page?: number }; context: { queryClient: QueryClient } }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`
     if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: critical page data, await (no .catch noop); failure propagates to error boundary as before.
     const result = await context.queryClient.query(newEngagementOptions({ workspaceId, client: deps.client, q: deps.q, page: deps.page }))
     if (result.status === 'signed-out') {
-      throwSignedOut({ returnTo })
+      throwSignedOut({ returnTo: engagementEntry(workspaceId, deps) })
     }
     return result
   },
@@ -137,10 +136,15 @@ function NewEngagementPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <NewEngagementContent workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
+  return <NewEngagementContent key={engagementEntry(routeWorkspaceId, search)} workspaceIdNum={routeWorkspaceId} loaderData={loaderData} params={params} search={search} />
 }
 
-export function NewEngagementContent({ workspaceIdNum, loaderData, params, search, onCreated, onClose, cancelRef, onBusyChange }: {
+export function NewEngagementContent(props: Parameters<typeof EngagementForm>[0]) {
+  const actor = getRouteApi('__root__').useLoaderData()?.shell?.user.id
+  return <EngagementForm key={`${actor}:${props.params.workspaceId}`} {...props} />
+}
+
+function EngagementForm({ workspaceIdNum, loaderData, params, search, onCreated, onClose, cancelRef, onBusyChange }: {
   workspaceIdNum: number
   loaderData: NewEngagementView
   params: { workspaceId: string }
@@ -211,6 +215,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
           data: { workspaceId, csrf, body: value },
         })
         if ((outcome.status === 201 || outcome.status === 200) && outcome.result) {
+          draft.clear()
           setSubmitted(true)
           if (onCreated) { onCreated(); return }
           const engagement = outcome.result.engagement
@@ -220,6 +225,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             : { ignoreBlocker: true, to: '/workspaces/$workspaceId', params: { workspaceId: params.workspaceId } })
           return
         }
+        if (outcome.status === 401) return reauthenticate()
         if (outcome.problem) {
           applyProblem({
             problem: outcome.problem, status: outcome.status,
@@ -236,7 +242,6 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
             setFieldErrors,
             fieldErrorCodes: ['engagement-invalid'],
             fallback: labels.failure, setError,
-            on401: () => goToLogin(`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/new`),
           })
         } else setError(labels.failure)
       } catch {
@@ -247,7 +252,22 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   // Busy spanned the whole JS submit, including the navigation after success:
   // busyKey covers the in-flight submit (helper clears it in finally); the
   // submitted latch keeps busy set until that navigation lands.
-  const busy = busyKey !== null || submitted
+  const draft = useEngagementDraft(rootData?.shell?.user.id, workspaceId, search, initial, (saved, client, stageId) => {
+    form.setFieldValue('name', saved.name)
+    form.setFieldValue('notes', saved.notes)
+    form.setFieldValue('clientId', client?.id ?? '')
+    form.setFieldValue('stageId', stageId)
+    setSelectedClient(client ?? null)
+    setFieldErrors({
+      client: saved.clientId && !client ? labels.invalidClient : undefined,
+      stage: saved.stageId && !stageId ? labels.invalidStage : undefined,
+    })
+    if (canCreateClient && saved.nested === true) setNewClientOpen(true)
+  })
+  function reauthenticate() {
+    if (!draft.resume(form.state.values)) setError(labels.failure)
+  }
+  const busy = busyKey !== null || submitted || draft.checking || draft.redirecting
   useEffect(() => { onBusyChange?.(busy) }, [busy, onBusyChange])
   const clientId = useSelector(form.store, (state) => state.values.clientId)
   const notesValue = useSelector(form.store, (state) => state.values.notes)
@@ -258,7 +278,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const shouldBlockNav = useCallback(() => true, [])
   const blocker = useBlocker({
     shouldBlockFn: shouldBlockNav,
-    disabled: !dirty || submitted || newClientOpen,
+    disabled: !dirty || submitted || newClientOpen || draft.redirecting,
     withResolver: true,
   })
   useEffect(() => {
@@ -296,6 +316,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }
 
   function leave() {
+    draft.clear()
     if (onClose) { onClose(); return }
     void navigate({
       to: canRead ? '/workspaces/$workspaceId/engagements' : '/workspaces/$workspaceId',
@@ -304,6 +325,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   }
 
   function onDiscard(event: MouseEvent) {
+    draft.clear()
     event.preventDefault()
     setConfirmDiscard(false)
     if (blocker.status === 'blocked') blocker.proceed()
@@ -319,7 +341,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
   const searchClients = useCallback(async (query: string) => {
     const result = await loadNewEngagement({ data: { workspaceId, q: query.trim() || undefined, page: 1 } })
     if (result.status === 'signed-out') {
-      goToLogin(`${workspacePath}/engagements/new`)
+      reauthenticate()
       throw new Error('signed-out')
     }
     if (result.status === 'denied') throw new Error('new-engagement-denied')
@@ -413,6 +435,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
         </div>
       ) : null}
 
+      {draft.restored && <p role="status">{locale === 'es' ? 'Borrador restaurado. Revisa los datos antes de crear la gestión.' : 'Draft restored. Review the details before creating the engagement.'}</p>}
       {confirmDiscard ? (
         <div role="alertdialog" aria-labelledby="discard-title" className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted p-4">
           <h2 id="discard-title" className="font-semibold">{labels.unsaved}</h2>
@@ -576,7 +599,7 @@ export function NewEngagementContent({ workspaceIdNum, loaderData, params, searc
       </section>
       {canCreateClient && <NewClientDialog
         open={newClientOpen}
-        parentDraft={{ dirty, labels }}
+        parentDraft={{ dirty, labels, key: draft.key, on401: () => draft.resume({ ...form.state.values, nested: true }), redirecting: draft.redirecting, clear: draft.clear }}
         onClose={() => setNewClientOpen(false)}
         workspaceId={workspaceId}
         csrf={csrf}

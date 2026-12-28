@@ -60,10 +60,12 @@ export const createNewEngagement = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewEngagementRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewEngagementOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const session = getCookies()[sessionCookieName]
+    if (!session) return { status: 401, result: null, problem: null }
     const response = await privateUIFetch({
       path: newEngagementPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()[sessionCookieName],
+      session,
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

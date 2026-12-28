@@ -51,10 +51,12 @@ export const createNewClient = createServerFn({ method: 'POST' })
   .validator((input: { workspaceId: number; body: CreateNewClientRequest; csrf: string }) => input)
   .handler(async ({ data }): Promise<NewClientOutcome> => {
     setResponseHeader('Cache-Control', 'private, no-store')
+    const session = getCookies()[sessionCookieName]
+    if (!session) return { status: 401, result: null, problem: null }
     const response = await privateUIFetch({
       path: newClientPath(data.workspaceId),
       method: 'POST',
-      session: getCookies()[sessionCookieName],
+      session,
       csrf: data.csrf,
       origin: getRequestHeader('origin'),
       requestId: getRequestHeader('x-request-id'),

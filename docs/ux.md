@@ -166,6 +166,11 @@ including shared controls, administrative tools and signed-out journeys.
 - Dialogs and inline editors retain drafts on errors, restore focus when closed,
   and prevent accidental loss of unsaved input. Preserve validation and
   confirmation in the form path.
+- When engagement creation expires, keep the draft in the same tab for the
+  signed-in actor, workspace and validated entry query. Keep nested client
+  input separate from standalone client drafts. Recheck client access, open
+  stages and client creation permission after login. Restore for review,
+  never submit automatically, and clear on success or explicit discard.
 - Use two columns when space permits. Reveal optional fields on demand, and
   reopen them when they contain a draft.
 - Prevent mistakes without obstructing routine work. Explain consequential
