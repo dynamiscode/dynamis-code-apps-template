@@ -203,7 +203,10 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
   const [loading, setLoading] = useState(true)
   const [context, setContext] = useState<ConsumptionContext | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [draft, setDraft] = useState<ConsumptionDraft>({ consumptionId: '', quantity: '', effectiveOn: '', reason: '', categoryId: '', classification: '' })
+  const [consumptionId, setConsumptionId] = useState('')
+  const [drafts, setDrafts] = useState<Record<string, ConsumptionDraft>>({})
+  const draft = drafts[consumptionId] ?? { consumptionId, quantity: '', effectiveOn: '', reason: '', categoryId: '', classification: '' }
+  const original = context?.originals.find(item => String(item.id) === consumptionId)
   const [error, setError] = useState<string | null>(null)
   const [review, setReview] = useState<ConsumptionReview | null>(null)
   const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
@@ -225,7 +228,9 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
   }
   useEffect(() => { void load() }, [])
 
-  const update = (key: keyof ConsumptionDraft, value: string) => setDraft(current => ({ ...current, [key]: value }))
+  const update = (key: keyof ConsumptionDraft, value: string) => {
+    setDrafts(current => ({ ...current, [consumptionId]: { ...(current[consumptionId] ?? draft), [key]: value } }))
+  }
   async function submitReview() {
     if (busy) return
     setError(null); setBusy(true)
@@ -282,13 +287,22 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
     <ErrorAlert message={error} errorRef={errorRef} />
     <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
-      <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="consumptionId" value={draft.consumptionId} onChange={(event) => update('consumptionId', event.target.value)}><option value="">{t('Record consumption', 'Registrar consumo')}</option>{draft.consumptionId && !context.originals.some(item => String(item.id) === draft.consumptionId) ? <option value={draft.consumptionId}>{t('Unavailable consumption', 'Consumo no disponible')}</option> : null}{context.originals.map(item => <option key={item.id} value={String(item.id)}>{item.effectiveOn} — {item.quantity} {context.stock.unit} — {item.reason}</option>)}</select></label>
-      <p>{t('To correct a consumption, select it above. Corrections reverse the original consumption and its expense.', 'Para corregir un consumo, selecciónalo arriba. Las correcciones revierten el consumo original y su gasto.')}</p>
-      <label className="grid gap-1 font-medium">{t('Whole units (new consumption only)', 'Unidades enteras (solo para consumo nuevo)')}<input className={FIELD_CLASS} id="quantity" name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Effective date', 'Fecha efectiva')}<input className={FIELD_CLASS} id="effectiveOn" name="effectiveOn" type="date" required value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Reason', 'Motivo')}<input className={FIELD_CLASS} id="reason" name="reason" type="text" required maxLength={1000} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Expense category (new consumption only)', 'Categoría de gasto (solo para consumo nuevo)')}<select className={FIELD_CLASS} id="categoryId" name="categoryId" value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable category', 'Categoría no disponible')}</option> : null}{context.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label className="grid gap-1 font-medium">{t('Expense classification (new consumption only)', 'Clasificación del gasto (solo para consumo nuevo)')}<select className={FIELD_CLASS} name="classification" value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="consumptionId" value={draft.consumptionId} onChange={(event) => { setError(null); setConsumptionId(event.target.value) }}><option value="">{t('Record consumption', 'Registrar consumo')}</option>{draft.consumptionId && !original ? <option value={draft.consumptionId}>{t('Unavailable consumption', 'Consumo no disponible')}</option> : null}{context.originals.map(item => <option key={item.id} value={String(item.id)}>{item.effectiveOn} — {item.quantity} {context.stock.unit} — {item.reason}</option>)}</select></label>
+      {original ? (
+        <section aria-live="polite" className="grid gap-1 wrap-anywhere">
+          <h5 className="font-semibold">{t('Original consumption', 'Consumo original')}</h5>
+          <p>{original.effectiveOn} — {original.quantity} {context.stock.unit} — {original.reason}</p>
+          <p>{t(`Confirming returns ${original.quantity} ${context.stock.unit} to stock and reverses the original expense.`, `Al confirmar, se devuelven ${original.quantity} ${context.stock.unit} al inventario y se revierte el gasto original.`)}</p>
+        </section>
+      ) : !consumptionId && (
+        <>
+          <label className="grid gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} id="quantity" name="quantity" type="number" min="1" step="1" required value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
+          <label className="grid gap-1 font-medium">{t('Expense category', 'Categoría de gasto')}<select className={FIELD_CLASS} id="categoryId" name="categoryId" required value={draft.categoryId} onChange={(event) => update('categoryId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.categoryId && !context.categories.some(item => item.id === draft.categoryId) ? <option value={draft.categoryId}>{t('Unavailable category', 'Categoría no disponible')}</option> : null}{context.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          <label className="grid gap-1 font-medium">{t('Expense classification', 'Clasificación del gasto')}<select className={FIELD_CLASS} name="classification" required value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></label>
+        </>
+      )}
+      <label className="grid gap-1 font-medium">{consumptionId ? t('Correction date', 'Fecha de corrección') : t('Effective date', 'Fecha efectiva')}<input className={FIELD_CLASS} id="effectiveOn" name="effectiveOn" type="date" required value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{consumptionId ? t('Reason for correction', 'Motivo de la corrección') : t('Reason', 'Motivo')}<input className={FIELD_CLASS} id="reason" name="reason" type="text" required maxLength={1000} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
       <button type="submit" value="consumption-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
     </form>
     </fieldset>
