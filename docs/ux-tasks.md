@@ -1124,3 +1124,19 @@ This estimate is provisional until browser verification.
      Keep access, blockers and the difference between saved and active
      settings visible. Make technical details reachable by keyboard.
      Compare both languages and include the result in review 140.
+142. After 140 and 141, explain approval risk in the selected language.
+     Keep unknown classifications identifiable and retain action IDs for
+     inspection. Check both application profiles and keep the server's
+     description of the operation intact.
+
+### AI settings evidence
+
+- 138 and 141, `92d8cbc8` and `3625eaf6`. At 360px in English and
+  Spanish the first tab starts within 250px. Exceptions previously sat
+  outside the visible row. All seven destinations now wrap. The browser
+  exercised direct entry, keyboard navigation, validation and disclosure.
+- 139 and 140, `f5e503ff` and `eeea2574`. The browser used the real router
+  with mocked server and query responses. Stay preserved mixed edits.
+  During a pending save, discard was unavailable. After refresh, Back,
+  Discard and re-entry, the draft no longer appeared. Live server errors,
+  restricted roles and physical touch remain unverified.
