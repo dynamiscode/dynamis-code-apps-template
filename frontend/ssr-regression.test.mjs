@@ -22,6 +22,48 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+test('SSR stage setup restores only the signed-in actor’s drafts after expiry', async () => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const db = new DatabaseSync(file)
+    try {
+      const grants = ['workspace:read', 'clients:read', 'engagements:read', 'engagements:create', 'engagement_stages:read', 'engagement_stages:create']
+      db.prepare("UPDATE workspace_roles SET grants = ? WHERE workspace_id = ? AND id = 'browser-member'")
+        .run(JSON.stringify(grants.map(Permission => ({ Permission }))), workspace)
+    } finally {
+      db.close()
+    }
+    const path = `/workspaces/${workspace}/engagements/new`
+    const [context, page] = await contextPage(1280, 800)
+    try {
+      await signIn(page, origin)
+      await page.goto(origin + path)
+      await waitForInteractiveShell(page)
+      const first = page.locator('input[data-stage-name]').first()
+      const initial = await first.inputValue()
+      async function resumeAs(email) {
+        await context.clearCookies({ name: 'session' })
+        await page.getByRole('button', { name: 'Use these stages' }).click()
+        await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('return_to') === path)
+        await waitForPasswordToggle(page)
+        await page.locator('#email').fill(email)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+        await waitForInteractiveShell(page)
+      }
+      await first.fill('Owner draft')
+      await resumeAs(member)
+      assert.equal(await first.inputValue(), initial)
+      await first.fill('Member draft')
+      await resumeAs(owner)
+      assert.equal(await first.inputValue(), 'Owner draft')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR stage setup preserves independent drafts and opens creation in place', async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()

@@ -301,14 +301,14 @@ function flowDisplayName(flow: FlowKey, copy: SetupCopy): string {
   return flow === 'blank' ? copy.blankName : copy.templateName[flow]
 }
 
-function readSetupState(workspaceId: number, copy: SetupCopy): { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } {
+function readSetupState(key: string, copy: SetupCopy): { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } {
   const initial: { activeFlow: FlowKey; drafts: Record<FlowKey, DraftEntry> } = {
     activeFlow: DEFAULT_FLOW,
     drafts: createInitialDrafts(copy),
   }
   if (typeof window === 'undefined') return initial
   try {
-    const raw = window.sessionStorage.getItem(setupStorageKey(workspaceId))
+    const raw = window.sessionStorage.getItem(key)
     const { state, nextExtraStageId } = parseSetupSnapshot(raw, initial, (flow) => createBaseline(flow, copy))
     extraStageId = Math.max(extraStageId, nextExtraStageId)
     return state
@@ -317,25 +317,24 @@ function readSetupState(workspaceId: number, copy: SetupCopy): { activeFlow: Flo
   }
 }
 
-function writeSetupDrafts(workspaceId: number, activeFlow: FlowKey, drafts: Record<FlowKey, DraftEntry>): void {
+function writeSetupDrafts(key: string, activeFlow: FlowKey, drafts: Record<FlowKey, DraftEntry>): void {
   try {
-    window.sessionStorage.setItem(setupStorageKey(workspaceId), serializeSetupSnapshot(activeFlow, drafts))
+    window.sessionStorage.setItem(key, serializeSetupSnapshot(activeFlow, drafts))
   } catch {
     // Storage can be unavailable or full; drafts still live in memory.
   }
 }
 
-function clearSetupDrafts(workspaceId: number): void {
+function clearSetupDrafts(key: string): void {
   try {
-    window.sessionStorage.removeItem(setupStorageKey(workspaceId))
+    window.sessionStorage.removeItem(key)
   } catch {
     // Nothing else to clear when storage is unavailable.
   }
 }
 
-function clearSavedFlowDraft(workspaceId: number, flow: FlowKey): void {
+function clearSavedFlowDraft(key: string, flow: FlowKey): void {
   try {
-    const key = setupStorageKey(workspaceId)
     const next = removeSetupFlowDraft(window.sessionStorage.getItem(key), flow)
     if (next === null) window.sessionStorage.removeItem(key)
     else window.sessionStorage.setItem(key, next)
@@ -346,14 +345,23 @@ function clearSavedFlowDraft(workspaceId: number, flow: FlowKey): void {
 
 type StageSetupContext = Extract<EngagementStagesLoadResult, { status: 'ok' }>
 
-export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCreate }: {
+type StageSetupProps = {
   workspaceId: number
   locale: Locale
   canReadStages: boolean
   onSaved: () => void
   onCreate: () => void
-}) {
-  const [restored] = useState(() => readSetupState(workspaceId, SETUP_COPY[locale]))
+}
+
+export function StageSetup(props: StageSetupProps) {
+  const actorId = getRouteApi('__root__').useLoaderData()?.shell?.user.id
+  if (!actorId) return null
+  const draftKey = setupStorageKey(props.workspaceId, actorId)
+  return <StageSetupEditor key={draftKey} draftKey={draftKey} {...props} />
+}
+
+function StageSetupEditor({ workspaceId, locale, canReadStages, onSaved, onCreate, draftKey }: StageSetupProps & { draftKey: string }) {
+  const [restored] = useState(() => readSetupState(draftKey, SETUP_COPY[locale]))
   const [loaded, setLoaded] = useState<StageSetupContext | null>(null)
   const copy = applyWorkspaceTerms(SETUP_COPY[locale], locale, loaded?.status === 'ok' ? loaded.context.label : '', loaded?.status === 'ok' ? loaded.context.labelPlural : '')
   const [loadFailed, setLoadFailed] = useState(false)
@@ -413,11 +421,11 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   useEffect(() => {
     if (saved || !canReadStages) return
     if (!anyDraftChanges) {
-      clearSetupDrafts(workspaceId)
+      clearSetupDrafts(draftKey)
       return
     }
-    writeSetupDrafts(workspaceId, activeFlow, drafts)
-  }, [activeFlow, anyDraftChanges, canReadStages, drafts, saved, workspaceId])
+    writeSetupDrafts(draftKey, activeFlow, drafts)
+  }, [activeFlow, anyDraftChanges, canReadStages, drafts, saved, draftKey])
 
   useEffect(() => {
     if (!saveError && !recovery) return
@@ -581,7 +589,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
     }
     function finishSave(stages: StageSetupContext['context']['stages']) {
       const active = stages.filter((stage) => !stage.archived)
-      clearSavedFlowDraft(workspaceId, activeFlow)
+      clearSavedFlowDraft(draftKey, activeFlow)
       setSavedStages(active.length ? active.map((stage) => ({ ...stage, id: String(stage.id) })) : trimmed)
       setSaved(true)
       setNotice({ text: copy.savedNotice, variant: 'success' })
@@ -659,7 +667,7 @@ export function StageSetup({ workspaceId, locale, canReadStages, onSaved, onCrea
   }
 
   function discardChanges() {
-    clearSetupDrafts(workspaceId)
+    clearSetupDrafts(draftKey)
     setDrafts(createInitialDrafts(copy))
     setActiveFlow(DEFAULT_FLOW)
     setUndoRemoved(null)

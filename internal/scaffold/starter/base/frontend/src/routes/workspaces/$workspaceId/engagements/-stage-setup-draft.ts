@@ -8,12 +8,12 @@ export type SetupState = { activeFlow: SetupFlowKey; drafts: Record<SetupFlowKey
 export const SETUP_FLOW_KEYS: readonly SetupFlowKey[] = ['simple', 'sales', 'client-work', 'blank']
 const STAGE_KINDS: readonly StageKind[] = ['open', 'won', 'lost']
 export const DEFAULT_SETUP_FLOW: SetupFlowKey = 'simple'
-export const SETUP_STORAGE_PREFIX = 'dynamis:stage-setup:v1:'
+export const SETUP_STORAGE_PREFIX = 'dynamis:stage-setup:v2:'
 export const MAX_STORED_STAGES = 200
 export const MAX_STORED_NAME = 10_000
 
-export function setupStorageKey(workspaceId: number): string {
-  return `${SETUP_STORAGE_PREFIX}${workspaceId}`
+export function setupStorageKey(workspaceId: number, actorId: number): string {
+  return `${SETUP_STORAGE_PREFIX}${workspaceId}:${actorId}`
 }
 
 export function isSetupFlowKey(value: unknown): value is SetupFlowKey {
