@@ -175,7 +175,12 @@ dimensions to pass. Never average away a failure.
   reload. With the fix, the original tab restored the exact amount, a second
   tab checked status, and an explicit retry reused the original request.
   Database counts verified a single entry. This test covers ordinary creates.
-  Correction, permission changes and a closed original tab still need evidence.
+  Correction and permission changes still need evidence.
+- Tasks 32 and 33, `cf0a2d6d` and `349f95d6`. Eight focused checks passed
+  across SQLite and PostgreSQL 16. In English Chromium at 360 × 800, a second
+  tab recovered after the original closed and the cancellation response was
+  lost. The server rejected the delayed replay and the database held zero
+  entries for that request. Desktop and Spanish still need qualification.
 
 ## Reading Money on narrow screens
 
