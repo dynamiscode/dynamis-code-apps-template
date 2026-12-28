@@ -1221,3 +1221,24 @@ At `80533498` the starter showed the full Spanish destination and the
 stage confirmation stopped announcing a canceled move as saved. Review
 estimated 8/10. Remaining issues included ambiguous discard scope and
 focus returning to the name field instead of the initiating control.
+
+At `e37ebf8f` six root and generated checks passed in sequence. Review
+cleared 152–153 and scored the focused engagement work 9/10 provisionally.
+
+## Restricted creation and expired sessions
+
+154. After 153, isolate stage drafts by account and workspace. Never
+     restore an unowned legacy snapshot. Sign back in from stage setup
+     and verify the same account can continue while a different account
+     using the same tab cannot see or overwrite those changes.
+155. After 152, withhold New client without client creation permission.
+     Explain how to proceed with no available client. Test a user who
+     can create engagements but cannot list them. Both cancellation and
+     success must lead to a permitted destination.
+156. After 155, preserve the engagement form across reauthentication.
+     Keep the approved entry context and restore only the same actor's
+     authorized fields. Recheck the chosen client and stage. Clear on
+     success or explicit discard. Test both the starter and main app.
+157. After 154–156, independently check account changes, permission loss,
+     expired login, successful return, and absence of restored drafts
+     after completion. Record limitations in the review.
