@@ -17,7 +17,7 @@ import { ServerColumnSelector, loadRouteListColumns, visibleColumnPrefs, type Li
 import { panelVariants } from '../../../../components/ui/panel'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../lib/table-classes'
 import { useErrorNotice } from '../../../../lib/use-error-notice'
-import { AI_REASONING_LEVELS, autoAccessChanges, budgetState, effectiveMemberAccess, effectiveMemberAutoAccess, effectiveMemberUnrestrictedAccess, formatCentsAsUSD, formatCentsUSD, formatUTCReset, formatUSDPerMillionFromMicros, parseLimitInteger, parseUSDPerMillionToMicros, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, unrestrictedAccessChanges, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
+import { AI_REASONING_LEVELS, aiDraftStatus, type AIDraftStatus, autoAccessChanges, budgetState, effectiveMemberAccess, effectiveMemberAutoAccess, effectiveMemberUnrestrictedAccess, formatCentsAsUSD, formatCentsUSD, formatUTCReset, formatUSDPerMillionFromMicros, parseLimitInteger, parseUSDPerMillionToMicros, parseUSDToCents, reconcileAIPreference, reconcileAISave, revokedMembers, unrestrictedAccessChanges, type AIReconcileResult, type AIModelChoice, type AIReasoningLevel, type AIRoleGrant, type AISaveDraft } from '../../../../lib/ai-settings'
 import {
   disableWorkspaceAISettings,
   enableWorkspaceAISettings,
@@ -76,6 +76,7 @@ const LABELS = withCommonLabels({
     confirmationRequired: 'Confirm that you want to disable AI.',
     deniedSave: 'Only the workspace owner can manage AI settings.',
     unableSave: 'Unable to save workspace AI settings.',
+    unableRefresh: 'Unable to refresh AI settings. Reload after saving your changes.',
     ambiguousSaved: 'The save response was interrupted. Re-reading the saved settings confirmed the change was stored.',
     ambiguousNotSaved: 'The save response was interrupted and the change was not stored. Your entries are still here to try again.',
     ambiguousElsewhere: 'The save response was interrupted and the saved settings changed elsewhere. Your entries are still here; review the current saved settings.',
@@ -218,6 +219,7 @@ const LABELS = withCommonLabels({
     confirmationRequired: 'Confirma que quieres desactivar la IA.',
     deniedSave: 'Solo el propietario del espacio puede gestionar la configuración de IA.',
     unableSave: 'No se pudo guardar la configuración de IA del espacio.',
+    unableRefresh: 'No se pudo actualizar la configuración de IA. Recarga la página después de guardar los cambios.',
     ambiguousSaved: 'La respuesta del guardado se interrumpió. Releer la configuración guardada confirmó que el cambio se almacenó.',
     ambiguousNotSaved: 'La respuesta del guardado se interrumpió y el cambio no se almacenó. Tus datos siguen aquí para intentarlo de nuevo.',
     ambiguousElsewhere: 'La respuesta del guardado se interrumpió y la configuración guardada cambió en otro lugar. Tus datos siguen aquí; revisa la configuración guardada actual.',
@@ -496,6 +498,7 @@ function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange, 
   const { data: exceptionsData } = useSuspenseQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
   return (
     <WorkspaceAISettingsEditor
+      key={routeWorkspaceId}
       routeWorkspaceId={routeWorkspaceId}
       initialSettings={data.settings}
       initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
@@ -594,7 +597,9 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const [confirmRevokeOpen, setConfirmRevokeOpen] = useState(false)
   const [confirmAutoOpen, setConfirmAutoOpen] = useState(false)
   const [confirmUnrestrictedOpen, setConfirmUnrestrictedOpen] = useState(false)
-  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false)
+  const [skillsStatus, setSkillsStatus] = useState<AIDraftStatus>('clean')
+  const [exceptionsStatus, setExceptionsStatus] = useState<AIDraftStatus>('clean')
+  const [refreshRequested, setRefreshRequested] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
   const [pendingFlags, setPendingFlags] = useState({ revoke: false, auto: false, unrestricted: false })
   const [pendingEnableAfter, setPendingEnableAfter] = useState(false)
@@ -1211,24 +1216,35 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     clear()
   }
   const shouldBlockNav = useCallback(({ current, next }: { current: { pathname: string }; next: { pathname: string } }) => current.pathname !== next.pathname, [])
+  const draftStatus = aiDraftStatus(saving ? 'saving' : dirty || modelDialogOpen ? 'dirty' : 'clean', skillsStatus, exceptionsStatus)
   const blocker = useBlocker({
     shouldBlockFn: shouldBlockNav,
-    disabled: !dirty || busy !== null,
-    enableBeforeUnload: false,
+    disabled: draftStatus === 'clean',
+    enableBeforeUnload: true,
     withResolver: true,
   })
   useEffect(() => {
-    if (blocker.status === 'blocked') setConfirmLeaveOpen(true)
-  }, [blocker.status])
+    if (blocker.status === 'blocked' && draftStatus === 'clean') blocker.proceed()
+  }, [blocker, draftStatus])
   useEffect(() => {
-    if (!dirty || busy !== null) return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [dirty, busy])
+    if (!refreshRequested || draftStatus !== 'clean') return
+    let cancelled = false
+    const options = workspaceAISettingsOptions({ workspaceId: routeWorkspaceId })
+    // A settings read started before the provider write may still be in flight.
+    void queryClient.cancelQueries({ queryKey: options.queryKey, exact: true }).then(async () => {
+      if (cancelled) return
+      const fresh = await queryClient.fetchQuery({ ...options, staleTime: 0 })
+      if (cancelled) return
+      if (fresh.status !== 'ok') return setError(labels.unableRefresh)
+      setSaved(fresh.settings)
+      resetFormTo(fresh.settings)
+    }).catch(() => {
+      if (!cancelled) setError(labels.unableRefresh)
+    }).finally(() => {
+      if (!cancelled) setRefreshRequested(false)
+    })
+    return () => { cancelled = true }
+  }, [refreshRequested, draftStatus, routeWorkspaceId, queryClient])
 
   return (
     <div className={pageStackClass}>
@@ -1874,7 +1890,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               {[fieldErrors.provider, fieldErrors.apiKey].filter(Boolean).join(' ')}
             </Alert>
           ) : null}
-          <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} initialPrivacyColumns={initialColumns['ai.provider_privacy'] ?? null} />
+          <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => setRefreshRequested(true)} initialPrivacyColumns={initialColumns['ai.provider_privacy'] ?? null} />
         </TabsContent>
         <TabsContent value="models" className="pt-4">
           {fieldErrors.models || fieldErrors.model ? (
@@ -1882,19 +1898,19 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               {[fieldErrors.models, fieldErrors.model].filter(Boolean).join(' ')}
             </Alert>
           ) : null}
-          <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} initialWorkspaceModelColumns={initialColumns['ai.provider_models'] ?? null} initialCatalogColumns={initialColumns['ai.provider_catalog'] ?? null} />
+          <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => setRefreshRequested(true)} initialWorkspaceModelColumns={initialColumns['ai.provider_models'] ?? null} initialCatalogColumns={initialColumns['ai.provider_catalog'] ?? null} />
         </TabsContent>
 
         <TabsContent value="skills" keepMounted className="pt-4">
           {initialSkills ? (
-            <WorkspaceAISkillsEditor routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} initialColumns={initialColumns['ai.skills'] ?? null} csrf={csrf} />
+            <WorkspaceAISkillsEditor onStatusChange={setSkillsStatus} routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} initialColumns={initialColumns['ai.skills'] ?? null} csrf={csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
           )}
         </TabsContent>
         <TabsContent value="exceptions" keepMounted className="pt-4">
           {initialExceptions ? (
-            <WorkspaceAIExceptionsEditor routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} initialActionColumns={initialColumns['ai.eligible_actions'] ?? null} initialGrantColumns={initialColumns['ai.grants'] ?? null} csrf={csrf} />
+            <WorkspaceAIExceptionsEditor onStatusChange={setExceptionsStatus} routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} initialActionColumns={initialColumns['ai.eligible_actions'] ?? null} initialGrantColumns={initialColumns['ai.grants'] ?? null} csrf={csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
           )}
@@ -2027,11 +2043,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </div>
       </Dialog>
 
-      <Dialog open={confirmLeaveOpen} onClose={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.reset() }} title={labels.leaveTitle} closeLabel={labels.closeDialog} size="sm">
-        <p className="break-words">{labels.leaveBody}</p>
+      <Dialog open={blocker.status === 'blocked'} onClose={() => { if (blocker.status === 'blocked') blocker.reset() }} title={labels.leaveTitle} closeLabel={labels.closeDialog} size="sm">
+        <p className="break-words">{draftStatus === 'saving' ? labels.saving : labels.leaveBody}</p>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.reset() }}>{labels.leaveStay}</Button>
-          <Button type="button" variant="destructive" className="min-h-11" onClick={() => { setConfirmLeaveOpen(false); if (blocker.status === 'blocked') blocker.proceed() }}>{labels.leaveConfirm}</Button>
+          <Button type="button" variant="outline" className="min-h-11" onClick={() => { if (blocker.status === 'blocked') blocker.reset() }}>{labels.leaveStay}</Button>
+          <Button type="button" variant="destructive" className="min-h-11" disabled={draftStatus === 'saving'} onClick={() => { if (blocker.status === 'blocked') blocker.proceed() }}>{labels.leaveConfirm}</Button>
         </div>
       </Dialog>
     </div>
@@ -2039,15 +2055,13 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
 }
 
 
-function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, initialColumns = null, csrf }: { routeWorkspaceId: number; initialSkills: WorkspaceAISkills; initialColumns?: ListColumnsState | null; csrf: string }) {
+function WorkspaceAISkillsEditor({ onStatusChange, routeWorkspaceId, initialSkills, initialColumns = null, csrf }: { onStatusChange?: (status: AIDraftStatus) => void; routeWorkspaceId: number; initialSkills: WorkspaceAISkills; initialColumns?: ListColumnsState | null; csrf: string }) {
   const labels = useLabels(ALL_LABELS)
   const locale = useLocale()
   const queryClient = useQueryClient()
   const { error, notice, setError, setNotice, clear, errorRef, noticeRef } = useErrorNotice()
   const [saved, setSaved] = useState(initialSkills)
-  const [selections, setSelections] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(initialSkills.skills.map((skill) => [skill.id, skill.enabled])),
-  )
+  const [selections, setSelections] = useState<Record<string, boolean>>({})
   const [busy, setBusy] = useState(false)
   const [columns, setColumns] = useState<ListColumnsState | null>(initialColumns)
   useEffect(() => { setColumns(initialColumns) }, [routeWorkspaceId, initialColumns])
@@ -2059,10 +2073,13 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, initialColum
   const visibleSkillColumns = visibleColumnPrefs(skillColumnOptions, columns, columns?.fixed ?? ['skill'])
   const loginReturnTo = `/workspaces/${routeWorkspaceId}/settings/ai`
   const dirty = saved.skills.some((skill) => (selections[skill.id] ?? skill.enabled) !== skill.enabled)
+  useEffect(() => {
+    onStatusChange?.(busy ? 'saving' : dirty ? 'dirty' : 'clean')
+  }, [busy, dirty, onStatusChange])
 
   function applySaved(next: WorkspaceAISkills) {
     setSaved(next)
-    setSelections(Object.fromEntries(next.skills.map((skill) => [skill.id, skill.enabled])))
+    setSelections({})
     void queryClient.invalidateQueries({ queryKey: ['workspace-ai-skills', { workspaceId: routeWorkspaceId }] })
   }
 
@@ -2097,7 +2114,11 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, initialColum
         if (outcome.problem?.code === 'ai-skills-stale') {
           try {
             const fresh = await queryClient.fetchQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
-            if (fresh.status === 'ok') applySaved(fresh.skills)
+            if (fresh.status === 'ok') {
+              const edits = saved.skills.filter((skill) => (selections[skill.id] ?? skill.enabled) !== skill.enabled)
+              setSelections(Object.fromEntries(edits.map((skill) => [skill.id, selections[skill.id]])))
+              setSaved(fresh.skills)
+            }
           } catch {
             // Keep the owner's unsaved selections when the refresh also fails.
           }
@@ -2201,7 +2222,7 @@ function WorkspaceAISkillsEditor({ routeWorkspaceId, initialSkills, initialColum
   )
 }
 
-export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialExceptions, initialActionColumns = null, initialGrantColumns = null, csrf }: { routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; initialActionColumns?: ListColumnsState | null; initialGrantColumns?: ListColumnsState | null; csrf: string }) {
+export function WorkspaceAIExceptionsEditor({ onStatusChange, routeWorkspaceId, initialExceptions, initialActionColumns = null, initialGrantColumns = null, csrf }: { onStatusChange?: (status: AIDraftStatus) => void; routeWorkspaceId: number; initialExceptions: WorkspaceAIExceptions; initialActionColumns?: ListColumnsState | null; initialGrantColumns?: ListColumnsState | null; csrf: string }) {
   const labels = useLabels(ALL_LABELS)
   const locale = useLocale()
   const [actionColumns, setActionColumns] = useState<ListColumnsState | null>(initialActionColumns)
@@ -2254,6 +2275,9 @@ export function WorkspaceAIExceptionsEditor({ routeWorkspaceId, initialException
   const grantsAdded = [...desiredGrants.values()].filter((grant) => !initialGrants.has(`${grant.userId}|${grant.action}`))
   const grantsRemoved = [...initialGrants.values()].filter((grant) => !desiredGrants.has(`${grant.userId}|${grant.action}`))
   const dirty = enabledAdded.length > 0 || enabledRemoved.length > 0 || grantsAdded.length > 0 || grantsRemoved.length > 0
+  useEffect(() => {
+    onStatusChange?.(busy ? 'saving' : dirty ? 'dirty' : 'clean')
+  }, [busy, dirty, onStatusChange])
   const approvedActions = saved.actions.filter((action) => action.activation === 'approved' && !action.stale)
   const pendingActions = saved.actions.filter((action) => action.activation !== 'approved' || action.stale)
   const availableGrantActions = approvedActions.filter((action) => enabled.has(action.action))
