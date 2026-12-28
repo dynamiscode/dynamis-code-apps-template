@@ -83,6 +83,11 @@ For a new list or a change to an existing list, trace one real record at
 - Preserve the selected identifiers across layout changes. Show scope and
   count beside bulk actions. Test changing page and filtering separately.
   When the set changes, explain what remains selected before a write.
+- If Clear removes the focused toolbar, return focus to Select or the
+  first visible enabled row checkbox in that list. Never move focus on a
+  background refresh or override a choice the user has already made.
+  With the keyboard, select a real row, clear it, check the count and
+  select again without tabbing through the page. Repeat in both layouts.
 - Check the actual generated route. A shared-looking template may expose
   different actions, columns or data. Keep dependencies within the enabled
   capability set and cover the smallest supported profile.

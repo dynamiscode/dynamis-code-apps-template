@@ -850,3 +850,16 @@ and the other account link while waiting for the account rows.
      against the same rules. Show the original sale and receipt impact
      before cancellation. Distinguish a new lot from correcting a lot.
      Check amount precision, supporting evidence and permission changes.
+
+## Selection and stock verification
+
+- 103, `582540c1`. All five lists lost focus before the change. Two
+  Chromium runs passed keyboard clearing on each list at 360px and
+  1280px. Generated Conversations, bulk submission and background focus
+  changes remain open. Four screenshot pairs differed, so visual parity
+  remains unverified.
+- 74, `73929213`. The mobile stock check dropped two save responses
+  after commit. Each retry sent the original request after closing and
+  reopening, losing access and regaining access. The resulting movements
+  were +5 and −3 exactly once each. This covers the mounted item only.
+  The selection, transaction and list recovery checks also passed together.
