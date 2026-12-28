@@ -7,13 +7,14 @@ import { Button, buttonVariants } from '../../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../../components/ui/input'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { SelectField, useAppForm } from '../../../../lib/app-form'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useQuery, useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import { Dialog } from '../../../../components/ui/dialog'
 import { newEngagementOptions } from '../../../../server/engagement-new'
-import { goToLogin, throwSignedOut } from '../../../../lib/auth-redirects'
+import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { NewEngagementContent } from './new'
+import { loginForPanel, usePanelReturn } from './-engagement-draft'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
 import {
@@ -328,7 +329,9 @@ const engagementsTableFeatures = tableFeatures({
 })
 type EngagementsTableFeatures = typeof engagementsTableFeatures
 
-function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
+function NewEngagementDialog({ workspaceId, panelKey, panelTarget, onClose, onCreated }: {
+  panelKey: string | null
+  panelTarget: string
   workspaceId: number
   onClose: () => void
   onCreated: () => void
@@ -338,12 +341,12 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
   const cancelRef = useRef<(() => void) | null>(null)
   const query = useQuery({ ...newEngagementOptions({ workspaceId }), retry: false })
   useEffect(() => {
-    if (query.data?.status === 'signed-out') goToLogin(`/workspaces/${workspaceId}/engagements/new`)
-  }, [query.data, workspaceId])
+    if (query.data?.status === 'signed-out') loginForPanel(panelKey, panelTarget)
+  }, [query.data, panelKey, panelTarget])
 
   return (
     <Dialog surface="panel" open closeOnBackdropClick onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
-      {query.isPending ? <p role="status">{labels.loading}</p> : query.isError ? (
+      {query.isPending ? <p role="status">{labels.loading}</p> : query.isError || query.data.status === 'signed-out' ? (
         <div role="alert">
           <p>{labels.loadFailed}</p>
           <Button type="button" variant="outline" onClick={() => void query.refetch()}>{labels.retry}</Button>
@@ -351,6 +354,7 @@ function NewEngagementDialog({ workspaceId, onClose, onCreated }: {
       ) : query.data.status === 'ok' ? (
         <NewEngagementContent
           workspaceIdNum={workspaceId}
+          panelTarget={panelTarget}
           loaderData={query.data}
           params={{ workspaceId: String(workspaceId) }}
           search={{}}
@@ -402,7 +406,13 @@ function WorkspaceEngagementsContent() {
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null)
   const [moving, setMoving] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
+  const rootData = getRouteApi('__root__').useLoaderData()
+  const okContext = data.status === 'ok' ? data.context : null
+  const panelTarget = okContext ? hrefFor(`/workspaces/${okContext.workspaceId}/engagements`, search, {}) : ''
+  const panelAllowed = Boolean(okContext?.canCreate && okContext.stages.some(stage => !stage.archived && stage.kind === 'open'))
+  const { open: createOpen, setOpen: setCreateOpen, key: panelKey } = usePanelReturn(
+    rootData?.shell?.user.id, okContext?.workspaceId ?? 0, panelTarget, panelAllowed,
+  )
   const [setupSaved, setSetupSaved] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterFields, setFilterFields] = useState<('stage' | 'assignee')[]>([])
@@ -416,7 +426,6 @@ function WorkspaceEngagementsContent() {
   // exactly as before; the Edit toggle only collapses/re-expands them.
   const [bulkEditOpen, setBulkEditOpen] = useState(true)
   const navigate = Route.useNavigate()
-  const okContext = data.status === 'ok' ? data.context : null
   const labels = applyWorkspaceTerms(rawLabels, locale, okContext?.workItemLabelSingular, okContext?.workItemLabelPlural)
   const eligibleRows = okContext?.selectable ? okContext.engagements.filter((item) => item.canUpdate) : []
   const selectedIds = eligibleRows.filter((item) => rowSelection[item.id]).map((item) => item.id)
@@ -1034,8 +1043,10 @@ function WorkspaceEngagementsContent() {
           ) : null}
         </>
       )}
-      {createOpen ? (
+      {createOpen && context.canCreate ? (
         <NewEngagementDialog
+          panelKey={panelKey}
+          panelTarget={panelTarget}
           workspaceId={workspaceId}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {

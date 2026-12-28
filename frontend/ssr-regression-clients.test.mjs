@@ -219,18 +219,72 @@ test('engagement draft works without client creation or engagement read access',
   }, true)
 })
 
+function seedEngagementList(dbPath) {
+  return withDb(dbPath, db => {
+    const { id, user } = db.prepare('SELECT workspace_id AS id, wm.user_id AS user FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
+    const stage = insertId(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id", id)
+    const at = new Date().toISOString()
+    const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Existing client', 1, ?, ?) RETURNING id", id, user, at, at)
+    runSql(db, "INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Existing work', '')", id, client, stage)
+    return id
+  })
+}
+
+test('engagement draft returns to its filtered list panel once after login', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    const workspace = seedEngagementList(dbPath)
+    const [context, page] = await openTab(origin, owner, { width: 1280 })
+    try {
+      const path = `/workspaces/${workspace}/engagements?q=Existing&sort=name&direction=desc`
+      await go(page, origin + path + '&unknown=drop')
+      await waitHydrated(page)
+      const name = page.locator('#engagement-name')
+      async function expireAndReturn(action) {
+        await context.clearCookies({ name: 'session' })
+        await action.click()
+        await page.waitForURL(url => url.pathname === '/login')
+        assert.equal(new URL(page.url()).searchParams.get('return_to'), path)
+        await page.waitForFunction(() => Object.keys(document.querySelector('form:has(#email)') ?? {}).some(key => key.startsWith('__reactProps')))
+        await page.locator('#email').fill(owner)
+        await page.locator('#password').fill(password)
+        await page.locator('form:has(#email) button[type="submit"]').click()
+        await page.waitForURL(origin + path)
+        await name.waitFor()
+      }
+      const open = page.getByRole('link', { name: 'Create engagement' }).first()
+      await expireAndReturn(open)
+      await name.fill('Panel draft')
+      if (app === 'root') await page.locator('#engagement-client').click()
+      await page.getByRole('button', { name: 'New client' }).press('Enter')
+      const child = page.locator(app === 'root' ? 'input[name="display_name"]' : '#engagement-quick-client')
+      await child.fill('Panel client')
+      await expireAndReturn(page.getByRole('button', { name: 'Create client', exact: true }))
+      await child.waitFor()
+      assert.equal(await child.inputValue(), 'Panel client')
+      assert.equal(await name.inputValue(), 'Panel draft')
+      await page.reload()
+      await waitHydrated(page)
+      assert.equal(await name.count(), 0)
+      await go(page, `${origin}/workspaces/${workspace}/engagements/new`)
+      await waitHydrated(page)
+      assert.equal(await name.inputValue(), '')
+      await go(page, origin + path)
+      await waitHydrated(page)
+      await open.click()
+      await child.waitFor()
+      assert.equal(await name.inputValue(), 'Panel draft')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('engagement draft survives panel dismissal until discarded', { timeout: 900_000 }, async () => {
   const app = process.env.DCS435_APP || 'root'
   const inline = app !== 'root'
   await appFixture(app, false, async (origin, dbPath) => {
-    const workspace = withDb(dbPath, db => {
-      const { id, user } = db.prepare('SELECT workspace_id AS id, wm.user_id AS user FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(owner)
-      const stage = insertId(db, "INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id", id)
-      const at = new Date().toISOString()
-      const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Existing client', 1, ?, ?) RETURNING id", id, user, at, at)
-      runSql(db, "INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Existing work', '')", id, client, stage)
-      return id
-    })
+    const workspace = seedEngagementList(dbPath)
     const [context, page] = await openTab(origin, owner, { width: 1280 })
     try {
       await go(page, `${origin}/workspaces/${workspace}/engagements/new`)

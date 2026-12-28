@@ -144,7 +144,8 @@ export function NewEngagementContent(props: Parameters<typeof EngagementForm>[0]
   return <EngagementForm key={`${actor}:${props.params.workspaceId}`} {...props} />
 }
 
-function EngagementForm({ workspaceIdNum, loaderData, params, search, onCreated, onClose, cancelRef, onBusyChange }: {
+function EngagementForm({ workspaceIdNum, loaderData, params, panelTarget, search, onCreated, onClose, cancelRef, onBusyChange }: {
+  panelTarget?: string
   workspaceIdNum: number
   loaderData: NewEngagementView
   params: { workspaceId: string }
@@ -252,7 +253,7 @@ function EngagementForm({ workspaceIdNum, loaderData, params, search, onCreated,
   // Busy spanned the whole JS submit, including the navigation after success:
   // busyKey covers the in-flight submit (helper clears it in finally); the
   // submitted latch keeps busy set until that navigation lands.
-  const draft = useEngagementDraft(rootData?.shell?.user.id, workspaceId, search, initial, (saved, client, stageId) => {
+  const draft = useEngagementDraft(rootData?.shell?.user.id, workspaceId, panelTarget ?? search, initial, (saved, client, stageId) => {
     form.setFieldValue('name', saved.name)
     form.setFieldValue('notes', saved.notes)
     form.setFieldValue('clientId', client?.id ?? '')

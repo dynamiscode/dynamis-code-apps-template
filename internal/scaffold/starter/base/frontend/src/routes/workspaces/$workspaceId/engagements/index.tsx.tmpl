@@ -12,6 +12,7 @@ import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { Dialog } from '../../../../components/ui/dialog'
 import { loadNewEngagement, type NewEngagementLoadResult } from '../../../../server/engagement-new'
 import { NewEngagementContent } from './new'
+import { loginForPanel, usePanelReturn } from './-engagement-draft'
 import { StageSetup } from './-stage-setup'
 import { StageEditorNotice } from '../../../../components/stage-editor'
 import { applyWorkspaceTerms } from '../../../../lib/workspace-terms'
@@ -195,7 +196,9 @@ function sortHref(path: string, search: EngagementsSearch, key: string): string 
   return hrefFor(path, search, { sort: key, direction: descending ? 'desc' : 'asc', page: 1 })
 }
 
-function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
+function NewEngagementDialog({ workspaceId, panelKey, panelTarget, labels, onClose, onCreated }: {
+  panelKey: string | null
+  panelTarget: string
   workspaceId: number
   labels: Record<string, string>
   onClose: () => void
@@ -213,18 +216,18 @@ function NewEngagementDialog({ workspaceId, labels, onClose, onCreated }: {
     void loadNewEngagement({ data: { workspaceId } }).then((result) => {
       if (!active) return
       if (result.status === 'signed-out') {
-        window.location.href = `/login?return_to=${encodeURIComponent(`/workspaces/${workspaceId}/engagements/new`)}`
+        if (!loginForPanel(panelKey, panelTarget)) setFailed(true)
       } else setData(result)
     }).catch(() => { if (active) setFailed(true) })
     return () => { active = false }
-  }, [workspaceId, attempt])
+  }, [workspaceId, attempt, panelKey, panelTarget])
 
   return (
     <Dialog open onClose={() => (cancelRef.current ?? onClose)()} title={labels.create} closeLabel={labels.close} size="form" preventClose={busy}>
       {failed ? (
         <div role="alert"><p>{labels.loadFailed}</p><button type="button" onClick={() => setAttempt((value) => value + 1)}>{labels.retry}</button></div>
       ) : data ? (
-        <NewEngagementContent data={data} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} cancelRef={cancelRef} onBusyChange={setBusy} />
+        <NewEngagementContent data={data} panelTarget={panelTarget} params={{"{{"}} workspaceId: String(workspaceId) {{"}}"}} onClose={onClose} onCreated={onCreated} cancelRef={cancelRef} onBusyChange={setBusy} />
       ) : <p role="status">{labels.loading}</p>}
     </Dialog>
   )
@@ -239,7 +242,12 @@ function WorkspaceEngagementsPage() {
   const [selected, setSelected] = useState<string[]>([])
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
+  const okContext = data.status === 'ok' ? data.engagements : null
+  const panelTarget = okContext ? hrefFor(`/workspaces/${okContext.workspaceId}/engagements`, search, {}) : ''
+  const panelAllowed = Boolean(okContext?.canCreate && okContext.stages.some(stage => !stage.archived && stage.kind === 'open'))
+  const { open: createOpen, setOpen: setCreateOpen, key: panelKey } = usePanelReturn(
+    rootData?.shell?.user.id, okContext?.workspaceId ?? 0, panelTarget, panelAllowed,
+  )
   const [setupSaved, setSetupSaved] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [filterFields, setFilterFields] = useState<('stage' | 'assignee')[]>([])
@@ -700,8 +708,8 @@ function WorkspaceEngagementsPage() {
           ) : null}
         </>
       )}
-      {createOpen ? (
-        <NewEngagementDialog workspaceId={workspaceId} labels={labels} onClose={() => setCreateOpen(false)} onCreated={() => { setSetupSaved(false); setCreateOpen(false); void router.invalidate() }} />
+      {createOpen && context.canCreate ? (
+        <NewEngagementDialog workspaceId={workspaceId} panelKey={panelKey} panelTarget={panelTarget} labels={labels} onClose={() => setCreateOpen(false)} onCreated={() => { setSetupSaved(false); setCreateOpen(false); void router.invalidate() }} />
       ) : null}
     </div>
   )

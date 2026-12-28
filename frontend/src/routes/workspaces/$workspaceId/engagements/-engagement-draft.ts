@@ -17,13 +17,44 @@ export function engagementEntry(workspaceId: number, search: Entry) {
 
 type Draft = { name: string; notes: string; stageId: string; clientId: string; quickName?: string; nested?: boolean }
 
+const panelMarker = 'engagement-panel-return'
+
+function panelKey(actor: number | undefined, workspaceId: number, target: string) {
+  const path = `/workspaces/${workspaceId}/engagements`
+  if (!actor || target.length > 2048 || (target !== path && !target.startsWith(path + '?'))) return null
+  return `engagement-draft:${actor}:${target}`
+}
+
+export function usePanelReturn(actor: number | undefined, workspaceId: number, target: string, allowed: boolean) {
+  const [open, setOpen] = useState(false)
+  const key = panelKey(actor, workspaceId, target)
+  useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem(panelMarker)
+      if (!pending) return
+      sessionStorage.removeItem(panelMarker)
+      if (allowed && pending === key) setOpen(true)
+    } catch { /* Manual opening remains available. */ }
+  }, [key, allowed])
+  return { open, setOpen, key }
+}
+
+export function loginForPanel(key: string | null, target: string) {
+  if (!key) return false
+  try { sessionStorage.setItem(panelMarker, key) } catch { return false }
+  goToLogin(target)
+  return true
+}
+
 export function useEngagementDraft(
-  actor: number | undefined, workspaceId: number, entry: Entry,
+  actor: number | undefined, workspaceId: number, entry: Entry | string,
   context: { clients: NewEngagementClientOption[]; selectedClient?: NewEngagementClientOption | null; stages: { id: string }[] } | null,
   apply: (draft: Draft, client: NewEngagementClientOption | undefined, stageId: string) => void,
 ) {
-  const target = engagementEntry(workspaceId, entry)
-  const key = actor && context && target !== '/' ? `engagement-draft:${actor}:${target}` : null
+  const target = typeof entry === 'string' ? entry : engagementEntry(workspaceId, entry)
+  const key = actor && context && target !== '/'
+    ? typeof entry === 'string' ? panelKey(actor, workspaceId, target) : `engagement-draft:${actor}:${target}`
+    : null
   const [restored, setRestored] = useState(false)
   const [redirecting, setRedirecting] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -54,7 +85,10 @@ export function useEngagementDraft(
 
   function resume(draft: Draft) {
     if (!active.current || !key) return false
-    try { sessionStorage.setItem(key, JSON.stringify(draft)) } catch { return false }
+    try {
+      sessionStorage.setItem(key, JSON.stringify(draft))
+      if (typeof entry === 'string') sessionStorage.setItem(panelMarker, key)
+    } catch { return false }
     setRedirecting(true)
     return true
   }

@@ -125,7 +125,8 @@ export function NewEngagementContent(props: Parameters<typeof EngagementForm>[0]
   return <EngagementForm key={`${actor}:${props.params.workspaceId}`} {...props} />
 }
 
-function EngagementForm({ data, params, search = {}, onClose, onCreated, cancelRef, onBusyChange }: {
+function EngagementForm({ data, params, panelTarget, search = {}, onClose, onCreated, cancelRef, onBusyChange }: {
+  panelTarget?: string
   search?: Entry
   data: NewEngagementLoadResult
   params: { workspaceId: string }
@@ -169,7 +170,7 @@ function EngagementForm({ data, params, search = {}, onClose, onCreated, cancelR
   const [stageLookup, setStageLookup] = useState<{ active: boolean; open: boolean } | null>(null)
 
   const canCreateClient = rootData?.shell?.currentWorkspace?.permissions.includes('clients:create')
-  const draft = useEngagementDraft(rootData?.shell?.user.id, Number(params.workspaceId), search, initial, (saved, client, stage) => {
+  const draft = useEngagementDraft(rootData?.shell?.user.id, Number(params.workspaceId), panelTarget ?? search, initial, (saved, client, stage) => {
     setName(saved.name)
     setNotes(saved.notes)
     setClientId(client?.id ?? '')
