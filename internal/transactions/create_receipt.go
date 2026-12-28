@@ -18,7 +18,7 @@ func (s *Service) CreateCommitted(ctx context.Context, actor identity.Principal,
 		return false, err
 	}
 	defer tx.Rollback()
-	if err := s.authorizeCreate(ctx, tx, actor, workspace); err != nil {
+	if err := s.authorizeCreate(ctx, tx, actor, workspace, s.auth.FeatureAvailableReadTx); err != nil {
 		return false, err
 	}
 	var committed bool

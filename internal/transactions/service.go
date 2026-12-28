@@ -187,12 +187,12 @@ func (s *Service) CreateInTx(ctx context.Context, tx *sql.Tx, actor identity.Pri
 	return s.createInTx(ctx, tx, actor, workspace, input)
 }
 
-func (s *Service) authorizeCreate(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID) error {
+func (s *Service) authorizeCreate(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, featureAvailable func(context.Context, *sql.Tx, identity.WorkspaceID, string) (bool, error)) error {
 	createPlan, err := s.auth.PlanResourceAccessInTx(ctx, tx, actor, workspace, "transactions:create")
 	if err != nil || !createPlan.Allows(identity.ResourceAttributes{CreatedBy: actor.UserID}) {
 		return identity.ErrForbidden
 	}
-	available, err := s.auth.FeatureAvailableInTx(ctx, tx, workspace, "transactions")
+	available, err := featureAvailable(ctx, tx, workspace, "transactions")
 	if err != nil {
 		return err
 	}
@@ -204,7 +204,7 @@ func (s *Service) authorizeCreate(ctx context.Context, tx *sql.Tx, actor identit
 
 func (s *Service) createInTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, input Input) (Entry, error) {
 	principal := actor
-	err := s.authorizeCreate(ctx, tx, actor, workspace)
+	err := s.authorizeCreate(ctx, tx, actor, workspace, s.auth.FeatureAvailableInTx)
 	if err != nil {
 		return Entry{}, err
 	}
