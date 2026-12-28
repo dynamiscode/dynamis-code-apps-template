@@ -827,3 +827,26 @@ Chrome at 360px and 1280px verified USD 13 incoming, 14 outgoing and −1 net,
 two comparison rows, layout persistence, keyboard cancellation and page reset.
 In `f3d1e83e` both lists wait for enabled saved views. Three consecutive
 Chrome runs passed on a fresh fixture. Other engines remain unverified.
+
+## Inventory and recovery follow-up
+
+105 passed the delayed-response check in `6f5fb11e`. Both transfer
+journeys reached the correction at 320px. Main showed the saved ID
+and the other account link while waiting for the account rows.
+
+106. After 105, reject the account read after a confirmed transfer.
+     Keep the receipt and transfer ID visible. Offer a safe read retry
+     and reach the movement without a second write. Test both directions.
+107. Part of 72. Sale shows account, method and reference for unpaid sales.
+     Make the payment choice explicit. Reveal only applicable controls,
+     preserve edits during switches, and omit unused evidence on submission.
+     Review both paths, zero value, unavailable accounts and permissions.
+108. Part of 72. Changing price currently updates only the price ID.
+     Bind amount and currency to the selected option, also after Refresh.
+     Distinguish manual pricing from fixed pricing. Never reinterpret an
+     override in a new currency. Verify two variants, an unavailable price,
+     long labels and a change after returning from review.
+109. After 107 and 108, check cancellation, cost and consumption forms
+     against the same rules. Show the original sale and receipt impact
+     before cancellation. Distinguish a new lot from correcting a lot.
+     Check amount precision, supporting evidence and permission changes.
