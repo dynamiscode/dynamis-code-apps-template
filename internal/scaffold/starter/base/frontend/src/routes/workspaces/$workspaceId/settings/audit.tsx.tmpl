@@ -1,3 +1,4 @@
+import { EventCell, EventName, eventTableClass } from '../../../../components/EventCell'
 import { defineSettingsPage } from '../../../../settings/types'
 import { Table } from '../../../../components/ui/table'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -27,7 +28,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
     target: 'Target',
     unknownActor: 'Unknown actor',
     none: 'No audit events.',
-    scrollHelp: 'Scroll horizontally, or focus the table and use the arrow keys.',
     aiAction: 'AI action',
     approvalDecision: 'Approval decision',
     actionMode: 'Mode',
@@ -58,7 +58,6 @@ const LABELS: Record<Locale, Record<string, string>> = {
     target: 'Destino',
     unknownActor: 'Actor desconocido',
     none: 'No hay eventos de auditoría.',
-    scrollHelp: 'Desplázate horizontalmente o enfoca la tabla y usa las teclas de flecha.',
     aiAction: 'Acción de IA',
     approvalDecision: 'Decisión de aprobación',
     actionMode: 'Modo',
@@ -152,16 +151,8 @@ function WorkspaceAuditHistoryPage() {
       {events.length > 0 ? (
         <>
           <p role="status" className="sr-only">{labels.eventsShown.replace('{count}', String(events.length))}</p>
-          <p id="audit-table-scroll-help">{labels.scrollHelp}</p>
-          <div
-            className="table-scroll"
-            role="region"
-            tabIndex={0}
-            aria-label={labels.title}
-            aria-describedby="audit-table-scroll-help"
-            style={{"{{"}} overflowX: 'auto' {{"}}"}}
-          >
-            <Table>
+          <div className="@container">
+            <Table className={eventTableClass}>
               <caption className="sr-only">{labels.title}</caption>
               <thead>
                 <tr>
@@ -177,15 +168,15 @@ function WorkspaceAuditHistoryPage() {
               <tbody>
                 {events.map((event, index) => (
                   <tr key={`${event.createdAt}-${event.eventType}-${index}`}>
-                    <td>{formatAuditTime(event.createdAt, locale)}</td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere"><code>{event.eventType}</code></td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
+                    <EventCell field="time" label={labels.time}>{formatAuditTime(event.createdAt, locale)}</EventCell>
+                    <EventCell field="event" label={labels.event}><EventName code={event.eventType} locale={locale} visibleAction={auditOperation(event)} /></EventCell>
+                    <EventCell field="actor" label={labels.actor}>
                       {event.actorUserId > 0 && event.actorEmail === ''
                         ? <code>{actorLabel(event)}</code>
                         : actorLabel(event)}
-                    </td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere"><code>{event.authMethod}</code></td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
+                    </EventCell>
+                    <EventCell field="authMethod" label={labels.authMethod}><code>{event.authMethod}</code></EventCell>
+                    <EventCell field="action" label={labels.action}>
                       {isAIAuditEvent(event) ? <p className="font-medium">{labels.aiAction}</p> : null}
                       <code>{auditOperation(event)}</code>
                       {isAIAuditEvent(event) && auditApprovalDecisionLabel(event.approvalDecision, locale) !== '' ? (
@@ -202,12 +193,12 @@ function WorkspaceAuditHistoryPage() {
                           <p>{labels.categoryAfter}: {event.categoryNewName}</p>
                         </>
                       ) : null}
-                    </td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">{auditOutcomeLabel(event.outcome, locale)}</td>
-                    <td className="max-w-64 whitespace-normal wrap-anywhere">
+                    </EventCell>
+                    <EventCell field="outcome" label={labels.outcome}>{auditOutcomeLabel(event.outcome, locale)}</EventCell>
+                    <EventCell field="target" label={labels.target}>
                       <code>{event.targetType}</code>
                       {event.targetLabel !== '' ? <code> {event.targetLabel}</code> : null}
-                    </td>
+                    </EventCell>
                   </tr>
                 ))}
               </tbody>
