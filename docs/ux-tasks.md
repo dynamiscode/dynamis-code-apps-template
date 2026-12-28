@@ -1080,3 +1080,13 @@ blocking findings require another pass.
      Keep unrelated access separate. Test both app profiles.
 136. Isolate pre-push verification from inherited Git settings.
      Exercise disposable repositories and verify the parent stays intact.
+137. After 135, make My bookings recoverable when the read fails.
+     Keep the requested workspace on retry and provide a way Home.
+     Neither action may submit a reservation change.
+
+### Verification evidence
+
+- 136, `40b51ead`. A hook test reproduced a change to its parent
+  repository configuration. All 18 hook and workflow tests passed after
+  isolation. A dry run from a disposable linked worktree kept both parent
+  configuration and index byte-identical. The draft branch dry run passed.
