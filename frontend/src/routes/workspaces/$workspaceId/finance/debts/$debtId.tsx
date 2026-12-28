@@ -23,16 +23,17 @@ import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
-import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
+import { detailQuery, obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
 import { InternalLink as Link } from '../-internal-link'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/$debtId')({
  validateSearch: z.object({ ...obligationsSearch, positionAsOf: z.string().optional().catch(undefined), saved: z.union([z.string(),z.number()]).transform(String).optional().catch(undefined) }),
  staleTime:0,
- loader: async ({params, context}) => {
+ loaderDeps: ({ search }) => ({ query: detailQuery(search) }),
+ loader: async ({ deps, params, context}) => {
   const workspaceId=Number(params.workspaceId); if(!Number.isSafeInteger(workspaceId)||workspaceId<1) return {status:'denied' as const}
   const result=await context.queryClient.query(debtOptions({workspaceId,id:params.debtId}))
-  if(result.status==='signed-out') throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/debts/${encodeURIComponent(params.debtId)}`})
+  if(result.status==='signed-out') throwSignedOut({returnTo:`/workspaces/${encodeURIComponent(params.workspaceId)}/finance/debts/${encodeURIComponent(params.debtId)}${deps.query}`})
   return result
  }, component:DebtPage,
 })
@@ -51,22 +52,17 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId }: { workspaceI
  const debtRevision = result.status === 'ok' ? result.data.debt.revision : 0
  const [revision,setRevision]=useState(debtRevision)
  useEffect(()=>{ setRevision(debtRevision) },[debtRevision])
- if (result.status !== 'ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><Link href={back}>Back to debts</Link></div>
+ if (result.status !== 'ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p>{!search.obligationsKind && <Link href={back}>Back to debts</Link>}<ObligationsReturn workspaceId={workspaceParam} search={search} locale={locale}/></div>
  const {debt,history,movements,canRepay}=result.data; const es=locale==='es'; const csrf=result.csrf ?? ''; const operationKey=result.operationKey
  const eligible=movements.filter(m=>m.currency===debt.currency && m.effectiveOn>=debt.startOn && m.direction===(debt.direction==='owe'?'out':'in'))
- const loginPath=`/workspaces/${encodeURIComponent(workspaceParam)}/finance/debts/${encodeURIComponent(debtId)}`
- const savedHref=()=>{
-  const params=new URLSearchParams({saved:'1'})
-  if(search.obligationsCutoff) params.set('obligationsCutoff',search.obligationsCutoff)
-  if(search.reportReturn) params.set('reportReturn',search.reportReturn)
-  if(search.positionAsOf) params.set('positionAsOf',search.positionAsOf)
-  return `/workspaces/${encodeURIComponent(workspaceParam)}/finance/debts/${encodeURIComponent(debtId)}?${params}`
- }
+ const detailPath=`${back}/${encodeURIComponent(debtId)}`
+ const loginPath=detailPath + detailQuery(search)
+ const savedHref=() => detailPath + detailQuery(search, '1')
  async function refresh(saved:boolean) {
   await queryClient.invalidateQueries({ queryKey: ['finance-debt', { workspaceId, id: debtId }] })
   if (saved) await navigate({ href: savedHref() })
  }
- return <div className="max-w-2xl space-y-6"><Link href={back}>{es?'Volver a deudas':'Back to debts'}</Link><ObligationsReturn workspaceId={workspaceParam} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceParam)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
+ return <div className="max-w-2xl space-y-6">{!search.obligationsKind && <Link href={back}>{es?'Volver a deudas':'Back to debts'}</Link>}<ObligationsReturn workspaceId={workspaceParam} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceParam)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}<h1 className="text-2xl font-bold">{debt.counterparty}</h1>{search.saved==='1' && <p role="status">{es?'Deuda guardada.':'Debt saved.'}</p>}
   <dl className="space-y-2"><dt>{es?'Dirección':'Direction'}</dt><dd>{debt.direction==='owe'?(es?'Debemos':'We owe'):(es?'Nos deben':'Owed to us')}</dd><dt>{es?'Estado':'Status'}</dt><dd>{debt.outstandingMinor==='0'?(es?'Saldada':'Settled'):(es?'Activa':'Active')}</dd><dt>{es?'Principal original':'Original principal'}</dt><dd>{debt.principal}</dd><dt>{es?'Principal pendiente':'Principal outstanding'}</dt><dd>{debt.outstanding}</dd><dt>{es?'Fecha de inicio':'Start date'}</dt><dd>{debt.startOn}</dd>{debt.movementId && <><dt>{es?'Movimiento del préstamo':'Loan movement'}</dt><dd>{debt.movementId}</dd></>}</dl>
   <FinanceEvidence workspaceId={String(workspaceId)} locale={locale}/>
   <p>{es?'El principal no es ingreso ni gasto. Los intereses y cargos se registran por separado.':'Principal is not income or expense. Interest and fees are recorded separately.'}</p>

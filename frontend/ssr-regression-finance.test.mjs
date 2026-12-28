@@ -14,6 +14,7 @@ import {
   member,
   openPage,
   owner,
+  password,
   port,
   setupHarness,
   signIn,
@@ -3091,6 +3092,36 @@ for (const app of ['root', 'generated-finance']) {
         const euroLoan = await privateApi(context, origin, backendURL, workspace, '/finance/debts', 'POST', { counterparty: 'CooperativaDeFinanciamientoInternacionalDelMediterráneo', direction: 'owe', principal: '9876543.21', currency: 'EUR', startOn: '2024-11-01', reason: 'Existing loan', operationKey: 'obligations-browser-euro' })
         assert.equal(euroLoan.status, 201, euroLoan.text)
         const reportPath = `${base}/obligations`
+        const bills = `${reportPath}?kind=payables`
+        await go(page, bills)
+        await page.locator(`a[href*="/payables/${bill1Id}"]`).first().click()
+        await page.locator('#record-payment').waitFor()
+        const pending = page.getByRole('link', { name: 'Back to pending', exact: true })
+        assert.equal(await pending.count(), 1)
+        assert.equal(await page.getByRole('link', { name: 'Back to payables' }).count(), 0)
+        await go(memberPage, page.url())
+        await hydrated(memberPage, 'form:has(#email)')
+        await memberPage.locator('#email').fill(owner)
+        await memberPage.locator('#password').fill(password)
+        await memberPage.locator('form:has(#email) button[type="submit"]').click()
+        await memberPage.getByRole('link', { name: 'Back to pending' }).click()
+        await memberPage.waitForURL(bills)
+        await memberContext.clearCookies()
+        await pending.click()
+        await page.waitForURL(bills)
+        for (const suffix of ['', '?obligationsKind=https%3A%2F%2Fexample.invalid']) {
+          await go(page, `${base}/payables/${bill1Id}${suffix}`)
+          assert.equal(await pending.count(), 0)
+          assert.equal(await page.getByRole('link', { name: 'Back to payables' }).count(), 1)
+        }
+        for (const [kind, id] of [['cards', cardId], ['debts', debtId]]) {
+          for (const queue of [reportPath, reportPath + '?kind=' + kind]) {
+            await go(page, queue)
+            await page.locator('a[href*="/' + kind + '/' + id + '"]').first().click()
+            await pending.click()
+            await page.waitForURL(queue)
+          }
+        }
         await go(page, `${reportPath}?cutoff=2024-11-30`)
         await wait(page, `document.body.textContent.includes('Debt at cutoff by currency') && document.body.textContent.includes('3930.00') && document.body.textContent.includes('480.00')`, 'obligations report totals missing')
         const reportText = await page.locator('body').innerText()
@@ -3182,22 +3213,33 @@ for (const app of ['root', 'generated-finance']) {
         // A later supplier payment on December 1 changes later cutoffs but not November 30.
         await go(page, `${reportPath}?cutoff=2024-11-30`)
         await page.locator('section:has(h2:has-text("Supplier bills"))').getByRole('link', { name: /Source supplier/ }).first().click()
-        await wait(page, `document.body.textContent.includes('Record payment')`, 'bill detail missing payment form')
-        await page.locator('#record-payment select[name="accountId"]').selectOption(accountId)
-        await page.locator('#record-payment input[name="amount"]').fill('100.00')
-        await page.locator('#record-payment input[name="effectiveOn"]').fill('2024-12-01')
-        await page.locator('#record-payment select[name="methodId"]').selectOption('cash')
-        await page.locator('#record-payment input[name="reason"]').fill('Historical supplier payment')
-        await page.getByRole('button', { name: 'Review payment' }).click()
-        await wait(page, `document.body.textContent.includes('Review before confirming')`, 'bill payment review missing')
-        await page.getByRole('button', { name: 'Confirm', exact: true }).click()
-        await wait(page, `document.body.textContent.includes('Saved.')`, 'bill payment not confirmed')
+        async function payBill(amount, date) {
+          await wait(page, `document.body.textContent.includes('Record payment')`, 'bill detail missing payment form')
+          await page.locator('#record-payment select[name="accountId"]').selectOption(accountId)
+          await page.locator('#record-payment input[name="amount"]').fill(amount)
+          await page.locator('#record-payment input[name="effectiveOn"]').fill(date)
+          await page.locator('#record-payment select[name="methodId"]').selectOption('cash')
+          await page.locator('#record-payment input[name="reason"]').fill('Historical supplier payment')
+          await page.getByRole('button', { name: 'Review payment' }).click()
+          await wait(page, `document.body.textContent.includes('Review before confirming')`, 'bill payment review missing')
+          await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+          await wait(page, `document.body.textContent.includes('Saved.')`, 'bill payment not confirmed')
+        }
+        await payBill('100.00', '2024-12-01')
         assert.equal(new URL(page.url()).searchParams.get('obligationsCutoff'), '2024-11-30', 'payment dropped the return cutoff')
         await page.getByRole('link', { name: 'Back to obligations', exact: true }).click()
         await wait(page, `document.body.textContent.includes('Settled after cutoff') && document.body.textContent.includes('Later payment') && document.body.textContent.includes('3930.00') && document.body.textContent.includes('480.00')`, 'historical cutoff changed or later payment not labeled')
         assert.match(await page.locator('body').innerText(), /2024-12-01/)
         await go(page, `${reportPath}?cutoff=2024-12-01`)
         await wait(page, `document.body.textContent.includes('3830.00') && document.body.textContent.includes('380.00') && document.body.textContent.includes('2024-12-01 – 2024-12-08')`, 'later cutoff did not reflect the later payment')
+        await go(page, bills)
+        const secondBill = page.locator('a[href*="/payables/' + bill2.json().id + '"]')
+        await secondBill.first().click()
+        await payBill('180.00', '2024-12-03')
+        await pending.click()
+        await page.waitForURL(bills)
+        await page.getByRole('heading', { name: 'Pending', exact: true }).waitFor()
+        assert.equal(await secondBill.count(), 0)
 
         setGrants(db, workspace, [{ Permission: 'workspace:read' }, { Permission: 'finance_accounts:read' }, { Permission: 'currencies:read' }])
         await signIn(memberPage, origin, member)

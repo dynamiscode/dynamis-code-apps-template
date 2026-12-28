@@ -210,7 +210,7 @@ function ObligationsPage() {
         const items=due.filter(item=>item.when===key)
         if (!items.length) return null
         return <section key={key}><h2 className="text-lg font-semibold">{title} ({items.length})</h2>
-          <ul>{items.map((item,i)=><li key={i}><Link className="flex flex-wrap justify-between gap-2 border-b py-3 underline" href={base+'/'+item.section+'/'+encodeURIComponent(item.id)}>
+          <ul>{items.map((item,i)=><li key={i}><Link className="flex flex-wrap justify-between gap-2 border-b py-3 underline" href={base+'/'+item.section+'/'+encodeURIComponent(item.id)+'?obligationsKind='+(search.kind ?? 'all')}>
             <span>{item.date} · {kinds[item.section]} · {item.name}</span>
             <span className="tabular-nums">{!item.date&&t('Balance · ','Saldo · ')}{formatExactMinor(item.amount,item.decimals,locale)} {item.currency}</span>
           </Link></li>)}</ul></section>
