@@ -249,3 +249,23 @@ switches and a failed list refresh still need browser evidence for task 38.
     Document how to choose between row details and a comparison matrix.
     Include a reproducible narrow-screen fixture and criteria for amount,
     currency, date, source, sorting, hidden columns and return destination.
+46. After 35 and 40, hide column controls where there is no table to change.
+    Confirm that populated sections still expose saved column preferences.
+
+## Money evidence
+
+- Tasks 34 and 35, `d403ff5d` and `55a564b6`. The synthetic report user at
+  360px had 336px for results. In English and Spanish the six tables needed
+  353–774px before the change. All fit 336px afterward. At 1440px they
+  retained a 1024px comparison layout. The root browser journey covered
+  keyboard comparison, selected columns, reordered totals, payment, empty
+  and restricted states. The generated journey passed on its older layout.
+- Tasks 39 and 40, `55111a9f` and `4854fbcf`. The card statement browser
+  journey reproduced a lost report date before the fix and returned to the
+  original date afterward. At 375px the fees table needed 548px in English
+  and 576px in Spanish. Both fit 351px after the change. The 1366px layout
+  retained the wide table. Hiding the currency column preserved USD in the
+  amount after reload. Check assistive technology and high zoom separately.
+- Task 43, `419f4728`. The synthetic request ID triggered a generic API key
+  finding. Naming it for its actual purpose cleared the scan. Three receipt
+  tests passed. Two PostgreSQL cases skipped in this run.
