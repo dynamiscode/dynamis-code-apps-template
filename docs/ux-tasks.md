@@ -227,3 +227,13 @@ switches and a failed list refresh still need browser evidence for task 38.
 41. Audit other report links back to source records, including catalog costs
     in recognized expenses. Verify a return to the same workspace and date
     from direct links. Keep only validated context. Independent of 40.
+
+## Payment queues and verification
+
+42. Carry the live Obligations queue through bill, card and loan details and
+    save actions. Depends on 35. Preserve All or the selected kind. Distinguish
+    live from historical dates. Use a validated local destination. Verify the
+    filtered return even when the paid record disappears. Retain standalone
+    detail navigation. Verify sign-in restores the selected queue.
+43. Fix the receipt fixture flagged by the secret scan without weakening the
+    scanner. Independent. Run the receipt checks and `make secret-check`.
