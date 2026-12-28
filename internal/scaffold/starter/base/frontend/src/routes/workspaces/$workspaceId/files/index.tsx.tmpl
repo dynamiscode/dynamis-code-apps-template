@@ -20,6 +20,12 @@ import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    filesFrom?: string
+  }
+}
+
 type Locale = 'en' | 'es'
 
 // Legacy file-list strings, kept word for word in both locales.
@@ -240,6 +246,17 @@ function FilesPage() {
   )
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
+  const actorId = rootData?.shell?.user.id
+  useEffect(() => {
+    const origin = history.state?.filesOrigin
+    if (!origin || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
+      origin.workspaceId !== params.workspaceId || data.status !== 'ok' || !data.context.canRead) return
+    history.replaceState({ ...history.state, filesOrigin: undefined }, '')
+    const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
+    const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
+    const focus = target ?? document.getElementById('file-q')
+    focus?.focus()
+  }, [actorId, data, params.workspaceId])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
 
   if (data.status === 'denied' || data.status === 'not-found') {
@@ -371,15 +388,31 @@ function FilesPage() {
   // Server-backed column prefs are applied before the table; original_name
   // is the fixed identifier and stays pinned first.
   const visibleColumns = visibleColumnPrefs(columns, columnPrefs, ['original_name'])
+  function openVersions(event: React.MouseEvent<HTMLAnchorElement>, fileId: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    const filesOrigin = {
+      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId,
+    }
+    history.replaceState({ ...history.state, filesOrigin }, '')
+    void router.navigate({
+      to: '/workspaces/$workspaceId/files/$fileId/versions',
+      params: { workspaceId: params.workspaceId, fileId },
+      state: { filesFrom: pagePath },
+    })
+  }
   const fileRows = context.files.map(file => {
     const href = pagePath + '/' + encodeURIComponent(file.id)
     const items = [
       entityAction('file', 'download', { label: labels.download, href: href + '/download' }),
-      entityAction('file', 'versions', { label: labels.versions, href: href + '/versions' }),
+      {
+        ...entityAction('file', 'versions', { label: labels.versions, href: href + '/versions' }),
+        render: <a href={href + '/versions'} onClick={event => openVersions(event, file.id)} />,
+      },
       ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: href + '/copy' })] : []),
     ]
     return { file, items, href, name: file.name, context: [formatDate(file.createdAt), file.mime].filter(Boolean).join(' · '),
-      value: file.size + ' ' + labels.bytes, actions: <RecordActionsMenu label={file.name} items={items} /> }
+      value: file.size + ' ' + labels.bytes, actions: <div data-file-actions={file.id}><RecordActionsMenu label={file.name} items={items} /></div> }
   })
 
   return (
@@ -446,17 +479,6 @@ function FilesPage() {
           <h2 id="files-list-heading" className="text-xl font-bold">{labels.recent}</h2>
 
           <div className="flex flex-wrap items-end gap-3">
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="files"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columns}
-              fixedKeys={['original_name']}
-              locale={locale}
-              panelId="files-columns"
-              onColumnsChange={setColumnPrefs}
-            />
             <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
@@ -548,6 +570,17 @@ function FilesPage() {
             )
           ) : (
             <RecordViews locale={locale} records={fileRows}>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columns}
+              fixedKeys={['original_name']}
+              locale={locale}
+              panelId="files-columns"
+              onColumnsChange={setColumnPrefs}
+            />
             <div className="overflow-x-auto rounded-sm">
               <Table aria-label={labels.recent}>
                 <thead>
@@ -583,7 +616,9 @@ function FilesPage() {
                         <div className="flex flex-wrap gap-2">
                           {items.map(item => (
                             <a key={item.value} className={buttonVariants({ variant: item.value === 'download' ? 'outline' : 'ghost', className: 'min-h-11 content-center' })}
-                              href={item.href} aria-label={item.label + ': ' + file.name}>
+                              href={item.href} data-file-actions={item.value === 'versions' ? file.id : undefined}
+                              onClick={item.value === 'versions' ? event => openVersions(event, file.id) : undefined}
+                              aria-label={item.label + ': ' + file.name}>
                               {item.label}
                             </a>
                           ))}

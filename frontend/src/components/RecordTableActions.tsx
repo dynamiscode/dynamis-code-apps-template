@@ -38,7 +38,7 @@ export function RecordActionsMenu({
   askAI,
 }: {
   label: string
-  items: RecordActionItem[]
+  items: Array<RecordActionItem & { render?: React.ReactElement }>
   askAI?: RecordAskAI
 }) {
   const launcher = useAssistantLauncher()
@@ -48,6 +48,7 @@ export function RecordActionsMenu({
     label: item.label,
     icon: item.icon,
     href: item.href,
+    render: item.render,
     onSelect: item.onSelect,
     disabled: item.disabled,
     destructive: item.destructive,

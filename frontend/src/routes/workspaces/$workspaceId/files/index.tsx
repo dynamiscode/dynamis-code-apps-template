@@ -46,6 +46,12 @@ import { EmptyState } from '../../../../lib/empty-state'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../../lib/table-helpers'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    filesFrom?: string
+  }
+}
+
 
 // Legacy file-list strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
@@ -325,7 +331,7 @@ function FilesPage() {
   if (!Number.isInteger(workspaceIdNum) || workspaceIdNum <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <FilesContent workspaceIdNum={workspaceIdNum} />
+  return <FilesContent key={workspaceIdNum} workspaceIdNum={workspaceIdNum} />
 }
 
 function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
@@ -370,6 +376,20 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     saved?.status === 'ok' ? saved.views : null,
   )
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const actorId = Route.useRouteContext().shell?.user.id
+  useEffect(() => {
+    const origin = history.state?.filesOrigin
+    if (!origin || origin.key !== history.state.__TSR_key || !actorId || origin.actorId !== actorId ||
+      origin.workspaceId !== params.workspaceId || data.status !== 'ok' || !data.context.canRead) return
+    history.replaceState({ ...history.state, filesOrigin: undefined }, '')
+    const ids = new Set(Array.isArray(origin.ids) ? origin.ids : [])
+    const visible = data.context.files.filter(file => ids.has(file.id))
+    setSelectedIds(Object.fromEntries(visible.map(file => [file.id, true])))
+    const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
+    const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
+    const focus = target ?? document.getElementById('file-q')
+    focus?.focus()
+  }, [actorId, data, params.workspaceId])
 
   useEffect(() => { if (error) { setUploadOverride(null); errorRef.current?.focus() } }, [error])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -497,17 +517,36 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       }}
     />
   )
+  function openVersions(event: React.MouseEvent<HTMLAnchorElement>, fileId: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    const filesOrigin = {
+      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId,
+      ids: selectedFiles.map(file => file.id),
+    }
+    history.replaceState({ ...history.state, filesOrigin }, '')
+    void navigate({
+      to: '/workspaces/$workspaceId/files/$fileId/versions',
+      params: { workspaceId: params.workspaceId, fileId },
+      state: { filesFrom: pagePath },
+    })
+  }
   const fileActions = (file: FileItem) => (
+    <div data-file-actions={file.id}>
     <RecordActionsMenu
       label={file.name}
       items={[
         entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
         entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
-        entityAction('file', 'versions', { label: labels.versions, href: `${pagePath}/${encodeURIComponent(file.id)}/versions` }),
+      {
+        ...entityAction('file', 'versions', { label: labels.versions, href: pagePath + '/' + encodeURIComponent(file.id) + '/versions' }),
+        render: <a href={pagePath + '/' + encodeURIComponent(file.id) + '/versions'} onClick={event => openVersions(event, file.id)} />,
+      },
         ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
       ]}
       askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
     />
+    </div>
   )
   const recoveryText = recovery
     ? recovery.state === 'pending'
@@ -734,17 +773,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ) : null}
 
           <div className="flex flex-wrap items-end gap-3">
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="files"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columns}
-              fixedKeys={['original_name']}
-              locale={locale}
-              panelId="files-columns"
-              onColumnsChange={setColumnPrefs}
-            />
             <form method="get" action={pagePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
               <div className="min-w-0 flex-1 sm:flex-none">
                 <label htmlFor="file-q" className="block font-medium">{labels.search}</label>
@@ -850,6 +878,17 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                   context: [formatDate(item.createdAt), item.mime].filter(Boolean).join(' · '),
                   value: formatNumber(item.size, locale) + ' ' + labels.bytes,
                 }))}>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="files"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columns}
+              fixedKeys={['original_name']}
+              locale={locale}
+              panelId="files-columns"
+              onColumnsChange={setColumnPrefs}
+            />
                 <p id="files-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div id="files-table" className="max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.recent} aria-describedby="files-table-scroll" tabIndex={0}>
               <table className={`w-full text-left text-sm [&_tr]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${tableSelectionActionsClass}`} aria-label={labels.recent}>

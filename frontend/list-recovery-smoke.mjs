@@ -40,6 +40,33 @@ try {
         }
       }
     }
+    const files = base + '/files?q=fixture'
+    await page.goto(files)
+    const columns = page.getByRole('button', { name: 'Columns' })
+    const notes = page.getByRole('checkbox', { name: /Select fixture-notes/ })
+    const report = page.getByRole('checkbox', { name: /Select fixture-report/ })
+    await page.waitForFunction(() => Object.keys(document.querySelector('#file-q') ?? {}).some(key => key.startsWith('__reactProps$')))
+    assert.equal(await columns.isVisible(), width >= 768)
+    await notes.click()
+    await notes.click()
+    await report.click()
+    const actions = page.getByRole('button', { name: /More actions: fixture-report/ })
+    for (const named of [true, false]) {
+      await actions.click()
+      await page.getByText('Version history', { exact: true }).click()
+      const back = page.getByRole('link', { name: 'Back to files' })
+      await back.waitFor()
+      if (named) await back.click()
+      else await page.goBack()
+      await page.waitForURL(files)
+      await page.waitForFunction(() => document.activeElement?.ariaLabel === 'More actions: fixture-report.txt')
+      assert.equal(await notes.isChecked(), false)
+      assert.equal(await report.isChecked(), true)
+    }
+    if (width === 360) {
+      await page.getByRole('button', { name: 'Full table' }).click()
+      await columns.waitFor()
+    }
     await page.goto(base + '/scheduling')
     await page.getByRole('button', { name: 'Create resource' }).waitFor()
   }

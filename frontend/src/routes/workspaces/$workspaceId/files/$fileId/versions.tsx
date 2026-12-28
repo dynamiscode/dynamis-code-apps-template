@@ -134,6 +134,7 @@ function FileVersionsPage() {
 type FileVersionsLoaderData = Extract<FileVersionsLoadResult, { status: 'ok' | 'denied' }>
 
 function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: number; loaderData: FileVersionsLoaderData }) {
+  const locale = useLocale()
   const params = Route.useParams()
   // QUERY-10: useSuspenseQuery over the same options the loader
   // prefetched via queryClient.query (mandatory, awaited). Hydration-safe
@@ -261,6 +262,14 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   return (
     <div className={pageStackClass}>
       <h1 tabIndex={-1} autoFocus className="text-stat leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
+      <a className="self-start underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files`}
+        onClick={event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || history.state?.filesFrom !== event.currentTarget.pathname) return
+          event.preventDefault()
+          history.back()
+        }}>
+        {locale === 'es' ? 'Volver a archivos' : 'Back to files'}
+      </a>
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
