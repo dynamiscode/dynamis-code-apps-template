@@ -316,7 +316,9 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
   const [loading, setLoading] = useState(true)
   const [context, setContext] = useState<CostLotContext | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [draft, setDraft] = useState<CostLotDraft>({ lotId: '', quantity: '', unitCost: '', currency: '', acquiredOn: '', effectiveOn: '', reference: '', reason: '', evidenceFileId: '', attested: '', sources: {} })
+  const emptyDraft: CostLotDraft = { lotId: '', quantity: '', unitCost: '', currency: '', acquiredOn: '', effectiveOn: '', reference: '', reason: '', evidenceFileId: '', attested: '', sources: {} }
+  const [draft, setDraft] = useState(emptyDraft)
+  const drafts = useRef(new Map<string, CostLotDraft>())
   const [error, setError] = useState<string | null>(null)
   const [review, setReview] = useState<CostLotReview | null>(null)
   const [stage, setStage] = useState<'edit' | 'review' | 'unknown' | 'success'>('edit')
@@ -339,6 +341,12 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
 
   const update = (key: Exclude<keyof CostLotDraft, 'sources'>, value: string) => setDraft(current => ({ ...current, [key]: value }))
   const updateSource = (name: string, value: string) => setDraft(current => ({ ...current, sources: { ...current.sources, [name]: value } }))
+  function selectLot(lotId: string) {
+    drafts.current.set(draft.lotId, { ...draft, attested: '' })
+    setDraft(drafts.current.get(lotId) ?? { ...emptyDraft, lotId })
+    setError(null)
+    setReview(null)
+  }
   async function submitReview() {
     if (busy) return
     setError(null); setBusy(true)
@@ -412,7 +420,7 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
     <ErrorAlert message={error} errorRef={errorRef} />
     <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
-      <label className="grid min-w-0 gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => setDraft({ ...draft, lotId: event.target.value, effectiveOn: '' })}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{t('Correct lot', 'Corregir lote')} {lot.id} — {lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => selectLot(event.target.value)}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{t('Correct lot', 'Corregir lote')} {lot.id} — {lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
       <label className="grid gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
       <label className="grid gap-1 font-medium">{t('Currency', 'Moneda')}<select className={FIELD_CLASS} name="currency" required value={draft.currency} onChange={(event) => update('currency', event.target.value)}>
         <option value="">{t('Select', 'Seleccionar')}</option>
