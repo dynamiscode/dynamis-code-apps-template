@@ -25,6 +25,39 @@ for (const role of ['owner', 'member']) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path)
       }
       await open('/engagements')
+      if (width === 360) {
+        const trigger = page.locator('button[aria-controls="app-sidebar"]')
+        const menu = page.getByRole('dialog', { name: 'Menu', exact: true })
+        const links = menu.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link')
+        const show = async () => {
+          await trigger.press('Enter')
+          await menu.waitFor()
+          await menu.locator(':focus').waitFor()
+        }
+        await show()
+        assert.equal(await links.filter({ hasText: 'Engagements' }).count(), role === 'member' ? 0 : 1)
+        for (const key of ['Tab', 'Shift+Tab']) {
+          const steps = await links.count() + 1
+          for (let i = 0; i < steps; i++) {
+            await page.keyboard.press(key)
+            assert.equal(await menu.locator(':focus').count(), 1, key)
+          }
+        }
+        await page.keyboard.press('Escape')
+        await trigger.and(page.locator(':focus')).waitFor()
+        await show()
+        await page.mouse.click(350, 400)
+        await trigger.and(page.locator(':focus')).waitFor()
+        await show()
+        await page.setViewportSize({ width: 1024, height: 800 })
+        await page.locator('aside#app-sidebar nav a').first().waitFor()
+        await page.setViewportSize({ width, height: 800 })
+        await show()
+        await links.first().press('Enter')
+        await menu.waitFor({ state: 'hidden' })
+        await page.waitForURL(workspace)
+        await open('/engagements')
+      }
       const nav = page.locator('.activity-navigation')
       if (role === 'member') {
         await page.getByRole('heading', { name: 'Engagements are not available' }).waitFor()

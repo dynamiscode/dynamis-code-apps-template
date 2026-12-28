@@ -4,6 +4,7 @@ import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState
 import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
+import { Dialog } from './ui/dialog'
 import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
@@ -100,54 +101,6 @@ function isLinkActive(
 ): boolean {
   if (exactRoot) return pathname === link.href
   return link.matches()
-}
-
-/**
- * Dismissal for disclosure widgets. `outside` (pointerdown outside rootRef)
- * closes without focus restore; Escape and the returned `dismiss`/`onKeyDown`
- * handlers close and restore focus to `restoreRef`. Per-widget key handling
- * (menu arrows, sidebar-local Escape scope) stays at the call site.
- */
-function useDismiss({
-  open,
-  onClose,
-  rootRef,
-  restoreRef,
-  outside = false,
-  documentEscape = false,
-}: {
-  open: boolean
-  onClose: () => void
-  rootRef?: { readonly current: HTMLElement | null }
-  restoreRef?: { readonly current: HTMLElement | null }
-  outside?: boolean
-  documentEscape?: boolean
-}) {
-  const dismiss = useCallback(() => {
-    onClose()
-    restoreRef?.current?.focus()
-  }, [onClose, restoreRef])
-
-  useEffect(() => {
-    if (!open || (!outside && !documentEscape)) return
-    const onPointer = (event: PointerEvent) => {
-      if (rootRef?.current && !rootRef.current.contains(event.target as Node)) onClose()
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dismiss()
-    }
-    if (outside) document.addEventListener('pointerdown', onPointer)
-    if (documentEscape) document.addEventListener('keydown', onKey)
-    return () => {
-      if (outside) document.removeEventListener('pointerdown', onPointer)
-      if (documentEscape) document.removeEventListener('keydown', onKey)
-    }
-  }, [open, outside, documentEscape, onClose, rootRef, dismiss])
-
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === 'Escape' && open) dismiss()
-  }
-  return { dismiss, onKeyDown }
 }
 
 const MoneyIcon = createLucideIcon('MoneyIcon', [
@@ -253,7 +206,6 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const mutating = useIsMutating()
   const navigate = useNavigate()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const toggleRef = useRef<HTMLButtonElement>(null)
   const current: ShellWorkspace | null = shell.currentWorkspace
   const permissions = new Set(current?.permissions ?? [])
   const can = (permission: string) => permissions.has(permission)
@@ -550,7 +502,30 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const inAccount = (pathname === '/account' || pathname.startsWith('/account/')) && !pathname.startsWith('/account/verify-email')
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
-  const sidebarDismiss = useDismiss({ open: sidebarOpen, onClose: closeSidebar, restoreRef: toggleRef, documentEscape: true })
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    if (desktop.matches) return closeSidebar()
+    desktop.addEventListener('change', closeSidebar)
+    return () => desktop.removeEventListener('change', closeSidebar)
+  }, [sidebarOpen, closeSidebar])
+
+  const sidebar = inSettings ? (
+    <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
+  ) : inAccount ? (
+    <AccountNav onSelect={closeSidebar} />
+  ) : (
+    <nav aria-label={labels.workspaceNav} className="p-3">
+      {sidebarGroups.map((group) => (
+        <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
+          <h2 className={navHeadingClass}>{group.heading}</h2>
+          <ul className={cn('w-full list-none p-0', navListClass)}>
+            {group.links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={closeSidebar} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  )
 
   return (
     <AssistantLauncherContext.Provider
@@ -563,16 +538,16 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         },
       }}
     >
-    <div className="min-h-screen bg-muted text-foreground" onKeyDown={sidebarDismiss.onKeyDown}>
+    <div className="min-h-screen bg-muted text-foreground">
       <a href="#main-content" className={buttonVariants({ size: 'sm', className: 'skip-link' })}>
         {labels.skip}
       </a>
       <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between border-b border-border bg-background px-3 sm:sticky sm:top-0">
         <div className="flex min-w-36 flex-1 items-center gap-1">
           <button
-            ref={toggleRef}
             type="button"
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 lg:hidden' })}
+            aria-haspopup="dialog"
             aria-expanded={sidebarOpen}
             aria-controls="app-sidebar"
             aria-label={sidebarOpen ? labels.closeMenu : labels.menu}
@@ -686,35 +661,24 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         className={cn('flex items-start', current && features.has('ai') && assistantState.open && 'assistant-main-frame')}
         style={current && features.has('ai') && assistantState.open ? { ['--assistant-panel-width' as string]: `${assistantWidth}px` } : undefined}
       >
-        <aside
-          id="app-sidebar"
-          className={cn(sidebarOpen ? 'block' : 'hidden', 'fixed inset-y-0 left-0 z-40 w-56 max-w-(--max-width-overlay) overflow-y-auto border-r border-border bg-background pt-14 shadow-pop lg:sticky lg:top-(--topbar-h) lg:pt-3 lg:z-0 lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:shadow-none')}
-        >
-          {inSettings ? (
-            <SettingsNav workspaceId={workspaceId} onSelect={closeSidebar} />
-          ) : inAccount ? (
-            <AccountNav onSelect={closeSidebar} />
-          ) : (
-            <nav aria-label={labels.workspaceNav} className="p-3">
-              {sidebarGroups.map((group) => (
-                <div key={group.heading} className={cn(navSectionClass, navDividerClass)}>
-                  <h2 className={navHeadingClass}>{group.heading}</h2>
-                  <ul className={cn('w-full list-none p-0', navListClass)}>
-                    {group.links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={closeSidebar} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}
-                  </ul>
-                </div>
-              ))}
-            </nav>
-          )}
-        </aside>
         {sidebarOpen ? (
-          <button
-            type="button"
-            aria-label={labels.closeMenu}
-            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-            onClick={sidebarDismiss.dismiss}
-          />
-        ) : null}
+          <Dialog
+            id="app-sidebar"
+            open
+            surface="panel"
+            title={labels.menu}
+            closeLabel={labels.closeMenu}
+            closeOnBackdropClick
+            onClose={closeSidebar}
+            className="mr-auto ml-0 w-72 [&>div]:gap-0 [&>div]:p-3"
+          >
+            {sidebar}
+          </Dialog>
+        ) : (
+          <aside id="app-sidebar" className="hidden w-56 border-r border-border overflow-y-auto bg-background lg:sticky lg:top-(--topbar-h) lg:block lg:h-[calc(100dvh-var(--topbar-h))] lg:shrink-0 lg:pt-3">
+            {sidebar}
+          </aside>
+        )}
 
         <div className="min-w-0 flex-1 px-3 py-2 sm:px-5">
           {money && /^\/workspaces\/[^/]+\/(finance|transactions)(\/|$)/.test(pathname)
