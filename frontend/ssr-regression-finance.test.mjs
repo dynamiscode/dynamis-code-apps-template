@@ -121,6 +121,11 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, 'http://proxy.invalid').pathname
     const creating = request.method === 'POST' && pathname.endsWith('/finance/receivables')
+    if (dropCorrection.denyLookup && /\/clients(?:\/[^/]+\/detail)?$/.test(pathname)) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
     if (creating && dropCorrection.denyCreate) {
       response.writeHead(403)
       response.end()
@@ -2338,8 +2343,14 @@ for (const app of ['root', 'generated-finance']) {
           const listURL = `${origin}/workspaces/${workspace}/finance/receivables`
           await go(page, listURL)
           await page.getByText('Filter by client', { exact: true }).click()
+          await page.locator('select[name="age"]').selectOption('30')
+          dropCorrection.denyLookup = true
           await page.getByRole('searchbox', { name: 'Search by name' }).fill('Receivable')
+          await page.getByText('Clients unavailable').waitFor()
+          dropCorrection.denyLookup = false
+          await page.getByRole('button', { name: 'Retry', exact: true }).click()
           await page.getByRole('button', { name: /Receivable client/ }).click()
+          assert.equal(await page.locator('select[name="age"]').inputValue(), '30')
           const chosen = await page.locator('input[name="clientId"]').inputValue()
           assert.ok(chosen)
           await page.locator('#engagement').selectOption({ index: 1 })
@@ -2379,6 +2390,45 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('#client').click()
           assert.equal(await page.locator('input[name="engagementId"]').inputValue(), '')
           await page.setViewportSize({ width: 320, height: 800 })
+          for (let i = 0; i < 101; i++) {
+            run(db, 'INSERT INTO clients (workspace_id, display_name, version, created_at, updated_at) VALUES (?, ?, 1, ?, ?)', workspace, `PagingSlow ${i}`, now, now)
+          }
+          run(db, 'UPDATE users SET locale = ? WHERE email = ?', 'es', owner)
+          await go(page, `${listURL}/new`)
+          const buscar = page.getByRole('searchbox', { name: 'Buscar por nombre' })
+          await page.locator('#amount').fill('42.50')
+          dropCorrection.denyLookup = true
+          await buscar.fill('Paging')
+          await page.getByText('Clientes no disponibles').waitFor({ timeout: 10000 })
+          if (process.env.RECEIVABLE_EVIDENCE) await page.screenshot({ path: `${process.env.RECEIVABLE_EVIDENCE}/failed-${app}.png` })
+          dropCorrection.denyLookup = false
+          await page.getByRole('button', { name: 'Reintentar' }).click({ timeout: 3000 })
+          await page.getByRole('button', { name: 'Siguiente' }).click()
+          await page.getByRole('button', { name: 'Anterior' }).click()
+          const delayed = Promise.withResolvers()
+          const slowLookup = page.waitForRequest('**/*PagingSlow*')
+          await page.route('**/*PagingSlow*', async route => {
+            await delayed.promise
+            await route.continue()
+          }, { times: 1 })
+          await buscar.fill('PagingSlow')
+          const prior = await slowLookup
+          await buscar.fill('Receivable')
+          const choice = page.getByRole('button', { name: /Receivable client/ })
+          await choice.waitFor()
+          dropCorrection.denyLookup = true
+          await choice.click()
+          await page.getByText(/Nombre no disponible/).waitFor()
+          dropCorrection.denyLookup = false
+          const finished = page.waitForEvent('requestfinished', request => request === prior)
+          delayed.resolve()
+          await finished
+          assert.equal(await page.locator('input[name="clientId"]').inputValue(), chosen)
+          await page.getByRole('button', { name: 'Reintentar' }).click()
+          await page.locator('#engagement option', { hasText: 'Open work' }).waitFor({ state: 'attached' })
+          assert.equal(await page.locator('#amount').inputValue(), '42.50')
+          await assertNoOverflow(page, 'Spanish client retry overflowed')
+          run(db, 'UPDATE users SET locale = ? WHERE email = ?', 'en', owner)
           // Preserve numeric links alongside public-key links.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
           await waitVisible(page, '#client', 'receivable client field missing')
