@@ -3438,6 +3438,7 @@ for (const fixture of [
         assert.equal(await page.locator('input[name="to"]').count(), 0, 'cash closing rendered ignored to filter')
         const closingScope = await page.locator('#report-scope').innerText()
         assert.match(closingScope, /2021-01-01 to 2021-01-02/)
+        assert.ok(closingScope.includes(`Report bank (${accountId})`))
         assert.doesNotMatch(closingScope, /1999|2099/)
         const closingDownload = new URL(await page.getByRole('link', { name: 'Download CSV' }).getAttribute('href'), origin)
         assert.equal(closingDownload.searchParams.get('from'), null)
@@ -3487,7 +3488,8 @@ for (const fixture of [
         await wait(page, `document.body.textContent.includes('Authorized rows: 55') && document.body.textContent.includes('Page 1 of 2')`, 'supplier report did not show filtered rows', 20000)
         const supplierScope = await page.locator('#report-scope').innerText()
         assert.match(supplierScope, /from 2021-01-01 to 2021-12-31/)
-        assert.match(supplierScope, /effective_asc/)
+        assert.match(supplierScope, /Order: Effective date ascending/)
+        assert.doesNotMatch(supplierScope, /effective_asc/)
         assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
         assert.equal(await page.locator('input[name="to"]').inputValue(), '2021-12-31')
         const supplierHeaders = ['effectiveOn', 'dueOn', 'supplier', 'documentNumber', 'category', 'classification', 'support', 'currency', 'amount', 'outstanding', 'status', 'origin', 'sourceId', 'createdAt']
@@ -3520,7 +3522,7 @@ for (const fixture of [
         const pageTwoRows = page.locator('table tbody tr')
         assert.equal(await pageTwoRows.count(), 5)
         const displayedSecond = await displayedRows(pageTwoRows)
-        const selectedBillID = displayedSecond[0][12]
+        const selectedBillID = displayedSecond[2][12]
         assert.deepEqual(supplierParsed.slice(51, 56), expectedCSVRows(displayedSecond, supplierKinds))
 
         await page.setViewportSize({ width: 360, height: 900 })
@@ -3529,7 +3531,10 @@ for (const fixture of [
           await page.reload()
           const compare = page.getByRole('button', { name: locale === 'es' ? /^Comparar en tabla/ : /^Compare in table/ })
           await compare.waitFor()
-          const first = pageTwoRows.first()
+          const localizedScope = await page.locator('#report-scope').innerText()
+          assert.ok(localizedScope.includes(locale === 'es' ? 'Fecha efectiva ascendente' : 'Effective date ascending'))
+          assert.doesNotMatch(localizedScope, /effective_asc/)
+          const first = pageTwoRows.nth(2)
           const action = locale === 'es' ? 'Ver factura' : 'View bill'
           await first.getByRole('link', { name: `${action} #${selectedBillID}`, exact: true }).waitFor()
           await first.locator('summary').first().click()
@@ -3555,11 +3560,16 @@ for (const fixture of [
         assert.equal(backHref.searchParams.get('to'), '2021-12-31')
         assert.equal(backHref.searchParams.get('order'), 'effective_asc')
         assert.equal(backHref.searchParams.get('page'), '2')
-        await backToReport.click()
+        await backToReport.press('Enter')
         await wait(page, `location.search.includes('page=2') && document.body.textContent.includes('Page 2 of 2') && document.querySelectorAll('table tbody tr').length === 5`, 'return to report lost filters or page', 15000)
         await billLink.waitFor()
+        await page.locator('table a:focus').waitFor({ timeout: 5000 })
+        assert.ok(await billLink.evaluate(link => document.activeElement === link))
         assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
 
+        backHref.searchParams.set('source', 'missing')
+        await go(page, backHref.href)
+        await page.locator('#report-scope-heading:focus').waitFor({ timeout: 5000 })
         await go(page, `${base}?report=supplier-bills&from=2030-01-01&to=2030-12-31`)
         await wait(page, `document.body.textContent.includes('No authorized rows match the selected report and filters.')`, 'empty report state missing', 15000)
         assert.equal(await page.locator('table').count(), 0)

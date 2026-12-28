@@ -30,6 +30,7 @@ const searchSchema = z.object({
   order: textParam,
   page: z.coerce.number().int().min(1).max(10000).optional().catch(undefined),
   exportError: textParam,
+  source: z.string().max(256).optional().catch(undefined),
 })
 type Search = z.infer<typeof searchSchema>
 type ReportKey = 'payments' | 'expenses' | 'upcoming-obligations' | 'supplier-bills' | 'ledger-movements' | 'cash-closing' | 'current-inventory'
@@ -186,6 +187,13 @@ function ReportsPage() {
   const reportColumnOptions = data?.columns.map(({ key }) => ({ key, label: reportLabel(key, locale) })) ?? []
   const visibleReportColumns = visibleColumnPrefs(reportColumnOptions, reportPrefs, reportPrefs?.fixed ?? REPORT_FIXED[report])
   const columnIndexByKey = new Map(data ? data.columns.map((column, index) => [column.key, index] as const) : [])
+  useEffect(() => {
+    if (!search.source) return
+    const source = document.getElementById(`report-source-${search.source}`)
+    const target = source ?? document.getElementById('report-scope-heading') ?? document.getElementById('reports-heading')
+    target?.focus()
+  }, [search.source])
+
   const pageHref = (next: number) => {
     const params = new URLSearchParams(reportQuery(search, report, false))
     params.set('report', report)
@@ -209,7 +217,10 @@ function ReportsPage() {
   const orderLabel = orderOptions.find(([key]) => key === search.order)?.[1] ?? orderOptions[0][1]
   const supportLabel = search.support === 'supported' ? t('With support', 'Con respaldo') : search.support === 'unsupported' ? t('Without support', 'Sin respaldo') : t('All expenses', 'Todos los gastos')
   const closing = report === 'cash-closing' ? data?.rows[0] : undefined
-  const scope = locale !== 'es' ? data?.scope : [
+  const scope = locale !== 'es' ? data?.scope.replace(/ · Order: ([a-z_]+)$/, (suffix, key) => {
+    const label = orderOptions.find(([value]) => value === key)?.[1]
+    return label ? ` · ${t('Order', 'Orden')}: ${label}` : suffix
+  }) : [
     report === 'expenses' && supportLabel,
     ['payments', 'expenses', 'supplier-bills', 'ledger-movements'].includes(report) && (search.from || search.to ? [search.from && `Desde ${search.from}`, search.to && `Hasta ${search.to}`].filter(Boolean).join(' · ') : 'Todas las fechas'),
     ['payments', 'ledger-movements'].includes(report) && (search.accountId ? `Cuenta ${search.accountId}` : 'Todas las cuentas'),
@@ -221,13 +232,15 @@ function ReportsPage() {
   const numeric = data?.columns.filter(column => column.kind === 'number').map(column => column.key)
   const tableName = `${title} · ${t('Page', 'Página')} ${page} ${t('of', 'de')} ${pageCount}`
   const rowHeader = report === 'cash-closing' && visibleReportColumns.some(column => column.key === 'group') ? 'group' : REPORT_FIXED[report][0]
-  const sourceLink = (row: string[], columnIndex: number) => {
+  const sourceLink = (row: string[], columnIndex: number, rowIndex: number) => {
     if (!data) return null
     const value = row[columnIndex] ?? ''
     if (!value) return null
-    const ret = `reportReturn=${encodeURIComponent(returnPath)}`
+    const source = `${report}-${start + rowIndex}-${value}`
+    const sourceReturn = `${returnPath}&source=${encodeURIComponent(source)}`
+    const ret = `reportReturn=${encodeURIComponent(sourceReturn)}`
     const byKey = columnIndexByKey
-    const link = (href: string, label: string) => <Link className="underline underline-offset-2" href={href}>{label} #{value}</Link>
+    const link = (href: string, label: string) => <Link id={`report-source-${source}`} className="underline underline-offset-2" href={href}>{label} #{value}</Link>
     const get = (key: string) => row[byKey.get(key) ?? -1] ?? ''
     if (data.report === 'payments' && columnIndex === byKey.get('sourceId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables/${encodeURIComponent(value)}?${ret}`, t('View receivable', 'Ver cuenta por cobrar'))
     if (data.report === 'upcoming-obligations' && columnIndex === byKey.get('sourceId')) {
@@ -240,7 +253,7 @@ function ReportsPage() {
       const sourceType = get('sourceType')
       if (sourceType === 'supplier_bill') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(value)}?${ret}`, t('View bill', 'Ver factura'))
       if (sourceType === 'provider_fee') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/settlements/${encodeURIComponent(value)}?${ret}`, t('View settlement', 'Ver liquidación'))
-      if (sourceType === 'inventory_consumption' && permissions.has('catalog_entries:read')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`, t('View catalog item', 'Ver artículo del catálogo'))
+      if (sourceType === 'inventory_consumption' && permissions.has('catalog_entries:read')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: sourceReturn })}`, t('View catalog item', 'Ver artículo del catálogo'))
       if (sourceType === 'card_interest_fee') return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/cards/${encodeURIComponent(value)}?${ret}`, t('View card', 'Ver tarjeta'))
     }
     if (data.report === 'ledger-movements' && columnIndex === byKey.get('movementId')) {
@@ -248,11 +261,11 @@ function ReportsPage() {
       return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}?${ret}#movement-${encodeURIComponent(value)}`, t('View movement', 'Ver movimiento'))
     }
     if (data.report === 'cash-closing' && columnIndex === byKey.get('accountId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(value)}?${ret}`, t('View account', 'Ver cuenta'))
-    if (data.report === 'current-inventory' && permissions.has('catalog_entries:read') && columnIndex === byKey.get('entryId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: returnPath })}`, t('View catalog item', 'Ver artículo del catálogo'))
+    if (data.report === 'current-inventory' && permissions.has('catalog_entries:read') && columnIndex === byKey.get('entryId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/catalog?${new URLSearchParams({ entry: value, reportReturn: sourceReturn })}`, t('View catalog item', 'Ver artículo del catálogo'))
     return null
   }
   return <div className="space-y-6">
-    <h1 className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
+    <h1 id="reports-heading" tabIndex={-1} className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
     <p>{t('Reports use inclusive workspace-local dates where applicable.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde.')}</p>
     <nav aria-label={t('Report types', 'Tipos de informe')} className="flex flex-wrap gap-2">
       {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
@@ -283,7 +296,7 @@ function ReportsPage() {
     {failureMessage && <p role="alert">{failureMessage}</p>}
     {data && <>
       <section aria-labelledby="report-scope-heading" className="space-y-2">
-        <h2 id="report-scope-heading" className="text-xl font-semibold">{title}</h2>
+        <h2 id="report-scope-heading" tabIndex={-1} className="text-xl font-semibold">{title}</h2>
         {report === 'current-inventory' && <p>{t('Report generated', 'Informe generado')} <time dateTime={data.generatedAt}>{reportTime(data.generatedAt)}</time></p>}
         {closing && <Link href={`${base}?${new URLSearchParams({ report: 'ledger-movements', accountId: closing[0], from: closing[3], to: closing[4] })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link>}
         <p id="report-scope">{scope}. {t('This CSV export includes all authorized rows matching these filters and ordering, including rows on other pages.', 'Esta exportación CSV incluye todas las filas autorizadas que coinciden con estos filtros y este orden, incluidas las filas de otras páginas.')} {t('Authorized rows', 'Filas autorizadas')}: {data.totalRows}. {t('Access role', 'Rol de acceso')}: {data.role}.</p>
@@ -299,7 +312,7 @@ function ReportsPage() {
             const cells = Object.fromEntries(data.columns.map((column, index) => {
               const value = row[index] ?? ''
               if (column.kind === 'identifier' && value) return [column.key, <>
-                {sourceLink(row, index) ?? (column.key === rowHeader && `${t('Source', 'Origen')} #${value}`)}
+                {sourceLink(row, index, rowIndex) ?? (column.key === rowHeader && `${t('Source', 'Origen')} #${value}`)}
                 <details>
                   <summary className="cursor-pointer whitespace-nowrap py-2">{t('Identifier', 'Identificador')}</summary>
                   <code className="select-all">{value}</code>
