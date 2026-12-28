@@ -342,3 +342,22 @@ switches and a failed list refresh still need browser evidence for task 38.
   with the revised bar in the main app.
 - Task 53, `e229a2c1`. The focused installment regression failed before
   the fix and passed afterward. Verify a second installment in a browser.
+
+## Remaining report and ledger surfaces
+
+54. Account list and movements. After 35, keep the movement concept, value
+    and actions on screen at narrow widths. Preserve movement anchors, links
+    to transfers and originals, correction gates and account filter/page on
+    return. Verify root and generated finance. Hide columns when no rows.
+55. Bills, receivables and expected expenses. After 35, show counterparty,
+    due date, currency and balance together. Preserve reminders, receipts,
+    supplier access and creation paths. Compare empty, populated and denied
+    states in both locales. Check filtered return after creating a record.
+56. Closing and Comparison. After 35, keep amounts aligned for comparison.
+    Verify source anchors, report date and account on return. Exercise
+    long translated labels, large values and keyboard focus. Preserve totals
+    and column preferences when switching between narrow and wide screens.
+57. Reports. After 35, exercise the Reports slice of 36 and task 52 together.
+    Verify empty filters, authorized source links, original CSV values,
+    download scope and page two after a round trip. A separate comparison
+    matrix or account change does not block this slice.
