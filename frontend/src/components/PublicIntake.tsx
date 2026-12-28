@@ -7,7 +7,7 @@ import { headingPageClass } from '../lib/table-classes'
 import { intakeOfferingHref, intakeOfferingPrice, type IntakeMode } from '../lib/intake-links'
 import { Checkbox } from './ui/checkbox'
 import { Radio, RadioGroup } from './ui/radio'
-import type { PublicIntakeStatus } from '../server/private-ui-types'
+import type { PublicIntakeStatus, PublicIntakeSubmitRequest } from '../server/private-ui-types'
 
 export type { IntakeMode }
 type Offering = NonNullable<PublicIntakeStatus['offerings']>[number]
@@ -159,6 +159,8 @@ function IntakeForm({
   const [unavailable, setUnavailable] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [stableRequestKey] = useState(requestKey)
+  const [uncertain, setUncertain] = useState<PublicIntakeSubmitRequest | null>(null)
+  const canSubmit = !unavailable && (!uncertain || Boolean(uncertain.requestKey))
   const thanksRef = useRef<HTMLDivElement>(null)
   const resetConsent = useRef<() => void>(() => {})
 
@@ -167,18 +169,25 @@ function IntakeForm({
     busyKey: 'submit', setBusy: setSubmitBusy,
     defaultValues: { name: '', phone: '', email: '', notes: '', consent: false, website: '' },
     onSubmit: async (value) => {
-      if (unavailable) return
+      if (!canSubmit) return
       setFormError(null)
       setFieldErrors({})
+      const data = uncertain ?? {
+        ...value, token, consentVersion,
+        ...(selected ? { entryId: selected.entryId, priceId: selected.priceId, entryRevision: selected.entryRevision, priceRevision: selected.priceRevision, requestKey: stableRequestKey } : {}),
+      }
+      function markUncertain() {
+        setUncertain(data)
+        setFormError(data.requestKey
+          ? "We couldn't confirm delivery. Retry the same request to avoid sending a duplicate."
+          : "We couldn't confirm delivery. Contact the organization before sending again.")
+      }
       try {
-        const result = await submitPublicIntake({
-          data: {
-            token, name: value.name, phone: value.phone, email: value.email, notes: value.notes,
-            consent: value.consent, consentVersion, website: value.website,
-            ...(selected ? { entryId: selected.entryId, priceId: selected.priceId, entryRevision: selected.entryRevision, priceRevision: selected.priceRevision, requestKey: stableRequestKey } : {}),
-          },
-        })
+        const result = await submitPublicIntake({ data })
         switch (result.outcome) {
+          case 'uncertain':
+            markUncertain()
+            return
           case 'submitted':
             setSubmitted(true)
             return
@@ -186,6 +195,7 @@ function IntakeForm({
             setUnavailable(true)
             return
           case 'consent-changed': {
+            setUncertain(null)
             resetConsent.current()
             try {
               const latest = await loadPublicIntake({ data: { token } })
@@ -202,6 +212,7 @@ function IntakeForm({
             return
           }
           case 'invalid':
+            setUncertain(null)
             setFieldErrors(result.fields)
             setFormError(result.detail)
             for (const name of fieldOrder) {
@@ -212,18 +223,20 @@ function IntakeForm({
             }
             return
           case 'capacity':
+            setUncertain(null)
             setFormError(result.detail)
             return
           default:
             setFormError(result.detail ?? genericErrorMessage)
         }
       } catch {
-        setFormError(genericErrorMessage)
+        markUncertain()
       }
     },
   }))
   resetConsent.current = () => form.setFieldValue('consent', false)
   const submitting = submitBusy !== null
+  const locked = submitting || Boolean(uncertain)
 
   useFocusOnSignal(thanksRef, submitted)
 
@@ -253,7 +266,7 @@ function IntakeForm({
           <p>This request is not a purchase.</p>
         </div>
       ) : null}
-      {offerings.length && !unavailable ? (
+      {offerings.length && !unavailable && !uncertain ? (
         <details>
           <summary className="min-h-11 cursor-pointer py-2 underline">
             {selected ? 'Change offering' : 'Choose an offering'}
@@ -321,6 +334,7 @@ function IntakeForm({
         <form.AppField name="name">
           {(field) => (
             <field.TextField
+              readOnly={locked}
               type="text"
               required
               maxLength={200}
@@ -334,6 +348,7 @@ function IntakeForm({
         <form.AppField name="phone">
           {(field) => (
             <field.TextField
+              readOnly={locked}
               type="tel"
               maxLength={50}
               autoComplete="tel"
@@ -347,6 +362,7 @@ function IntakeForm({
         <form.AppField name="email">
           {(field) => (
             <field.TextField
+              readOnly={locked}
               type="email"
               maxLength={254}
               autoComplete="email"
@@ -360,6 +376,7 @@ function IntakeForm({
         <form.AppField name="notes">
           {(field) => (
             <field.TextareaField
+              readOnly={locked}
               label="Notes (optional)"
               maxLength={2000}
               rows={4}
@@ -375,7 +392,7 @@ function IntakeForm({
                 <Checkbox
                   id="consent"
                   name="consent"
-                  disabled={submitting}
+                  disabled={locked}
                   required
                   checked={Boolean(field.state.value)}
                   onCheckedChange={(next) => field.handleChange(next === true)}
@@ -393,9 +410,9 @@ function IntakeForm({
           )}
         </form.AppField>
 
-        {!unavailable ? (
+        {canSubmit ? (
           <form.SubmitButton className="mt-6 min-h-11 w-full" pendingChildren="Sending…">
-            Send
+            {uncertain ? 'Retry same request' : 'Send'}
           </form.SubmitButton>
         ) : null}
       </form.AppForm></form>
