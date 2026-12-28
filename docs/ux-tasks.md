@@ -1242,3 +1242,12 @@ cleared 152–153 and scored the focused engagement work 9/10 provisionally.
 157. After 154–156, independently check account changes, permission loss,
      expired login, successful return, and absence of restored drafts
      after completion. Record limitations in the review.
+158. After 155, use the same authorization facts for parent breadcrumbs
+     and sidebar destinations in both shells. A write-only creator must
+     see their location without a link to the denied list. A reader must
+     still be able to open that list. Include both cases in review 157.
+
+Before 155, the mobile fixture showed New client to a member without
+client creation access. Removing it exposed a second issue. At 375px
+the page returned to the workspace but the parent breadcrumb still
+linked to the restricted engagement list.
