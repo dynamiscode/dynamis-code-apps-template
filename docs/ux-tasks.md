@@ -797,3 +797,33 @@ switches and a failed list refresh still need browser evidence for task 38.
   Chromium at 360px and 1280px passed keyboard resizing, selection on and
   off, hidden and reordered columns, scrolling and sorting. Touch dragging
   and other browser engines remain open.
+
+## Keyboard and browser review
+
+Both independent reviewers rated the 91, 98–100 diff at 8/10.
+The browser check entered selection mode without choosing a record.
+The client return test used React internals as a readiness signal.
+
+101. After 99, select actual transactions and check totals. Switch
+     narrow layouts with a selection and check page reset. Use the
+     keyboard to clear or cancel and continue from Select.
+102. After 100, replace private React attachment checks with observable
+     readiness. Repeat the full Files and Clients return journey three times.
+103. After 101, test keyboard clearing in the remaining RecordSelectionBar
+     callers in Files, Engagements, Catalog, Conversations and Clients.
+     Restore focus to the available selection control when Clear disappears.
+     Preserve bulk operations and avoid moving focus on background refresh.
+104. After 91, exercise a managed invitation in a generated app with long
+     names and Spanish labels. Check permitted actions and keyboard return
+     at 360px and desktop widths.
+105. After 94, follow a transfer correction at 320px while the app loads.
+     The main route resolved the correct hash but left the row below the
+     viewport during a concurrent build. Keep the visible-row assertion.
+     Check the generated app and avoid moving users after manual scrolling.
+
+Both reviewers passed 101 and 102 at 9/10 on the follow-up diff.
+In `1a083c80` Clear returns focus to Select instead of the document body.
+Chrome at 360px and 1280px verified USD 13 incoming, 14 outgoing and −1 net,
+two comparison rows, layout persistence, keyboard cancellation and page reset.
+In `f3d1e83e` both lists wait for enabled saved views. Three consecutive
+Chrome runs passed on a fresh fixture. Other engines remain unverified.
