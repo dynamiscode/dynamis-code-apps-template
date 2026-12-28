@@ -3,7 +3,6 @@ import { comparisonSearch, ComparisonReturn } from '../../../components/finance-
 import { loadStock } from '../../../server/stock'
 import { FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../components/FilterCondition'
-import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
@@ -129,7 +128,7 @@ const LABELS = withCommonLabels({
   archiveStatus: 'Archive status', allRecords: 'All records', removeArchiveFilter: 'Remove archive status filter',
   name: 'Name', duration: 'Duration in minutes (optional)', durationLabel: 'Duration',
   durationDecrease: 'Decrease duration', durationIncrease: 'Increase duration',
-  notSet: 'Not set', firstPrice: 'First price', advancedPricing: 'Advanced pricing options',
+  notSet: 'Not set', firstPrice: 'First price', discardDraft: 'Discard draft',
   createAmount: 'Price (optional)', amount: 'Amount (fixed prices only)',
   priceHelp: 'For a fixed price, enter an amount. For a manual price, leave the amount empty.',
   mode: 'Pricing mode', fixed: 'Fixed price', manual: 'Manual price',
@@ -169,7 +168,7 @@ const LABELS = withCommonLabels({
   archiveStatus: 'Estado de archivo', allRecords: 'Todos los registros', removeArchiveFilter: 'Quitar filtro de estado de archivo',
   name: 'Nombre', duration: 'Duración en minutos (opcional)', durationLabel: 'Duración',
   durationDecrease: 'Reducir duración', durationIncrease: 'Aumentar duración',
-  notSet: 'Sin definir', firstPrice: 'Primer precio', advancedPricing: 'Opciones avanzadas de precio',
+  notSet: 'Sin definir', firstPrice: 'Primer precio', discardDraft: 'Descartar borrador',
   createAmount: 'Precio (opcional)', amount: 'Importe (solo precios fijos)',
   priceHelp: 'Para un precio fijo, introduce un importe. Para un precio manual, deja el importe vacío.',
   mode: 'Tipo de precio', fixed: 'Precio fijo', manual: 'Precio manual',
@@ -435,21 +434,21 @@ function PriceFields({ form, idPrefix, amountLabel, labels, currencies }: {
   )
 }
 
-function CreateEntryForm({ labels, currencies, busy, error, onCancel, onSubmit }: {
-  labels: CatalogLabels
-  currencies: CatalogCurrency[]
-  busy: boolean
-  error: string | null
-  onCancel: () => void
-  onSubmit: (value: CreateEntryValues) => void
-}) {
-  const form = useAppForm({
+function useCreateEntryForm(currencies: CatalogCurrency[], onSubmit: (value: CreateEntryValues) => void) {
+  return useAppForm({
     defaultValues: { name: '', duration_minutes: '', amount: '', currency: defaultCurrency(currencies) },
     onSubmit: async ({ value }) => { onSubmit(value) },
   })
+}
+
+function CreateEntryForm({ form, labels, currencies, busy, onDiscard }: {
+  form: ReturnType<typeof useCreateEntryForm>
+  labels: CatalogLabels
+  currencies: CatalogCurrency[]
+  busy: boolean
+  onDiscard: () => void
+}) {
   const currency = useSelector(form.store, (state) => state.values.currency)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
-  useEffect(() => { if (error) setAdvancedOpen(true) }, [error])
   return (
     <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}><form.AppForm>
       <h3 className="font-semibold">{labels.entryDetails}</h3>
@@ -464,56 +463,46 @@ function CreateEntryForm({ labels, currencies, busy, error, onCancel, onSubmit }
           )}
         </form.AppField>
       </div>
-      <h3 className="font-semibold">{labels.firstPrice}</h3>
-      <p className={MUTED_TEXT}>{labels.priceHelp}</p>
       <div>
-        <form.AppField name="amount">
-          {(field) => (
-            <field.TextField
-              id="catalog-create-amount" label={labels.createAmount} labelClassName={formLabelClass}
-              type="text" inputMode="decimal" autoComplete="off"
-              help={labels.priceHelp} helpId="catalog-create-amount-help" helpClassName={formHintClass}
+        <form.AppField name="duration_minutes">
+          {() => (
+            <NumberField
+              id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
+              min={1} step={1}
+              decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
               className={FIELD_CLASS}
             />
           )}
         </form.AppField>
       </div>
-      <Collapsible
-        open={advancedOpen}
-        onOpenChange={setAdvancedOpen}
-        trigger={labels.advancedPricing}
-        // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-        triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
-        panelClassName="mt-3"
-      >
-        <div className="flex flex-col gap-4">
-          <div>
-            <form.AppField name="duration_minutes">
-              {() => (
-                <NumberField
-                  id="catalog-create-duration" label={labels.duration} labelClassName={formLabelClass}
-                  min={1} step={1}
-                  decrementLabel={labels.durationDecrease} incrementLabel={labels.durationIncrease}
-                  className={FIELD_CLASS}
-                />
-              )}
-            </form.AppField>
-          </div>
-          <div>
-            <form.AppField name="currency">
-              {(field) => (
-                <ComboboxField id="catalog-create-currency" label={labels.currency} labelClassName={formLabelClass} required className={FIELD_CLASS} items={[...currencies.map((c) => (
-                    ({ value: String(c.code), label: `${c.code} — ${c.decimals} ${labels.decimals}` })
-                  )), ...(currency && !currencies.some((c) => c.code === currency) ? [{ value: String(currency), label: `${currency} — ${labels.currencyUnavailable}` }] : [])]} />
-              )}
-            </form.AppField>
-          </div>
-          <p className={MUTED_TEXT}>{labels.variant}: Standard</p>
+      <h3 className="font-semibold">{labels.firstPrice}</h3>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <form.AppField name="amount">
+            {(field) => (
+              <field.TextField
+                id="catalog-create-amount" label={labels.createAmount} labelClassName={formLabelClass}
+                type="text" inputMode="decimal" autoComplete="off"
+                help={labels.priceHelp} helpId="catalog-create-amount-help" helpClassName={formHintClass}
+                className={FIELD_CLASS}
+              />
+            )}
+          </form.AppField>
         </div>
-      </Collapsible>
+        <div>
+          <form.AppField name="currency">
+            {() => (
+              <ComboboxField id="catalog-create-currency" label={labels.currency} labelClassName={formLabelClass} required className={FIELD_CLASS} items={[...currencies.map((c) => (
+                  ({ value: String(c.code), label: `${c.code} — ${c.decimals} ${labels.decimals}` })
+                )), ...(currency && !currencies.some((c) => c.code === currency) ? [{ value: String(currency), label: `${currency} — ${labels.currencyUnavailable}` }] : [])]} />
+            )}
+          </form.AppField>
+        </div>
+      </div>
+      <p className={MUTED_TEXT}>{labels.variant}: Standard</p>
       <div className="flex flex-wrap gap-2">
         <form.SubmitButton className="min-h-11" disabled={busy}>{labels.createAction}</form.SubmitButton>
-        <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11" })} disabled={busy} onClick={onCancel}>{labels.cancel}</button>
+        <button type="button" className={buttonVariants({ variant: "outline", className: "min-h-11" })} disabled={busy} onClick={onDiscard}>{labels.discardDraft}</button>
       </div>
     </form.AppForm></form>
   )
@@ -631,7 +620,7 @@ function CatalogPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <CatalogContent routeWorkspaceId={routeWorkspaceId} />
+  return <CatalogContent key={routeWorkspaceId} routeWorkspaceId={routeWorkspaceId} />
 }
 
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -695,6 +684,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   }
 
   const context: WorkspaceCatalogContext | null = data.context
+  const currencies = context?.currencies ?? []
+  const createForm = useCreateEntryForm(currencies, onCreate)
   // Create form disclosure: initial open preserves ?create=true deep links
   // and the legacy !canRead render.
   const [createOpen, setCreateOpen] = useState(search.create === 'true' || !context?.canRead)
@@ -850,8 +841,9 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
     onSuccess: (outcome) =>
       settleCatalogOutcome(outcome, outcome.status === 201 || outcome.status === 200, () => {
         setCreateOpen(false)
+        createForm.reset()
         setNotice(labels.saved)
-        void navigate({ replace: true, search: (prev: CatalogSearch) => ({ ...prev, create: undefined }) })
+        void navigate({ replace: true, resetScroll: false, search: (prev: CatalogSearch) => ({ ...prev, create: undefined }) })
       }),
     onError: onCatalogMutationError,
     onSettled: onCatalogSettled,
@@ -940,7 +932,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const canPriceCreate = Boolean(context?.canPriceCreate && enabled)
   const canPriceUpdate = Boolean(context?.canPriceUpdate && enabled)
   const canPriceDelete = Boolean(context?.canPriceDelete && enabled)
-  const currencies = context?.currencies ?? []
   const aggregates = catalogAggregates(allEntries, currencies)
   const detailEntry: CatalogEntry | undefined = search.entry
     ? allEntries.find((e) => e.id === search.entry)
@@ -1175,7 +1166,8 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             ) : null}
             {createOpen ? <CreateEntryForm
               labels={labels} currencies={currencies}
-              busy={busy !== null} error={error} onCancel={() => { setError(null); setCreateOpen(false) }} onSubmit={onCreate}
+              form={createForm} busy={busy !== null}
+              onDiscard={() => { createForm.reset(); setError(null); setCreateOpen(false) }}
             /> : null}
           </Dialog>
         </>
