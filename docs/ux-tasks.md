@@ -1251,3 +1251,12 @@ Before 155, the mobile fixture showed New client to a member without
 client creation access. Removing it exposed a second issue. At 375px
 the page returned to the workspace but the parent breadcrumb still
 linked to the restricted engagement list.
+
+159. No dependencies. Protect sign-in before the app becomes interactive.
+     A synthetic sign-in submitted through the browser default while
+     scripts were loading. Keep credentials out of URLs with scripts
+     delayed or unavailable. Verify ordinary sign-in and return in
+     both profiles. Never record secrets in evidence.
+160. After 159, audit the same behavior in setup, reset, account
+     security, MFA and workspace administration. Explicitly handle
+     native submission and test the forms that contain sensitive fields.
