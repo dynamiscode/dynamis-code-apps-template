@@ -765,3 +765,35 @@ switches and a failed list refresh still need browser evidence for task 38.
 - Task 96, `d41e9278`. The English Files header opened Export files at
   360px and 1440px. Component tests checked the six feature headers,
   supported locales and permission boundaries.
+
+## Return paths and selection review
+
+- 88 follow-up, `395fd551`. Session confirmation rechecks expiry and
+  moves focus to the alert. Main browser check passed twice. The generated
+  app was exercised before this change. Spanish and OIDC remain open.
+- 93, `4354e710`. Spanish invitation review names the recipient and
+  workspace and supports keyboard cancellation. Minimal starters lacked
+  the handoff table used by revoke and resend. Migration 441 restores it.
+  Fresh and upgraded SQLite checks preserved data and passed foreign key
+  checks. Token columns require approval before merge.
+- 95 and 97, `8eca9b14` and `2adca5b2`. Repeated Back, Forward and Back
+  restored Files focus and selection. Columns appears only for full tables.
+  Generated focus checks used the disposable main backend. Cross-account
+  returns and modified clicks remain open.
+- 98, `4b66b262`. Page selection groups incoming, outgoing and net totals
+  by currency. Voided rows and unknown precision stay out of sums.
+  Browser checks at 360px and 1280px confirmed the expected net of −51
+  and selection reset. Desktop screenshots exposed issue 99.
+- 100, `d5c65e9f`. Reproduced the client return timeout after reload.
+  Waiting for hydration passed three repeat runs. With JavaScript disabled,
+  the return link preserved both default and explicit sorting and limits
+  at 360px and 1280px.
+- 91, `fc44ceaa`. Five settings lists share narrow styles. Members retained
+  its sortable headings, density and actions in both builds. At 360px the
+  Members captures matched and the main managed invitation fit 336px.
+  Generated managed invitations still need a dedicated check.
+- 99, `8d3e1635`. Pin the identifier and optional selection only.
+  Raise minimum column width from 40px to 96px for sort and resize controls.
+  Chromium at 360px and 1280px passed keyboard resizing, selection on and
+  off, hidden and reordered columns, scrolling and sorting. Touch dragging
+  and other browser engines remain open.
