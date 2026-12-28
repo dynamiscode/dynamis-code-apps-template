@@ -331,3 +331,14 @@ switches and a failed list refresh still need browser evidence for task 38.
 53. After 50, distinguish two installments of the same loan. Use the exact
     installment for focus. If it disappears, restore the heading rather than
     selecting a different payment for that loan.
+
+- Task 49, `23dfd4fb`. The main app lost the historical cutoff on the way
+  to the movement form. Cancel and save now passed the dated browser check.
+  Position, pagination and expired sessions still need separate checks.
+- Task 50, `c8304358`. Keyboard return restored the original bill or the
+  Pending heading after payment. This requires hydration and session storage.
+- Task 51, `b722cf00`. The Spanish Closing heading was obscured with the
+  previous navigation. English and Spanish anchor and Tab checks passed
+  with the revised bar in the main app.
+- Task 53, `e229a2c1`. The focused installment regression failed before
+  the fix and passed afterward. Verify a second installment in a browser.
