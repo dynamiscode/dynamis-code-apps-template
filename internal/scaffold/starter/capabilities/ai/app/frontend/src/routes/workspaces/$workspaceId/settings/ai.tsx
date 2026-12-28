@@ -524,7 +524,7 @@ const FIELD_ERROR_TABS: Record<string, AISettingsTab> = {
   roleGrants: 'access', memberGrants: 'access', autoRoleGrants: 'access', autoMemberGrants: 'access', unrestrictedRoleGrants: 'access', unrestrictedMemberGrants: 'access',
 }
 const FIELD_ERROR_IDS: Record<string, string> = {
-  apiKey: 'ai-api-key', model: 'ai-add-model', models: 'ai-add-model',
+  apiKey: 'ai-provider-errors', provider: 'ai-provider-errors', model: 'ai-model-errors', models: 'ai-model-errors',
   workspaceMonthlyBudgetCents: 'ai-workspace-budget', userMonthlyBudgetCents: 'ai-user-budget',
   userRequestsPerMinute: 'ai-user-rate', workspaceRequestsPerMinute: 'ai-workspace-rate', maxOutputTokens: 'ai-max-output',
 }
@@ -640,7 +640,6 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   function jumpToFieldErrors(fields: Record<string, string>) {
     const firstKey = Object.keys(fields).find((key) => key in FIELD_ERROR_TABS)
     if (!firstKey) return
-    if (firstKey === 'apiKey') setApiKeyEditing(true)
     onTabChange(FIELD_ERROR_TABS[firstKey])
     const targetId = FIELD_ERROR_IDS[firstKey]
     if (!targetId) return
@@ -1223,8 +1222,8 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
       </section>
 
       <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as AISettingsTab)} className="min-w-0">
-        <div className="overflow-x-auto pb-1">
-          <TabsList aria-label={labels.tabsLabel} className="w-max flex-nowrap">
+        <div className="pb-1">
+          <TabsList aria-label={labels.tabsLabel}>
             {([
               ['overview', labels.tabOverview],
               ['providers', labels.tabProviders],
@@ -1234,7 +1233,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               ['skills', labels.tabSkills],
               ['exceptions', labels.tabExceptions],
             ] as Array<[AISettingsTab, string]>).map(([value, text]) => (
-              <TabsTrigger key={value} value={value} className="whitespace-nowrap">
+              <TabsTrigger key={value} value={value} className="px-2 sm:px-3">
                 {text}
                 {value !== 'overview' && tabErrorCounts[value] ? <Badge variant="destructive">{tabErrorCounts[value]}</Badge> : null}
               </TabsTrigger>
@@ -1370,8 +1369,6 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                       <Button id="ai-add-model" type="button" variant="outline" className="min-h-11" onClick={openAddModel}>{labels.addModel}</Button>
                     </div>
                     {modelError ? <p role="alert" className="mt-2 text-sm text-destructive">{modelError}</p> : null}
-                    {fieldErrors.models ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.models}</p> : null}
-                    {fieldErrors.model ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.model}</p> : null}
                     {models.length === 0 ? (
                       <p className="mt-3 text-sm opacity-80">{labels.noModels}</p>
                     ) : (
@@ -1737,9 +1734,19 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </form>
 
         <TabsContent value="providers" className="pt-4">
+          {fieldErrors.provider || fieldErrors.apiKey ? (
+            <Alert id="ai-provider-errors" role="alert" tabIndex={-1} variant="destructive">
+              {[fieldErrors.provider, fieldErrors.apiKey].filter(Boolean).join(' ')}
+            </Alert>
+          ) : null}
           <AIProvidersPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
         </TabsContent>
         <TabsContent value="models" className="pt-4">
+          {fieldErrors.models || fieldErrors.model ? (
+            <Alert id="ai-model-errors" role="alert" tabIndex={-1} variant="destructive">
+              {[fieldErrors.models, fieldErrors.model].filter(Boolean).join(' ')}
+            </Alert>
+          ) : null}
           <AIModelsPanel workspaceId={routeWorkspaceId} csrf={csrf} onChanged={() => window.location.reload()} />
         </TabsContent>
 

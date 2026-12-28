@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { launchBrowser, VIEWPORT } from '../../../../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../../../../', import.meta.url))
@@ -32,7 +33,9 @@ export const workspaceAISkillsOptions = (query) => ({
   queryKey: ['workspace-ai-skills', { workspaceId: query.workspaceId }],
   queryFn: async () => ({ status: 'ok', skills: null, csrf: 'csrf' }),
 })
-export const saveWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
+export const saveWorkspaceAISettings = async () => ({ status: 422, settings: null, problem: {
+  code: 'ai-settings-invalid', fields: { apiKey: 'Invalid key', model: 'Invalid model', models: 'Check pricing' },
+} })
 export const enableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
 export const disableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
 export const updateWorkspaceAISkills = async () => ({ status: 500, skills: null, problem: null })
@@ -60,13 +63,27 @@ export const useQueryClient = () => ({
   },
   invalidateQueries: async () => {},
 })
-export const useSuspenseQuery = () => ({ data: { status: 'ok', settings: null, skills: null, exceptions: null } })
+export const useSuspenseQuery = () => ({ data: { status: 'ok', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: null, exceptions: window.__fixture.initialExceptions } })
 `
 
 const routerMocks = `
-export function createFileRoute() { return (options) => options }
+import { useSyncExternalStore } from 'react'
+const subscribe = (listener) => {
+  window.addEventListener('popstate', listener)
+  return () => window.removeEventListener('popstate', listener)
+}
+export function createFileRoute() { return (options) => ({
+  ...options,
+  useParams: () => ({ workspaceId: '1' }),
+  useLoaderData: () => ({ columns: {} }),
+  useSearch: () => options.validateSearch.parse(Object.fromEntries(new URLSearchParams(useSyncExternalStore(subscribe, () => location.search)))),
+}) }
 export function Link() { return null }
-export function useNavigate() { return () => {} }
+export function useNavigate() { return ({ search }) => {
+  const { tab } = search({})
+  history.pushState({}, '', tab ? '?tab=' + tab : location.pathname)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+} }
 export function useBlocker() { return { status: 'idle', reset() {}, proceed() {} } }
 `
 
@@ -75,15 +92,6 @@ export function createLabels(en, es) { return { en, es: { ...en, ...(es || {}) }
 export function withCommonLabels(en, es) { return { en, es: { ...en, ...(es || {}) } } }
 export function useLabels(dict) { return window.__locale === 'es' ? dict.es : dict.en }
 export function useLocale() { return window.__locale === 'es' ? 'es' : 'en' }
-`
-
-const appFormMocks = `
-export const FIELD_CLASS = ''
-export const NativeSelectField = () => null
-export const SelectField = () => null
-export const PasswordField = () => null
-export const busyFormOptions = {}
-export function useAppForm() { return {} }
 `
 
 const routeBoundaryMocks = `
@@ -150,17 +158,18 @@ function exceptionsFixture({ enabled = false, revision = 1, grants = [] } = {}) 
   }
 }
 
-test('stale exception saves preserve the owner draft and focus while successful saves apply server state', async () => {
+test('AI settings navigation and exception saves preserve drafts and focus', async () => {
   const cacheDir = mkdtempSync(join(tmpdir(), 'ai-exceptions-test-'))
   const server = await createServer({
     configFile: false,
     root: frontend,
     cacheDir,
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../../../../', import.meta.url))] } },
-    plugins: [react({ fastRefresh: false }), {
+    plugins: [tailwindcss(), react({ fastRefresh: false }), {
       name: 'ai-exceptions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
+        if (importer?.endsWith('/AIProviderModels.tsx') && id === '../lib/locale') return '\0mock-locale'
         if (importer?.endsWith('/ColumnSelector.tsx') && id === '../server/list-views') return '\0mock-list-views'
         if (importer !== component && importer?.endsWith('/AIProviderModels.tsx') && id === '../server/ai-management') return '\0mock-ai-management'
         if (importer !== component) return null
@@ -169,7 +178,6 @@ test('stale exception saves preserve the owner draft and focus while successful 
           case '@tanstack/react-router': return '\0mock-router'
           case '../../../../server/ai-settings': return '\0mock-server'
           case '../../../../lib/locale': return '\0mock-locale'
-          case '../../../../lib/app-form': return '\0mock-app-form'
           case '../../../../lib/route-boundaries': return '\0mock-route-boundaries'
           case '../../../../components/ui/checkbox': return '\0mock-checkbox'
           case '../../../../components/ui/dialog': return '\0mock-dialog'
@@ -184,7 +192,6 @@ test('stale exception saves preserve the owner draft and focus while successful 
           case '\0mock-query': return queryMocks
           case '\0mock-router': return routerMocks
           case '\0mock-locale': return localeMocks
-          case '\0mock-app-form': return appFormMocks
           case '\0mock-route-boundaries': return routeBoundaryMocks
           case '\0mock-checkbox': return checkboxMocks
           case '\0mock-dialog': return dialogMocks
@@ -205,9 +212,10 @@ test('stale exception saves preserve the owner draft and focus while successful 
         if (id !== '\0ai-exceptions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
+import '/src/styles.css'
+import { Route, WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${component}`)}
 createRoot(document.getElementById('root')).render(
-  React.createElement(WorkspaceAIExceptionsEditor, {
+  window.__locale ? React.createElement(Route.component) : React.createElement(WorkspaceAIExceptionsEditor, {
     routeWorkspaceId: 1,
     initialExceptions: window.__fixture.initialExceptions,
     csrf: 'csrf',
@@ -222,6 +230,32 @@ createRoot(document.getElementById('root')).render(
     browser = await launchBrowser()
     const base = `http://127.0.0.1:${server.httpServer.address().port}/ai-exceptions-test`
 
+    for (const locale of ['en', 'es']) {
+      const page = await browser.newPage({ viewport: { width: 360, height: 800 } })
+      await page.addInitScript(fixture => { window.__fixture = fixture; window.__locale = fixture.locale }, { locale, initialExceptions: exceptionsFixture() })
+      await page.goto(base + '?tab=exceptions')
+      const tabs = page.getByRole('tab')
+      const last = page.getByRole('tab', { name: locale === 'es' ? 'Excepciones' : 'Exceptions', selected: true })
+      await last.waitFor({ timeout: 5000 })
+      assert.equal(await tabs.count(), 7)
+      assert.ok(await tabs.evaluateAll(items => items.every(item => item.getBoundingClientRect().right <= innerWidth)))
+      await tabs.nth(4).click()
+      const budget = page.locator('#ai-workspace-budget')
+      await budget.fill('17')
+      await page.goBack()
+      await last.waitFor()
+      await last.press('Home')
+      await page.keyboard.press('Enter')
+      await page.waitForURL(base)
+      await tabs.nth(4).click()
+      assert.equal(await budget.inputValue(), '17')
+      await page.getByRole('button', { name: locale === 'es' ? 'Guardar cambios' : 'Save changes', exact: true }).click({ timeout: 4000 })
+      await page.locator('#ai-provider-errors:focus').waitFor({ timeout: 4000 })
+      assert.match(await tabs.nth(2).innerText(), /2/)
+      await tabs.nth(2).click()
+      assert.equal(await page.locator('#ai-model-errors').innerText(), 'Check pricing Invalid model')
+      await page.close()
+    }
     const stale = await browser.newPage({ viewport: VIEWPORT })
     await stale.addInitScript((fixture) => { window.__fixture = fixture }, {
       initialExceptions: exceptionsFixture(),
