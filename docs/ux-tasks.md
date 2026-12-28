@@ -1023,3 +1023,15 @@ blocking findings require another pass.
      details. Verify a visible explanation, revised statement, unchecked
      consent and retained contact draft. Count the final stored records
      and verify the accepted version in both profiles.
+131. After 126, drop a response after the server stored a public inquiry.
+     Do not let a visitor change offerings or remove the request key
+     while the outcome is uncertain. Retry only the same recognized
+     request. Explain what to do for an unkeyed general inquiry. Verify
+     a single client after a lost response and a real consent change.
+132. After 129, return from complimentary reservation review. Keep the
+     choice only for the eligible session. A missing original must link
+     back to a visible heading. Recheck availability on uncertain retries.
+133. After 13, keep separate ports for the frontend and backend while
+     browser fixtures start. Verify the intended purchase debit from the
+     confirmation when the same action also appears in history. Run the
+     new customer and interrupted expense tests in their CI shards.
