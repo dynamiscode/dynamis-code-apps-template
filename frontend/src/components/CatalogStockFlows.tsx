@@ -525,7 +525,7 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
   const canReceipt = !correction && context.history.canReceipt === true
   const accounts = context.accounts.filter(account => account.currency === draft.currency)
   const missingOptions = !accounts.length || !context.methods.length
-  const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.variant} — {price.mode === 'manual' ? t('Manual price', 'Precio manual') : `${t('Fixed', 'Fijo')} ${price.amount}`} {price.currency}</option>)
+  const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.mode === 'manual' ? t('Manual price', 'Precio manual') : `${t('Fixed', 'Fijo')} ${price.amount}`} {price.currency} — {price.variant}</option>)
   return <PanelShell discard={discard} title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
     <p>{t('Current quantity', 'Cantidad actual')}: {current.quantity} {current.unit}</p>
