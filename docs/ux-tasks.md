@@ -194,3 +194,15 @@ dimensions to pass. Never average away a failure.
     before and after at both widths. Verify empty and restricted views.
 36. After 35, qualify Closing, Comparison, Reports, Payables and account
     detail against the same checks. Keep cross-column comparisons aligned.
+
+## Cross-tab review
+
+37. After 33, resolve the 7/10 review findings. Reload the originating tab
+    after another tab verifies or stops its request. Keep the original outcome
+    available even if a newer request exists. Never allow an unlocked fallback
+    to send two creates. Distinguish unavailable storage from a rejected save.
+    After success, offer a way to retry just the list refresh.
+38. After 37, repeat the review and check actor changes, workspace switches,
+    locked storage and a failed refresh. Verify database counts after retries.
+    Require exact request field names. Three mixed-case regressions failed
+    before `62064309` and passed afterward.
