@@ -397,3 +397,12 @@ switches and a failed list refresh still need browser evidence for task 38.
     and receipt fields. Check typed values and actual validation failures
     against authorized and denied fixtures. Compare the generated route
     and component contracts with their source templates.
+
+65. After 57, replace raw sort keys in the applied report summary with the
+    localized option name. Show the selected account name, authorized scope,
+    date boundaries and active order, including after a page change. Retain
+    server values and CSV output. Check English and Spanish in each profile.
+66. After 57, verify focus on return from a named source action on page two.
+    Match the exact source and its occurrence in the report. If the row is
+    no longer visible, restore focus to the report summary. Do not apply
+    another workspace's saved position.
