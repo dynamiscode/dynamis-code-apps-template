@@ -159,7 +159,11 @@ test('permission changes hide stock and preserve only the original actor’s req
   await access(false, 5)
   await click('Record sale')
   await page.getByText(/Immediate receipt is unavailable/).waitFor()
-  await page.evaluate(() => { window.sales = []; window.fresh = {...fresh, saleHistory:{...fresh.saleHistory, canReceipt:true}} })
+  const grantOnNextRead = () => page.evaluate(() => {
+    window.fresh = {...fresh, saleHistory:{...fresh.saleHistory, canReceipt:true}}
+  })
+  await page.evaluate(() => { window.sales = [] })
+  await grantOnNextRead()
   await click('Refresh options')
   await page.getByLabel('Record immediate receipt').check()
   await page.locator('#accountId').selectOption('a')
@@ -170,7 +174,8 @@ test('permission changes hide stock and preserve only the original actor’s req
     await access(false, 5)
     await page.getByText('Refresh stock').waitFor()
     assert.doesNotMatch(await page.locator('body').innerHTML(), /private[ -]|Retry same request|>Confirm</)
-    await access(true, 5)
+    await grantOnNextRead()
+    await click('Refresh stock')
     if (action !== 'View account receipt') await click(action)
     else await page.getByText(action).waitFor()
   }
