@@ -863,3 +863,25 @@ and the other account link while waiting for the account rows.
   reopening, losing access and regaining access. The resulting movements
   were +5 and −3 exactly once each. This covers the mounted item only.
   The selection, transaction and list recovery checks also passed together.
+
+## Inventory review and remaining choices
+
+The first independent review rated tasks 73, 74, 103, 107 and 108
+at 7/10. The unpaid form removed three inapplicable controls. Two
+blocking findings require another pass.
+
+110. After 73 and 74, refresh after a lost enable response. If stock now
+     exists, retain the original authorized retry until verified. Check
+     denial, restoration and the absence of a second opening movement.
+111. After 108, put manual or fixed pricing where a long variant cannot
+     truncate it. Check the selected option and full name at 390px.
+112. After 92, delay styles while opening webhook deliveries. Wait for
+     navigation before measuring overflow. Keep the exact overflow test.
+113. Part of 109. Consumption correction shows three new-entry controls.
+     Show the original consumption and reversal impact instead. Restore
+     quantity, category and classification when switching back. Keep
+     correction dates and reasons specific to the selected record.
+114. Part of 109. The cost form asks for a currency code and displays a
+     correction date for new lots. Offer supported currencies, show the
+     applicable precision, distinguish corrections, and show allocated
+     versus remaining units before review. Preserve evidence and references.
