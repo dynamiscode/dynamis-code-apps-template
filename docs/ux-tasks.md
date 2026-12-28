@@ -600,3 +600,24 @@ switches and a failed list refresh still need browser evidence for task 38.
   passed again after removing empty source links and clarifying timestamps.
   Spanish coverage was limited to main Closing. Saved column preferences
   need an explicit round trip. The starter has fixed columns.
+
+## Members and queue evidence
+
+- Task 76, `5a863c1d`. The initial 360px layout exposed removal warnings
+  and transfer actions on every eligible row. The revised layout keeps
+  identity and roles visible. Manage access reveals permitted actions and
+  registers their WebMCP tools only while visible. Both Members journeys,
+  main TypeScript and the eight-tool smoke passed in the implementation
+  worktree. Main captures cover 360px and 1280px. Check Spanish, restricted
+  sign-in, saved columns, paging and generated desktop separately.
+- Tasks 55 and 81, `6d801ae6`. Both apps displayed $60 outstanding on a
+  $100 receivable and then zero after settlement. The API omits uncertain
+  balances. Captures cover English and Spanish owner and restricted views
+  at 360px and 1280px. Both expected expense journeys passed. A combined
+  rerun at `ed7af9b2` still failed measuring a main bill correction control
+  after the credit appeared. Keep supplier bill qualification open.
+86. After 76, open Manage access by keyboard, change a role and confirm
+    the exact subject. Exercise failure with the disclosure open and verify
+    the form retains context. Check removal and transfer gates including
+    self, restricted member and owner. Ensure another row cannot receive
+    the previous person's action after search, sorting or page changes.
