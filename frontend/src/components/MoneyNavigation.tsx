@@ -15,7 +15,8 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
   const base = '/workspaces/' + workspace.id
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const tx = workspace.features.includes('transactions')
-  const link = (path: string, en: string, es: string, visible: boolean, keywords: string[] = []) => ({
+  const link = <Path extends string,>(path: Path, en: string, es: string, visible: boolean, keywords: string[] = []) => ({
+    path,
     href: base + '/' + path,
     label: t(en, es),
     keywords,
@@ -91,7 +92,7 @@ export function moneyLinks(workspace: ShellWorkspace, locale: string) {
     .filter(page => names[page.id])
     .map(page => ({ label: names[page.id]!, href: page.path.replace('$workspaceId', String(workspace.id)),
       category: t('Configure Money', 'Configurar Dinero'), keywords: [t('Configure Money', 'Configurar Dinero')] }))
-  const tasks = [...tabs.slice(1), ...more, ...actions, ...settlements]
+  const tasks: ReturnType<typeof link>[] = [...tabs.slice(1), ...more, ...actions, ...settlements]
   if (tx && can('transactions:read')) tasks.push(link('finance', 'Export to Excel', 'Exportar a Excel', true))
   return { tabs, settlements, groups, more, actions, settings, tasks: tasks.map(item => ({ ...item, category: t('Money tasks', 'Tareas de Dinero') })) }
 }

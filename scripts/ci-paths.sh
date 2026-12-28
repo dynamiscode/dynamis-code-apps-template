@@ -41,6 +41,12 @@ outputs=$(
           run=true ;;
         Dockerfile|Dockerfile.*|.dockerignore)
           run=true docs=false ;;
+        ux-evidence/*.md|ux-evidence/*.log|ux-evidence/*.json) checks=true ;;
+        docs/evidence/*|docs/ux-evidence/*|docs/reviews/*|ux-evidence/*)
+          case "$path" in
+            *.md|*.png|*.jpg|*.jpeg|*.gif|*.webp|*.avif|*.svg) checks=true ;;
+            *) web=true ux=true run=true docs=false ;;
+          esac ;;
         docs/*.md|README.md|CHANGELOG.md|VERSION|CODE_OF_CONDUCT.md|CODING_STANDARDS.md|CONTRIBUTING.md|DESIGN.md|GLOSSARY.md|PRODUCT.md|SECURITY.md|SUPPORT.md)
           ;;
         # Shared or unknown inputs use the conservative browser fallback.

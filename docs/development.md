@@ -138,13 +138,16 @@ From the repository root, use these [Makefile targets](../Makefile):
 
 Keep browser journey coverage in these JavaScript tests.
 
-For manual table verification, run `node scripts/table-browser-fixture.mjs`
-once and reuse its printed origin for all checks. One owner starts and stops the
- stack; coordinate access instead of starting parallel stacks on the same host.
-The fixture and `make browser-regression` take a host-local lock in the OS temp
-directory and fail fast with the owner label and PID when another stack is
-active. If a crashed process leaves a lock behind, remove only the reported lock
-file after confirming that PID is gone.
+Run `node scripts/table-browser-fixture.mjs --status` to identify the host lock
+owner, process, worktree and fixture port. A regression run has no single port.
+Reuse an active fixture when appropriate. To restart your own stack, press
+Ctrl-C in its terminal, confirm idle status and repeat the launch command.
+Startup reclaims a dead process's lock. Leave other owners' stacks alone.
+
+Run `node scripts/table-browser-fixture.mjs` for the default table data.
+Add `--money` for a USD 125 overdue receivable, a USD 100 bill with USD 75
+remaining, a USD 500 loan with a USD 100 installment and a EUR 60 card balance.
+Compare owner and restricted member access. Restart to reset the temporary data.
 Use the exact printed origin in a separate browser profile or context to avoid
 sharing cookies and storage with another run. The fixture uses a private
 temporary database, storage, and Vite cache. Stop it with Ctrl-C to terminate its

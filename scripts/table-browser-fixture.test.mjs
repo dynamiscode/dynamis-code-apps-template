@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -105,6 +106,25 @@ test('seeder refuses existing databases and SQLite URI paths', () => {
     assert.ok(JSON.parse(seeded.stdout).workspaceId > 0)
     assert.equal(existsSync(fresh), true)
     assert.equal(existsSync(storage), true)
+
+    const money = path.join(temp, 'money.db')
+    const populated = spawnSync(binary, [], {
+      env: { ...process.env, MONEY_FIXTURE: '1', SQLITE_PATH: money, STORAGE_LOCAL_PATH: path.join(temp, 'money-files') },
+      encoding: 'utf8', timeout: 20000,
+    })
+    assert.equal(populated.status, 0, populated.stderr || String(populated.error))
+    const db = new DatabaseSync(money, { readOnly: true })
+    try {
+      assert.equal(db.prepare("SELECT amount_minor FROM finance_receivables WHERE due_on = '2024-02-01'").get().amount_minor, 12500)
+      assert.equal(db.prepare(`SELECT p.amount_minor - sum(t.amount_minor) AS remaining
+        FROM finance_payables p JOIN finance_payable_payments t ON t.payable_id = p.id
+        WHERE p.document_number = 'PARTIAL-1' GROUP BY p.id`).get().remaining, 7500)
+      assert.equal(db.prepare('SELECT principal_minor FROM finance_debt_installments').get().principal_minor, 10000)
+      assert.equal(db.prepare("SELECT opening_amount_minor FROM finance_cards WHERE currency = 'EUR'").get().opening_amount_minor, 6000)
+      assert.equal(db.prepare("SELECT count(*) AS n FROM workspace_role_assignments WHERE role_id = 'table-restricted'").get().n, 1)
+    } finally {
+      db.close()
+    }
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }

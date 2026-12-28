@@ -3,13 +3,24 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { acquireBrowserLock } from './browser-lock.mjs'
+import { acquireBrowserLock, browserStackStatus } from './browser-lock.mjs'
 
 function lockDirectory(t) {
   const directory = mkdtempSync(path.join(tmpdir(), 'browser-lock-test-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   return directory
 }
+
+test('status identifies the active fixture without disclosing its lock token', (t) => {
+  const directory = lockDirectory(t)
+  assert.equal(browserStackStatus(directory).state, 'idle')
+  const release = acquireBrowserLock('fixture', { directory, worktree: '/project', port: 5555 })
+  const { startedAt, ...status } = browserStackStatus(directory)
+  assert.ok(startedAt)
+  assert.deepEqual(status, { state: 'active', label: 'fixture', pid: process.pid, worktree: '/project', port: 5555 })
+  release()
+  assert.equal(browserStackStatus(directory).state, 'idle')
+})
 
 test('browser lock rejects a second stack while the owner is alive', (t) => {
   const directory = lockDirectory(t)

@@ -199,6 +199,10 @@ The verification procedure's `/tmp/verify-evidence/` directory is staging, not
 durable storage. Inspect every screenshot and log for credentials, personal
 data, session values, and other sensitive content before publishing.
 
+Keep screenshots out of Git. The review image check rejects tracked captures
+under `ux-evidence/`, `docs/ux-evidence/`, `docs/evidence/` and `docs/reviews/`.
+Application assets and visual regression baselines stay in their own directories.
+
 For GitHub pull requests, attach inspected synthetic-data screenshots to a PR
 comment and record the journey, action, outcome, viewport, and revision in that
 comment. Use `gh pr view <number> --web` when the web interface is needed to

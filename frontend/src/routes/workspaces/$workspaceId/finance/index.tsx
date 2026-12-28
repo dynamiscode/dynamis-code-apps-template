@@ -209,7 +209,7 @@ function MoneyOverview() {
             <h2>{t('Account balances', 'Saldos de cuentas')}</h2>
             <div className="flex gap-4">
               <MoneyList workspaceId={workspaceId} kind="accounts" />
-              {['owner', 'admin'].includes(workspace?.role ?? '') && <MoneyList workspaceId={workspaceId} kind="cards" />}
+              {destinations.some(item => item.path === 'finance/cards') && <MoneyList workspaceId={workspaceId} kind="cards" />}
             </div>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -262,8 +262,8 @@ function MoneyOverview() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2>{t('To review', 'Por atender')}</h2>
             <div className="flex gap-4">
-              {can('finance_accounts:read') && <MoneyList workspaceId={workspaceId} kind="receivables" />}
-              {can('payables:read') && <MoneyList workspaceId={workspaceId} kind="payables" />}
+              {destinations.some(item => item.path === 'finance/receivables') && <MoneyList workspaceId={workspaceId} kind="receivables" />}
+              {destinations.some(item => item.path === 'finance/payables') && <MoneyList workspaceId={workspaceId} kind="payables" />}
             </div>
           </div>
           {!can('finance_accounts:read') ? null : pending === null ? (
