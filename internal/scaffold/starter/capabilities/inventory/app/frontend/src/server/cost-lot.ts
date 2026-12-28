@@ -131,7 +131,7 @@ export const reviewCostLot = createServerFn({ method: 'POST' }).middleware([sess
       [t('Quantity', 'Cantidad'), draft.quantity],
       [t('Unit cost', 'Costo unitario'), `${proposedCost} ${currencyCode}`],
       [t('Acquisition date', 'Fecha de adquisición'), draft.acquiredOn],
-      [t('Correction effective date', 'Fecha efectiva de corrección'), draft.effectiveOn],
+      ...(selectedLot ? [[t('Correction effective date', 'Fecha efectiva de corrección'), draft.effectiveOn] as [string, string]] : []),
       [t('Reference', 'Referencia'), draft.reference],
       [t('Reason', 'Motivo'), draft.reason],
       [t('Evidence file ID', 'ID de archivo de respaldo'), evidence],

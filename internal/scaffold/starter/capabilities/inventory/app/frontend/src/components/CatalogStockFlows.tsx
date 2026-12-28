@@ -393,6 +393,15 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
   </PanelShell>
   const evidenceStatus = (available: boolean | undefined) => available === true ? t('Evidence available', 'Respaldo disponible') : available === false ? t('Evidence unavailable', 'Respaldo no disponible') : t('No evidence', 'Sin respaldo')
   const sources = context.sources ?? []
+  const selectedLot = context.lots.find(lot => String(lot.id) === draft.lotId)
+  const currencies = context.currencies ?? []
+  const decimals = currencies.find(item => item.code === draft.currency)?.decimals
+  const quantity = Number(draft.quantity)
+  const allocated = sources.reduce((sum, source) => {
+    const amount = draft.sources[`source-${source.movementId}`] || '0'
+    return /^\d+$/.test(amount) ? sum + Number(amount) : NaN
+  }, 0)
+  const remaining = quantity - allocated
   const missingSources = Object.entries(draft.sources).filter(([name, amount]) => /^source-\d+$/.test(name) && amount !== '' && amount !== '0' && !sources.some(source => `source-${source.movementId}` === name))
   const evidenceControl = context.filesAvailable
     ? <p><label className="grid gap-1 font-medium">{t('Existing evidence file (optional)', 'Archivo existente de respaldo (opcional)')}<select className={FIELD_CLASS} name="evidenceFileId" value={draft.evidenceFileId} onChange={(event) => update('evidenceFileId', event.target.value)}><option value="">{t('None', 'Ninguno')}</option>{draft.evidenceFileId && !context.files.some(file => file.id === draft.evidenceFileId) ? <option value={draft.evidenceFileId}>{t('Unavailable file', 'Archivo no disponible')}: {draft.evidenceFileId}</option> : null}{context.files.map(file => <option key={file.id} value={file.id}>{file.name} ({file.id})</option>)}</select></label></p>
@@ -403,12 +412,17 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
     <ErrorAlert message={error} errorRef={errorRef} />
     <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
-      <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => update('lotId', event.target.value)}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
+      <label className="grid min-w-0 gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => setDraft({ ...draft, lotId: event.target.value, effectiveOn: '' })}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{t('Correct lot', 'Corregir lote')} {lot.id} — {lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
       <label className="grid gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input className={FIELD_CLASS} name="unitCost" type="text" inputMode="decimal" value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Currency code', 'Código de moneda')}<input className={FIELD_CLASS} name="currency" type="text" value={draft.currency} onChange={(event) => update('currency', event.target.value)} /></label>
+      <label className="grid gap-1 font-medium">{t('Currency', 'Moneda')}<select className={FIELD_CLASS} name="currency" required value={draft.currency} onChange={(event) => update('currency', event.target.value)}>
+        <option value="">{t('Select', 'Seleccionar')}</option>
+        {currencies.map(item => <option key={item.code} value={item.code}>{item.code}</option>)}
+      </select></label>
+      {!currencies.length && <p role="alert">{t('No supported currencies available.', 'No hay monedas disponibles.')}</p>}
+      <label className="grid gap-1 font-medium">{t('Unit cost', 'Costo unitario')}<input className={FIELD_CLASS} name="unitCost" aria-describedby={decimals === undefined ? undefined : 'cost-precision'} type="text" inputMode="decimal" value={draft.unitCost} onChange={(event) => update('unitCost', event.target.value)} /></label>
+      {decimals !== undefined && <p id="cost-precision" className="text-sm text-muted-foreground">{t('Maximum decimal places', 'Máximo de decimales')}: {decimals}</p>}
       <label className="grid gap-1 font-medium">{t('Acquisition date', 'Fecha de adquisición')}<input className={FIELD_CLASS} name="acquiredOn" type="date" value={draft.acquiredOn} onChange={(event) => update('acquiredOn', event.target.value)} /></label>
-      <label className="grid gap-1 font-medium">{t('Correction effective date (required for corrections)', 'Fecha efectiva de corrección (obligatoria para correcciones)')}<input className={FIELD_CLASS} name="effectiveOn" type="date" value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
+      {draft.lotId && <label className="grid gap-1 font-medium">{t('Correction effective date', 'Fecha efectiva de corrección')}<input required className={FIELD_CLASS} name="effectiveOn" type="date" value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>}
       <label className="grid gap-1 font-medium">{t('Reference', 'Referencia')}<input className={FIELD_CLASS} name="reference" type="text" value={draft.reference} onChange={(event) => update('reference', event.target.value)} /></label>
       <label className="grid gap-1 font-medium">{t('Reason', 'Motivo')}<input className={FIELD_CLASS} name="reason" type="text" value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
       {evidenceControl}
@@ -417,12 +431,18 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
         <p>{t('Allocate the lot quantity among source movements. For corrections, the current lot’s allocation is also available.', 'Asigna la cantidad del lote entre movimientos de origen. Para correcciones, también está disponible la asignación del lote actual.')}</p>
         {sources.length ? sources.map(source => {
           const name = `source-${source.movementId}`
+          const existing = selectedLot?.sources?.find(item => item.movementId === source.movementId)?.quantity ?? 0
           return <div key={name} className="grid gap-2 rounded-md border border-border-strong p-4">
-            <p id={`${name}-description`}>{source.effectiveOn} — {source.kind} — {source.reason}. {t('Movement', 'Movimiento')} {source.movementId}: {source.quantity} {context.stock.unit}; {t('unallocated', 'sin asignar')}: {source.availableQuantity}</p>
+            <p id={`${name}-description`}>{source.effectiveOn} — {source.kind} — {source.reason}. {t('Movement', 'Movimiento')} {source.movementId}: {source.quantity} {context.stock.unit}; {t('available for this lot', 'disponibles para este lote')}: {source.availableQuantity + existing}</p>
             <label className="grid gap-1 font-medium">{t('Quantity from movement', 'Cantidad del movimiento')} {source.movementId}<input className={FIELD_CLASS} name={name} aria-describedby={`${name}-description`} type="number" min="0" step="1" inputMode="numeric" value={draft.sources[name] ?? ''} onChange={(event) => updateSource(name, event.target.value)} /></label>
           </div>
         }) : <p>{t('No source movements available.', 'No hay movimientos de origen disponibles.')}</p>}
         {missingSources.map(([name, amount]) => <p key={name} role="alert">{t('Movement no longer available', 'Movimiento ya no disponible')}: {name.slice(7)} <label>{t('Quantity from unavailable movement', 'Cantidad del movimiento no disponible')} {name.slice(7)} <input className={FIELD_CLASS} type="number" min="0" step="1" name={name} value={amount} onChange={(event) => updateSource(name, event.target.value)} /></label></p>)}
+        <p role="status" className="font-medium">
+          {Number.isSafeInteger(quantity) && quantity > 0 && Number.isSafeInteger(allocated)
+            ? <>{t('Allocated', 'Asignadas')}: {allocated} {context.stock.unit} · {remaining < 0 ? t('Overallocated', 'En exceso') : t('Remaining', 'Pendientes')}: {Math.abs(remaining)} {context.stock.unit}</>
+            : t('Enter whole units to calculate the remaining quantity.', 'Ingresa unidades enteras para calcular la cantidad pendiente.')}
+        </p>
       </fieldset>
       <label className="flex min-h-11 items-center gap-2"><input name="attested" type="checkbox" value="yes" checked={draft.attested === 'yes'} onChange={(event) => update('attested', event.target.checked ? 'yes' : '')} /> {t('I attest that these details are accurate.', 'Declaro que estos datos son correctos.')}</label>
       <button type="submit" value="cost-lot-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>

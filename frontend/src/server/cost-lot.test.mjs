@@ -31,6 +31,9 @@ describe('cost lot server functions', () => {
     expect(review.status).toBe(200)
     expect(review.review.expectedRevision).toBe(4)
     expect(review.review.details).toContainEqual(['Unit cost', '1.25 USD'])
+    expect(review.review.details.map(([label]) => label)).not.toContain('Correction effective date')
+    expect(review.review.details).toContainEqual(['Evidence file ID', 'abc123'])
+    expect(review.review.details).toContainEqual(['Reference', 'receipt'])
     expect(review.review.sourceDetails[0]).toContain('opening')
     expect(requests.some(request => request.method === 'POST')).toBe(false)
     const invalid = await reviewCostLot({ context, data: { workspaceId: 1, entryId: 'item', draft: { ...draft, sources: { 'source-11': '2' } }, locale: 'en' } })
@@ -42,6 +45,7 @@ describe('cost lot server functions', () => {
     expect(response.status).toBe(200)
     expect(response.review.original.entries).toContainEqual(['Costo unitario', '1,25 USD'])
     expect(response.review.details).toContainEqual(['Costo unitario', '2,50 USD'])
+    expect(response.review.details).toContainEqual(['Fecha efectiva de corrección', '2026-02-01'])
   })
 
   test('unavailable evidence files and missing draft fields preserve the draft', async () => {
