@@ -7,7 +7,7 @@ description: Change Dynamis Code authentication, authorization, workspaces, role
 
 Read [AGENTS.md](../../../AGENTS.md), the accepted
 [architecture decision](../../../docs/decisions/0001-go-modular-monolith.md),
-the implemented [authentication contract](../../../docs/authentication.md),
+the implemented [authentication contract](../../../docs/contracts/authentication.md),
 and [security policy](../../../SECURITY.md). Treat this as security-sensitive
 work.
 

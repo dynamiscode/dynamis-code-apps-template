@@ -1,6 +1,6 @@
 # Exception: catalog v1 update precondition
 
-- Profile and requirement: REST compatibility, new major path and 90-day deprecation window for breaking changes (`docs/api.md`).
+- Profile and requirement: REST compatibility, new major path and 90-day deprecation window for breaking changes (`docs/contracts/api.md`).
 - Status: accepted
 - Responsible owner: repository maintainer
 - Approving maintainer: user, explicitly in this conversation on 2026-11-25

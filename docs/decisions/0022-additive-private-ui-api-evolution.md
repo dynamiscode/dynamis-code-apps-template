@@ -8,7 +8,7 @@
 
 ADR 0021 established the private UI API at `/_internal/ui/v1`, separate from
 the public `/api/v1`, with `api/private-ui-openapi.json` as the wire source and
-`docs/private-ui-api.md` as the contract. It deploys Go and the TanStack Start
+`docs/contracts/private-ui-api.md` as the contract. It deploys Go and the TanStack Start
 frontend as two artifacts from the same repository revision, as one compatible
 release.
 
@@ -74,9 +74,9 @@ Contract and ledger obligation: an additive change is not done until, in the
 same change set, it updates:
 
 - `api/private-ui-openapi.json` (the wire source), with contract tests green;
-- `docs/private-ui-api.md` (contract prose: shape, semantics, authz);
+- `docs/contracts/private-ui-api.md` (contract prose: shape, semantics, authz);
 - generated TypeScript types from the OpenAPI document;
-- `docs/capabilities.md` where the change discharges or alters a deferred
+- `docs/template/capabilities.md` where the change discharges or alters a deferred
   trigger or conformance row.
 
 An endpoint or field that exists in code but not in these records is a

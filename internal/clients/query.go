@@ -14,7 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 )
 
-// Filter operators. The names are the REST contract (docs/api.md).
+// Filter operators. The names are the REST contract (docs/contracts/api.md).
 const (
 	OpEquals   = "equals"
 	OpContains = "contains"

@@ -61,7 +61,7 @@ Strict decode
   code. A small share of IDs from one type decode under another type's
   alphabet. Callers rely on the typed parser for that kind, and the lookup
   returns not-found when the record does not exist. See the webhook evidence
-  in [capabilities](../capabilities.md#webhook-and-job-short-id-evidence).
+  in [capabilities](../template/verification-history.md#webhook-and-job-short-id-evidence).
 
 Typed keys outside entity tables
 
@@ -107,7 +107,7 @@ Costs
 
 - Applied migrations were rewritten in place for these keys. The migrations
   and the recorded exceptions are listed in
-  [architecture](../architecture.md#ids-time-and-transactions). Upgrading resets
+  [architecture](../architecture/architecture.md#ids-time-and-transactions). Upgrading resets
   existing data. The audit and idempotency exception is `accepted`.
 - Audit target type names changed. `scim_user`, `api_token`, `public_share`,
   `passkey`, and `workspace_email` became `user`, `token`, `public_link`,

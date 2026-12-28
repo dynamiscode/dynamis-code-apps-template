@@ -6,7 +6,7 @@ description: Verify a Dynamis Code implementation phase, conformance profile, re
 # Verify Template Conformance
 
 This skill verifies; it does not fix. Read [AGENTS.md](../../../AGENTS.md),
-[docs/capabilities.md](../../../docs/capabilities.md), the relevant permanent
+[docs/template/capabilities.md](../../../docs/template/capabilities.md), the relevant permanent
 contracts, release workflow, and evidence.
 
 ## Outcome

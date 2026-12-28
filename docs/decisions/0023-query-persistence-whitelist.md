@@ -9,7 +9,7 @@
 QUERY-31 proposed persisting the TanStack Query cache
 (`persistQueryClient` with a sync/async storage persister) so queries could
 survive reloads. The private UI API contract
-(`docs/private-ui-api.md`) requires Go to re-evaluate identity, membership,
+(`docs/contracts/private-ui-api.md`) requires Go to re-evaluate identity, membership,
 and permissions on every request, sends authenticated responses as
 `Cache-Control: private, no-store`, and forbids serializing session or CSRF
 secrets into persisted/browser-readable stores. Browser storage outlives

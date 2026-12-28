@@ -48,7 +48,7 @@ and workspace-scoped account email (an account can belong to several
 workspaces, so no single workspace owns its recovery mail).
 
 Key rotation and new providers remain deferred until their triggers in
-[capabilities](../capabilities.md#deferred-capabilities) are accepted.
+[capabilities](../template/capabilities.md#deferred-capabilities) are accepted.
 
 ## Revisit when
 

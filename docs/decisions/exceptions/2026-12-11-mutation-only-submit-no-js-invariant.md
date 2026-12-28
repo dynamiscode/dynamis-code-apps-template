@@ -2,7 +2,7 @@
 
 # Exception: mutation-only submit in place of native forms
 
-- Profile and requirement: no-JS native-form fallback invariant for the TanStack Start frontend (native `<form method=post action=>` submit path; see FORM-26 / QUERY-22 and [ADR 0021](../0021-tanstack-start-frontend.md) SSR/BFF boundary); deferred trigger in [capabilities ledger](../../capabilities.md#deferred-capabilities).
+- Profile and requirement: no-JS native-form fallback invariant for the TanStack Start frontend (native `<form method=post action=>` submit path; see FORM-26 / QUERY-22 and [ADR 0021](../0021-tanstack-start-frontend.md) SSR/BFF boundary); deferred trigger in [capabilities ledger](../../template/capabilities.md#deferred-capabilities).
 - Status: obsolete — superseded by [ADR 0036](../0036-javascript-first-interactions.md); this draft authorizes nothing
 - Responsible owner: repository maintainer
 - Approving maintainer: not applicable — obsolete under ADR 0036

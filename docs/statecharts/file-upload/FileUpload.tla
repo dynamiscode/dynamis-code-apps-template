@@ -1,7 +1,7 @@
 ---- MODULE FileUpload ----
 (*
 Historical model of the browser's pre-#271 presigned upload flow. The current
-browser uses FileUploader for one multipart POST (see docs/web.md); this model
+browser uses FileUploader for one multipart POST (see docs/contracts/web.md); this model
 records the superseded initiate/PUT/complete phases.
 
 phase follows the historical PresignedUploader; failedAt records which step

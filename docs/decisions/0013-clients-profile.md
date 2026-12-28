@@ -12,7 +12,7 @@ clients. Storage for custom values is decided in [ADR 0012](0012-client-custom-f
 
 The template composes optional profiles. `Files` requires Identity. `Agent`
 adds the MCP server, the REST-only `appctl` client, a bootstrap route, and an
-Agent smoke test ([Template lifecycle](../template-lifecycle.md)).
+Agent smoke test ([Template lifecycle](../template/lifecycle.md)).
 
 ## Decision
 
@@ -22,7 +22,7 @@ Agent smoke test ([Template lifecycle](../template-lifecycle.md)).
 - It ships beside the sample Item. Generated applications may remove Item as
   they do today.
 - v1 exposes web, REST, MCP, and `appctl`. Each calls the shared application
-  use cases; none accesses SQL directly ([MCP](../mcp.md)).
+  use cases; none accesses SQL directly ([MCP](../contracts/mcp.md)).
 
 ### Records and identifiers
 
@@ -80,7 +80,7 @@ Agent smoke test ([Template lifecycle](../template-lifecycle.md)).
   Payloads carry the client's short ID, its common fields, and its custom
   values keyed by field short ID. Field-definition changes emit no events.
 - Realtime: client list pages refresh over workspace-scoped SSE, as Items do
-  ([Web realtime contract](../web.md#realtime-contract)).
+  ([Web realtime contract](../contracts/web.md#realtime-contract)).
 
 ## Consequences
 
@@ -127,13 +127,13 @@ the decision recorded for spec [#294](https://github.com/dynamiscode/dynamis-cod
 - **WebMCP:** the Clients pages omit WebMCP in v1. They are ordinary
   server-rendered forms. No WebMCP tool contract (non-secret schemas or control
   mapping) exists for Clients, so enabling it needs a reviewed contract first.
-  Reason recorded per [development](../development.md#feature-completeness) omission rules.
+  Reason recorded per [development](../development/development.md#feature-completeness) omission rules.
 - **Realtime:** the client list refreshes over `GET /workspaces/{workspaceId}/clients/events`
-  for create and update, as Items do ([web realtime contract](../web.md#realtime-contract)).
+  for create and update, as Items do ([web realtime contract](../contracts/web.md#realtime-contract)).
   Archive and delete add their events with their tickets.
 - **Not yet implemented:** archive and unarchive, custom fields, permanent
   delete, export, webhook events, MCP tools, and `appctl` commands.
-  Each lands in a later ticket and updates [capabilities](../capabilities.md).
+  Each lands in a later ticket and updates [capabilities](../template/capabilities.md).
 
 ## Addendum: choice option storage (ticket #300, 2026-11-13)
 
@@ -181,7 +181,7 @@ the decision recorded for spec [#294](https://github.com/dynamiscode/dynamis-cod
 
 - **Search scope:** v1 has no free-text search on clients, across common or
   custom fields. The list takes filter and sort only, as the spec decided. This
-  is recorded here and in the [API](../api.md) and `api/openapi.json`.
+  is recorded here and in the [API](../contracts/api.md) and `api/openapi.json`.
 - **Operators:** as listed under Querying above, with `before` and `after`
   strict and `between` inclusive. Text matching folds ASCII letters only, in both
   dialects. SQLite `lower()` is ASCII-only without ICU, and PostgreSQL uses
@@ -294,7 +294,7 @@ the decision recorded for spec [#294](https://github.com/dynamiscode/dynamis-cod
   or `workspace not found` for a collection call). REST answers the same case
   with `404` before the service runs. A role refusal in the token's own
   workspace stays `access is denied`. Items MCP tools keep `access is denied`.
-  The authorization matrix pins this per row ([docs/mcp.md](../mcp.md)).
+  The authorization matrix pins this per row ([docs/contracts/mcp.md](../contracts/mcp.md)).
 - **Choice sort by label (#301):** a single-choice sort orders by option label,
   empty values last, the same on SQLite and PostgreSQL. A stored value is the
   option's short ID, which SQL cannot decode to the option row, so the sort maps
@@ -326,4 +326,4 @@ the browser listener or HTMX, so open client lists do not currently refresh from
 those events. [#415](https://github.com/dynamiscode/dynamis-code-apps-template/issues/415)
 tracks wiring the refresh and protecting unsaved input. Both the stream and
 fragment must continue to require `ResourcesRead`; see the
-[web realtime contract](../web.md#realtime-contract).
+[web realtime contract](../contracts/web.md#realtime-contract).

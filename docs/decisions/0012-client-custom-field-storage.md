@@ -13,7 +13,7 @@ all five field types: text, number, date, yes/no, and single choice.
 Constraints:
 
 - Migrations are forward-only and are the only schema-change path
-  ([architecture](../architecture.md)).
+  ([architecture](../architecture/architecture.md)).
 - Field names are not known at migration time, so a per-field index cannot be
   created by a migration.
 - Creating an index at runtime is schema DDL outside the ordered migrations.
@@ -36,7 +36,7 @@ Constraints:
 - Clearing values is synchronous, in the request's transaction. There is no
   client-count cap in v1.
 - Filter and sort queries are written for both dialects and checked on both
-  (see [development checks](../development.md#checks)).
+  (see [development checks](../development/development.md#checks)).
 
 ## Consequences
 

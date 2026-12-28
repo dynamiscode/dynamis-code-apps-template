@@ -32,7 +32,7 @@ export const invitationHandoffBindingCookieName = `${hostCookiePrefix}invitation
 export const managedInvitationHandoffCookieName = `${hostCookiePrefix}managed_invitation_handoff`
 export const managedInvitationBindingCookieName = `${hostCookiePrefix}managed_invitation_binding`
 // OIDC flow and ownership-reauth names are the documented cookie contract in
-// docs/private-ui-api.md and stay plain on every scheme, so https behavior is
+// docs/contracts/private-ui-api.md and stay plain on every scheme, so https behavior is
 // byte-identical; only the Secure flag follows secureCookies (set by callers).
 export const oidcFlowCookieName = 'oidc_flow'
 export const oidcBrowserCookieName = 'oidc_browser'

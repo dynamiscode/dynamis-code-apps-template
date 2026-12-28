@@ -2,7 +2,7 @@
 
 - Profile and requirement: template conformance, architecture invariant "Do not
   add an ORM, DI container, broker, cache, SPA runtime, protocol, or service
-  until its trigger in `docs/capabilities.md` is accepted."
+  until its trigger in `docs/template/capabilities.md` is accepted."
 - Status: accepted
 - Responsible owner: repository maintainer
 - Approving maintainer: repository maintainer

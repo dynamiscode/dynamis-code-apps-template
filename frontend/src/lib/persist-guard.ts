@@ -1,7 +1,7 @@
 // STORE-11 / UNBLOCK-R307 denylist policy for browser persistence.
 // Default-deny: no key is approved for persistence today (see ADR 0023 in
 // docs/decisions/0023-query-persistence-whitelist.md and the mirrored table
-// in docs/private-ui-api.md). No persister exists in the tree and this guard
+// in docs/contracts/private-ui-api.md). No persister exists in the tree and this guard
 // is intentionally not wired into the router; a future persister must gate
 // on isPersistAllowed before writing anything to storage.
 

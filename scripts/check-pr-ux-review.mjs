@@ -58,7 +58,7 @@ function nonvisualUpdate(reviewed, head) {
         if (!["A", "M"].includes(status) ||
             !(/(?:^|\/)[^/]+_test\.go$/.test(path) ||
               /^scripts\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.(?:mjs|cjs|js)$/.test(path) ||
-              /^(?:\.githooks\/pre-push|Makefile|docs\/[^/]+\.md|scripts\/(?:scaffold-smoke\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs|check-current-pr-ux-review\.mjs|ui-sdk-verify\.mjs))$/.test(path) ||
+              /^(?:\.githooks\/pre-push|Makefile|docs\/(?:(?:architecture|contracts|design|development|domain|operations|template)\/)?[^/]+\.md|scripts\/(?:scaffold-smoke\.sh|webmcp-smoke\.sh|check-pr-ux-review\.mjs|check-current-pr-ux-review\.mjs|ui-sdk-verify\.mjs))$/.test(path) ||
               (path === "internal/bootstrap/app.go" && bootstrapShutdownOnly(parent, commit)) ||
               backendPath(path) ||
               /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path))) return false;
@@ -239,7 +239,7 @@ export function formatReviewGateError(error) {
       return [`${issue.subcode}${detail}: ${line}`];
     }),
     "",
-    "Review docs/ux-review.md and update the PR body's `## Browser UX review` section.",
+    "Review docs/design/review.md and update the PR body's `## Browser UX review` section.",
     "Validate locally: node scripts/check-current-pr-ux-review.mjs --local --json",
     'Reproduce from a pull request event payload: node scripts/check-pr-ux-review.mjs "$GITHUB_EVENT_PATH"',
   ].join("\n");

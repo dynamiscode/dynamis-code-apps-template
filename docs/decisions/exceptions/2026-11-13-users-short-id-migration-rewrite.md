@@ -1,7 +1,7 @@
 # Exception: forward-only migrations rewritten for users short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)). Applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)). Applied
   migrations 000002 (users, external identities, instance admins, workspace
   members, sessions, invitations, API tokens), 000003 (items
   `created_by_user_id`), 000005 (OIDC transaction user),
@@ -37,7 +37,7 @@ PostgreSQL and map every old text identifier to a new integer key. The workspace
 MFA, and notification exceptions chose the same reset for the same reason, so
 this change follows that approach. A `{{file_id_pk}}` key (AUTOINCREMENT on
 SQLite) keeps a deleted user's short ID from being reused. Verification is in
-[capabilities](../../capabilities.md#users-short-id-evidence).
+[capabilities](../../template/verification-history.md#users-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -76,7 +76,7 @@ SQLite) keeps a deleted user's short ID from being reused. Verification is in
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - The migration SQL uses the shared `{{integer_pk}}` and `{{file_id_pk}}`
   fragments, rendered per driver. Fresh-database schema is covered by SQLite and
   isolated PostgreSQL tests, including a check that the 21 referencing columns
@@ -95,4 +95,4 @@ Review on or before 2027-02-11.
 ## Verification
 
 - Verification results are recorded in
-  [capabilities](../../capabilities.md#users-short-id-evidence).
+  [capabilities](../../template/verification-history.md#users-short-id-evidence).

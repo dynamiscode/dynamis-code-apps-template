@@ -61,7 +61,7 @@ collection thereafter. The first-engine bill, itemized:
 
 | Work item | Why it is required |
 | --- | --- |
-| New always-on sync service (hosting, upgrades, backups, alerting, cost) | Directly contradicts the current "no additional backend service until its trigger in `docs/capabilities.md` is accepted" invariant; needs its own deploy/rollback story |
+| New always-on sync service (hosting, upgrades, backups, alerting, cost) | Directly contradicts the current "no additional backend service until its trigger in `docs/template/capabilities.md` is accepted" invariant; needs its own deploy/rollback story |
 | Postgres logical replication setup (publications, slots, retention, lag monitoring) | Engine input; slot retention also becomes a disk-growth failure mode to own |
 | SQLite story (decision required, see below) | Dev/local/CI parity; the largest single unknown |
 | Per-workspace authorization in the sync path (shape/publication scoping by membership, checked at subscribe and on every change) | Replaces the Go handler's 403/404 concealment parity; a leak here is cross-workspace data exposure, not a UI bug |
@@ -75,7 +75,7 @@ proposal does not smuggle them in:
 1. `CLAUDE.md` architecture invariant: permit one named additional
    backend service (the sync engine) as a recorded exception to
    "no broker/service until its trigger is accepted," with the
-   trigger text in `docs/capabilities.md` accepted first.
+   trigger text in `docs/template/capabilities.md` accepted first.
 2. ADR 0022 scope: an additive bootstrap/shape endpoint is contract
    change under the additive-only rule; anything beyond additive
    (changing existing list endpoints to feed the engine) is a
@@ -129,7 +129,7 @@ Rejected alternatives:
   live-query behavior that loaders + SSE invalidation demonstrably
   cannot serve, with the gap measured (payload, latency, or
   interaction), not asserted.
-- `docs/capabilities.md` accepts the sync-service trigger and the
+- `docs/template/capabilities.md` accepts the sync-service trigger and the
   rule changes 1–4 above are recorded as accepted decisions,
   including an explicit SQLite decision (option a, b, or c).
 - A spike (UNBLOCK-A3/A4 GO first) proves a collection's client-side

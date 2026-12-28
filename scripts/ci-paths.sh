@@ -37,7 +37,7 @@ outputs=$(
           case "$path" in
             *.js|*.mjs|*.cjs|*.ts|*.tsx|*.jsx) js=true ;;
           esac ;;
-        AGENTS.md|docs/README.md|docs/development.md|.github/pull_request_template.md)
+        AGENTS.md|docs/README.md|docs/development/development.md|.github/pull_request_template.md)
           run=true ;;
         Dockerfile|Dockerfile.*|.dockerignore)
           run=true docs=false ;;

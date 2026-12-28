@@ -21,7 +21,7 @@ Configure a local HTTPS reverse proxy before opening the app; for direct local
 HTTP, use the source setup below instead. A public deployment also needs HTTPS.
 Anyone who reaches an uninitialized public `/setup` can claim the first
 administrator without a setup token; use deployment-level access control until
-setup is complete. See [deployment](docs/deployment.md).
+setup is complete. See [deployment](docs/operations/deployment.md).
 
 ## Deploy on Railway
 
@@ -37,7 +37,7 @@ After deploy, open the generated domain at `/setup` and paste
 `BOOTSTRAP_SETUP_TOKEN` from the app service's Variables tab. Both templates
 generate this token. In the full template, open the frontend service's
 domain at `/setup`. See
-[Railway one-click deploy](docs/deployment.md#railway-one-click-deploy).
+[Railway one-click deploy](docs/operations/deployment.md#railway-one-click-deploy).
 
 ## Run from source
 
@@ -59,7 +59,7 @@ the host or port, set `PUBLIC_ORIGIN` to the matching origin. Production
 requires `PUBLIC_ORIGIN` to be the exact public origin. Set a unique
 `PUBLIC_LIMIT_HMAC_SECRET` for database-backed shared limits; single-instance
 memory limits generate a per-process secret when unset. See
-[deployment](docs/deployment.md#vps-public-entry) for the public entry and
+[deployment](docs/operations/deployment.md#vps-public-entry) for the public entry and
 optional direct HTTPS configuration.
 
 Create the first owner through environment bootstrap:
@@ -76,7 +76,7 @@ The example `.env` explicitly selects local HTTP. Without it, set
 `HTTP_SECURE=false` for local HTTP only. An empty database redirects `/login`
 to `/setup`; no setup token is required for that local browser flow.
 
-The CLI fallback is documented in [authentication](docs/authentication.md).
+The CLI fallback is documented in [authentication](docs/contracts/authentication.md).
 
 Seed a repeatable local workspace after first-owner setup (or on an empty
 database). The password is required and is never printed:
@@ -90,14 +90,14 @@ set `DEMO_OWNER_EMAIL` or `DEMO_WORKSPACE` to target another local setup.
 
 Health endpoints are `/health/live` and `/health/ready`; the live OpenAPI
 reference is `/api/openapi.json`, with conventions in
-[HTTP and REST API](docs/api.md). Press `Ctrl-C` for graceful shutdown.
+[HTTP and REST API](docs/contracts/api.md). Press `Ctrl-C` for graceful shutdown.
 
 ## Email delivery
 
 Invitation, verification, and password-reset email is optional. Configure either
 SMTP (`SMTP_*`) or Cloudflare Email Sending (`CLOUDFLARE_EMAIL_*`), not both. For
 Cloudflare, the sender domain must be verified in Cloudflare before delivery
-works. See [configuration](docs/configuration.md#invitation-email).
+works. See [configuration](docs/operations/configuration.md#invitation-email).
 
 ## Generate an application
 
@@ -126,7 +126,7 @@ generation time, and canonical capability selection. It records supplied
 provenance, not remote verification. To update an application, generate a
 fresh directory and port desired changes in reviewed commits. The generator
 does not update or merge customized trees.
-See [template lifecycle](docs/template-lifecycle.md) for the update procedure.
+See [template lifecycle](docs/template/lifecycle.md) for the update procedure.
 
 ## Verify
 
@@ -147,5 +147,5 @@ interfaces, operations, security, and contribution guidance.
 vulnerability reporting.
 
 The project is licensed under MIT. Repository governance and dependency
-attribution are documented in [governance](docs/governance.md); see
+attribution are documented in [governance](docs/development/governance.md); see
 [LICENSE](LICENSE) for the complete terms.

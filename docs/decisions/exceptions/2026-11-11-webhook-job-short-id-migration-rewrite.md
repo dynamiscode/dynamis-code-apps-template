@@ -1,7 +1,7 @@
 # Exception: forward-only migrations rewritten for webhook and job short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)). Applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)). Applied
   migrations 000008 (webhooks), 000010 (background jobs), and 000013
   (merge compatibility, including the `background_jobs` backfill) are rewritten
   in place. The same range was already rewritten by the
@@ -26,7 +26,7 @@ rebuild three tables and convert every delivery and job reference, which is the
 same cost the workspace exception avoided. This change adds `webhook_events`,
 so each event has a short ID for the `eventId` response field and the
 `Webhook-Id` header. Verification: see
-[capabilities](../../capabilities.md#webhook-and-job-short-id-evidence).
+[capabilities](../../template/verification-history.md#webhook-and-job-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -43,7 +43,7 @@ so each event has a short ID for the `eventId` response field and the
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - The migration backfill is covered by an SQLite migration test that seeds
   integer keys, and the full suite runs on SQLite and on a fresh pinned
   PostgreSQL 14.24 container.
@@ -58,6 +58,6 @@ the release notes state the reset requirement. Review on or before 2027-02-09.
 
 - `make lint` and `make test` pass on SQLite on the merged tree (25c63ac).
 - The full `go test -p 1 ./...` suite passes on a fresh pinned PostgreSQL 14.24
-  container on the same tree. See [capabilities](../../capabilities.md#webhook-and-job-short-id-evidence).
+  container on the same tree. See [capabilities](../../template/verification-history.md#webhook-and-job-short-id-evidence).
 - The migration backfill is covered by
   `TestSQLiteBackgroundJobsMigrationBackfillsPendingWebhook`.

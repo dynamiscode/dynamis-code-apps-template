@@ -1,7 +1,7 @@
 # Exception: forward-only migrations rewritten for sharing, SCIM, and MCP OAuth short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)); applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)); applied
   migrations 000011, 000012, 000013, and 000016 are rewritten in place, and
   000002 changes only its dialect placeholder name.
 - Status: accepted
@@ -26,7 +26,7 @@ ADR 0009 short IDs. The OAuth foreign keys `oauth_grants.client_id`,
 match. A forward migration would leave `TEXT` keys in the historical schema and
 add conversions across four tables. The change follows the reset approach of the
 workspace exception ([2026-11-11-workspace-short-id-migration-rewrite](2026-11-11-workspace-short-id-migration-rewrite.md)).
-Verification is in [capabilities](../../capabilities.md#sharing-scim-and-mcp-oauth-short-id-evidence).
+Verification is in [capabilities](../../template/verification-history.md#sharing-scim-and-mcp-oauth-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -47,7 +47,7 @@ Verification is in [capabilities](../../capabilities.md#sharing-scim-and-mcp-oau
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - The migration runner renders the one dialect-specific fragment per driver and
   is covered by SQLite and PostgreSQL tests from a fresh database.
 
@@ -60,4 +60,4 @@ the release notes state the reset requirement. Review on or before 2027-02-09.
 ## Verification
 
 - Verification results are recorded in
-  [capabilities](../../capabilities.md#sharing-scim-and-mcp-oauth-short-id-evidence).
+  [capabilities](../../template/verification-history.md#sharing-scim-and-mcp-oauth-short-id-evidence).

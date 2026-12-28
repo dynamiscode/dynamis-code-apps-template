@@ -4,7 +4,7 @@
   "info": {
     "title": "Dynamis Code Apps Template API",
     "version": "1.0.0",
-    "description": "Stable v1 REST contract. Additive changes preserve authorization, ordering, errors, and side effects. Breaking changes require a new version or published migration window. Query collections use bounded filters, literal search, deterministic sorting, and opaque query-bound cursors. Errors use RFC 9457 Problem Details. See docs/api.md for the human-readable reference."
+    "description": "Stable v1 REST contract. Additive changes preserve authorization, ordering, errors, and side effects. Breaking changes require a new version or published migration window. Query collections use bounded filters, literal search, deterministic sorting, and opaque query-bound cursors. Errors use RFC 9457 Problem Details. See docs/contracts/api.md for the human-readable reference."
   },
   "paths": {
     "/api/v1/workspaces/{workspaceId}/catalog": {

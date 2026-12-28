@@ -14,7 +14,7 @@ const localResults = {
   PR_UNAVAILABLE: [false, "Authenticate gh and ensure the current branch has an accessible pull request."],
   INVALID_PR_METADATA: [false, "Check the current pull request metadata and try again."],
   STALE_HEAD: [false, "Check out the current pull request head and try again."],
-  REVIEW_BLOCKED: [false, "Review the affected journeys and record evidence as described in docs/ux-review.md."],
+  REVIEW_BLOCKED: [false, "Review the affected journeys and record evidence as described in docs/design/review.md."],
 };
 
 function reviewFailure(error) {
@@ -49,7 +49,7 @@ function reviewFailure(error) {
     }
     if (/^(?:Updated )?UX review revision (?:must identify the current PR head commit|is unknown or ambiguous)$/.test(line) ||
         line === "UX review revision update requires verified ancestry and only eligible nonvisual changes") {
-      return failure("STALE_REVISION", "Review the current PR head or record a valid revision update as described in docs/ux-review.md.");
+      return failure("STALE_REVISION", "Review the current PR head or record a valid revision update as described in docs/design/review.md.");
     }
     return null;
   };

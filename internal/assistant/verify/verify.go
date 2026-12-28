@@ -1188,7 +1188,7 @@ func restoreReplayCheck(input Input, observations *Observations) Check {
 	if !observations.LiveProbesEnabled {
 		return newCheck(id, "recovery", title, StatusUnavailable,
 			"live database recovery state was not observed",
-			"Run with -live and database configuration to observe recovery-state, then perform the backup/restore replay procedure in docs/operations.md.")
+			"Run with -live and database configuration to observe recovery-state, then perform the backup/restore replay procedure in docs/operations/operations.md.")
 	}
 	return newCheck(id, "recovery", title, StatusUnavailable,
 		"no database recovery state was observed (database not configured or probe unavailable)",

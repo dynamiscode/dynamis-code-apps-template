@@ -14,7 +14,7 @@ Replace the current generator and Go-rendered UI with a new reusable Go + TanSta
 Use shadcn/ui for styled React components and Vercel UI SDK (`@ui-sdk/react`, `@ui-sdk/core`) for unstyled interaction primitives where they fit. Pin versions and review upgrades deliberately because the SDK is beta. Vercel AI SDK is not approved. The workspace AI assistant architecture is accepted separately in [ADR 0029](0029-ai-integration-amendment-proposed.md).
 
 TanStack Start owns browser routes, SSR, browser cookies, and the BFF. Go creates and stores opaque sessions and session-bound CSRF secrets. TanStack sets host-only `__Host-session` and `__Host-csrf` cookies from values returned only over the private API. Go stores only SHA-256 hashes. Go validates the live session and rechecks current membership and permissions for every protected operation; TanStack issues no signed user claims.
-The private UI API uses `/_internal/ui/v1`, is reachable only through the private service network, and requires a separate per-environment bearer service credential. The BFF forwards only `Cookie: session=<opaque secret>` to Go. It requires an explicit `X-CSRF-Token` for mutations and checks the exact public origin; Go verifies the session-bound token. Keep the API separate from public `/api/v1`. See the [Private UI API contract](../private-ui-api.md) for cookie, error, cache, auth-flow, and streaming rules.
+The private UI API uses `/_internal/ui/v1`, is reachable only through the private service network, and requires a separate per-environment bearer service credential. The BFF forwards only `Cookie: session=<opaque secret>` to Go. It requires an explicit `X-CSRF-Token` for mutations and checks the exact public origin; Go verifies the session-bound token. Keep the API separate from public `/api/v1`. See the [Private UI API contract](../contracts/private-ui-api.md) for cookie, error, cache, auth-flow, and streaming rules.
 TanStack streams Go-authorized files and event streams without buffering. Go owns content access and event authorization.
 The Go service serves no browser UI: no HTML rendering, UI assets, or page routes. It retains domain/application services and the private UI API, plus required machine-facing public APIs and protocols. The initial vertical slice is sign-in, workspace selection, and workspace home; migrate incrementally, with no Go-rendered UI remaining at cutover. ADR 0029 defines the separate optional AI architecture and its release gates; it does not claim the feature is implemented. [ADR 0032](0032-reply-draft-policy.md) records a scoped DCS-440 reply-draft policy amendment without changing this service or security boundary.
 
@@ -45,7 +45,7 @@ The existing public `/api/v1` contract and its source documentation stay
 unchanged. The private API document is `api/private-ui-openapi.json`; it is the
 wire source for that boundary. Generate TypeScript types from it. Keep Go
 handlers handwritten and use the small server-only TanStack fetch adapter
-defined in the [private API contract](../private-ui-api.md). Do not generate a
+defined in the [private API contract](../contracts/private-ui-api.md). Do not generate a
 full client or invent a generic command bus. Domain and persistence packages
 know neither HTTP wire types nor frontend code.
 

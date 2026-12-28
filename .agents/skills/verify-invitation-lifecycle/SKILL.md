@@ -1,6 +1,6 @@
 ---
 name: verify-invitation-lifecycle
-description: Check the workspace invitation lifecycle (pending, accepted, revoked, expired) and its resend rules. Use when a change touches internal/identity/invitation.go (Status, ValidateInvitationTransition, CreateInvitation, ResendInvitation, RevokeInvitation, findInvitation, acceptLoadedInvitation, markInvitationExpired), the invitation routes, or the invitation tables in docs/data-lifecycle.md.
+description: Check the workspace invitation lifecycle (pending, accepted, revoked, expired) and its resend rules. Use when a change touches internal/identity/invitation.go (Status, ValidateInvitationTransition, CreateInvitation, ResendInvitation, RevokeInvitation, findInvitation, acceptLoadedInvitation, markInvitationExpired), the invitation routes, or the invitation tables in docs/contracts/data-lifecycle.md.
 ---
 
 # Verify the invitation lifecycle

@@ -21,12 +21,12 @@ func TestPermanentContextHandoff(t *testing.T) {
 		".github/ISSUE_TEMPLATE/feature_request.yml", ".github/ISSUE_TEMPLATE/documentation.yml",
 		".github/pull_request_template.md",
 		"CHANGELOG.md", "VERSION", "Dockerfile", "compose.yaml",
-		"docs/governance.md",
-		"docs/README.md", "docs/architecture.md", "docs/configuration.md",
-		"docs/deployment.md", "docs/operations.md", "docs/authentication.md",
-		"docs/api.md", "docs/mcp.md", "docs/cli.md", "docs/web.md",
-		"docs/accessibility.md", "docs/development.md",
-		"docs/capabilities.md", "docs/template-lifecycle.md", "docs/release.md",
+		"docs/development/governance.md",
+		"docs/README.md", "docs/architecture/architecture.md", "docs/operations/configuration.md",
+		"docs/operations/deployment.md", "docs/operations/operations.md", "docs/contracts/authentication.md",
+		"docs/contracts/api.md", "docs/contracts/mcp.md", "docs/contracts/cli.md", "docs/contracts/web.md",
+		"docs/design/accessibility.md", "docs/development/development.md",
+		"docs/template/capabilities.md", "docs/template/lifecycle.md", "docs/template/release.md",
 	}
 	for _, relative := range required {
 		if _, err := os.Stat(filepath.Join(root, relative)); err != nil {
@@ -41,7 +41,7 @@ func TestPermanentContextHandoff(t *testing.T) {
 	checkLicense(t, root)
 	checkRepositoryHygiene(t, root)
 
-	capabilities := readFile(t, filepath.Join(root, "docs/capabilities.md"))
+	capabilities := readFile(t, filepath.Join(root, "docs/template/capabilities.md"))
 	if strings.Contains(capabilities, "| pending |") {
 		t.Error("capability ledger contains a pending group")
 	}
@@ -91,7 +91,7 @@ func checkRepositoryHygiene(t *testing.T, root string) {
 
 func checkWebMCPHandoff(t *testing.T, root string) {
 	t.Helper()
-	web := readFile(t, filepath.Join(root, "docs/web.md"))
+	web := readFile(t, filepath.Join(root, "docs/contracts/web.md"))
 	for _, required := range []string{
 		"## WebMCP progressive enhancement", "frontend/src/webmcp.ts", "ordinary controls",
 		"workspace-create-v1", "workspace-export-v1", "Permissions-Policy: tools=(self)", "does not submit the form",
@@ -104,7 +104,7 @@ func checkWebMCPHandoff(t *testing.T, root string) {
 	if !strings.Contains(router, "WebMCP") {
 		t.Error("documentation router lacks WebMCP route")
 	}
-	capabilities := readFile(t, filepath.Join(root, "docs/capabilities.md"))
+	capabilities := readFile(t, filepath.Join(root, "docs/template/capabilities.md"))
 	if !strings.Contains(capabilities, "Optional WebMCP browser enhancement") || !strings.Contains(capabilities, "conforming") {
 		t.Error("capability ledger lacks conforming WebMCP evidence")
 	}

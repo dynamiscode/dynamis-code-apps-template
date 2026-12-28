@@ -1,7 +1,7 @@
 # Exception: forward-only migration rewritten for item event short IDs
 
 - Profile and requirement: architecture invariant that migrations are
-  forward-only ([architecture](../../architecture.md#data-and-scaling)); applied
+  forward-only ([architecture](../../architecture/architecture.md#data-and-scaling)); applied
   migration 000004 (`item_events`) is rewritten in place. Its `id` changes from
   `TEXT` to an integer key. The table is rebuilt only by replacing its creation
   SQL, and no other migration changes.
@@ -25,7 +25,7 @@ at most 1,000 events per workspace and seven days of replay history, so a reset
 loses only replay history. The key uses `AUTOINCREMENT` on SQLite and an identity
 column on PostgreSQL, so a cursor for a pruned event cannot resolve to a newer
 event. Verification is in
-[capabilities](../../capabilities.md#item-event-short-id-evidence).
+[capabilities](../../template/verification-history.md#item-event-short-id-evidence).
 
 ## User, security, compatibility, and operational risk
 
@@ -41,7 +41,7 @@ event. Verification is in
 ## Compensating controls
 
 - The operations guide states that this version must not run against an earlier
-  migrated database ([operations](../../operations.md#upgrades-and-alerts)).
+  migrated database ([operations](../../operations/operations.md#upgrades-and-alerts)).
 - A SQLite test proves that event keys are never reused after deletion, and the
   full suite runs on SQLite and on a fresh PostgreSQL container.
 
@@ -54,4 +54,4 @@ release notes state the reset requirement. Review on or before 2027-02-09.
 ## Verification
 
 - Focused tests for items, web, database, maintenance, and id packages; see
-  [capabilities](../../capabilities.md#item-event-short-id-evidence).
+  [capabilities](../../template/verification-history.md#item-event-short-id-evidence).

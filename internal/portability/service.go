@@ -46,7 +46,7 @@ type Source interface {
 }
 
 // ClientExport is the additive client section of dynamis-code.workspace/v1.
-// Its keys are documented in docs/data-lifecycle.md.
+// Its keys are documented in docs/contracts/data-lifecycle.md.
 type ClientExport struct {
 	Clients                  []ClientRecord            `json:"clients"`
 	ClientTimeline           []ClientTimelineEntry     `json:"clientTimeline"`

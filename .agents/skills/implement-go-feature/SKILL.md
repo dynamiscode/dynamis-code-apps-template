@@ -6,7 +6,7 @@ description: Add or change an ordinary Dynamis Code Go vertical feature across s
 # Implement Go Feature
 
 Read [AGENTS.md](../../../AGENTS.md),
-[architecture](../../../docs/architecture.md), and the matching route in
+[architecture](../../../docs/architecture/architecture.md), and the matching route in
 [docs/README.md](../../../docs/README.md).
 
 ## Outcome
@@ -24,11 +24,9 @@ application use case and whose adapters contain transport concerns only.
    I/O boundary or useful test seam.
 4. Reuse shared HTTP, Problem Details, authorization, audit, telemetry, and
    rendering infrastructure.
-5. Update OpenAPI for REST behavior. Keep full-page and HTMX fragment behavior
-   consistent; preserve keyboard paths and accessible controls where practical; no-JavaScript operation is not required (ADR 0036).
+5. Update OpenAPI for REST behavior. Use TanStack Start for browser UI.
 6. Add the smallest use-case and adapter checks that fail on regression.
-7. Update canonical implemented-behavior docs, changelog, and capability
-   evidence in the same change.
+7. Update the affected contract docs and capability evidence. Follow AGENTS.md for changelog ownership.
 
 ## Boundaries
 
@@ -40,16 +38,11 @@ application use case and whose adapters contain transport concerns only.
   through `change-go-data`, and MCP/CLI changes through
   `change-go-agent-surfaces`.
 
-For new browser journeys or meaningful interaction or visual changes, follow
-[ux-workflow](../ux-workflow/SKILL.md), define journey acceptance criteria, and
-follow [UX review](../../../docs/ux-review.md) for the `full-ci` or release deep
-gate. Ordinary fast PRs use `make fast-check` and quick verification; a passing
-service or browser test alone is not a UX review.
+For browser changes follow [ux-workflow](../ux-workflow/SKILL.md).
 
 ## Verify and stop
 
-Run focused tests and `make fast-check`, then applicable checks in [development](../../../docs/development.md#checks).
-Use `make full-check`, `make verify`, or the `full-ci` PR label for release-level
-verification. Stop on a contract conflict, missing workspace boundary, unclear
+Run focused tests and the [applicable checks](../../../docs/development/development.md#checks).
+Stop on a contract conflict, missing workspace boundary, unclear
 destructive behavior, or missing canonical contract. Report blockers instead of
 inventing policy.

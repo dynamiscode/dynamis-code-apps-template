@@ -1,6 +1,6 @@
 ---- MODULE InvitationAccept ----
 (*
-A person opens a workspace invitation link and joins (docs/authentication.md, "Invitations
+A person opens a workspace invitation link and joins (docs/contracts/authentication.md, "Invitations
 and API tokens"; internal/identity/invitation.go). The invitation and the person's page are
 two regions that change independently.
 
