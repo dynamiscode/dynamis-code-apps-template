@@ -68,12 +68,11 @@ function CustomerBookingsPage() {
   const original = sessions.find((session) => session.id === search.booking)
   const target = sessions.find((session) => session.id === search.targetBookingId)
   const reservation = original && activeReservation(original.id)
-  const retry = search.error === 'unknown' && Boolean(search.idempotencyKey)
   const validMove = original && reservation && reservation.id === search.reservation && target && target.id !== original.id &&
     Date.parse(original.start) > data.now! && eligible(target)
   const validReview = original && search.operation && (search.operation === 'reserve'
-    ? !reservation && (retry || (eligible(original) && (search.courtesy !== 'yes' || data.courtesy?.status === 'available')))
-    : reservation && reservation.id === search.reservation && (search.operation === 'cancel' || validMove || (retry && target && target.id !== original.id)))
+    ? eligible(original) && (search.courtesy !== 'yes' || data.courtesy?.status === 'available')
+    : reservation && reservation.id === search.reservation && (search.operation === 'cancel' || validMove))
   const back = new URLSearchParams({ workspace: workspace?.id ?? '' })
   if (search.operation === 'move' && validMove && reservation && target) {
     back.set('booking', reservation.bookingId)

@@ -275,7 +275,7 @@ test('SSR customer invitation and booking discovery', { timeout: 900_000 }, asyn
         assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
         if (!grantsOnly) {
           await bookings.click()
-          await page.getByRole('listitem').filter({ hasText: 'Customer class' }).filter({ hasText: 'confirmed' }).waitFor({ timeout: 60000 })
+          await page.getByRole('listitem').filter({ hasText: 'Customer class' }).filter({ hasText: locale === 'es' ? 'Confirmada' : 'Confirmed' }).waitFor({ timeout: 60000 })
         }
         assert.ok(!leaked)
         const staff = await page.goto(`${origin}/workspaces/${workspace}/clients`)
@@ -294,7 +294,7 @@ test('SSR customer invitation and booking discovery', { timeout: 900_000 }, asyn
 
 test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, dbPath) => {
-    const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
+    const { workspace, clientID, bookingA, bookingB, bookingC, customerEmail } = withDb(dbPath, db => {
       const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
       const now = new Date()
@@ -304,13 +304,14 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       let daysUntilMonday = (8 - now.getUTCDay()) % 7
       if (daysUntilMonday === 0) daysUntilMonday = 7
       const startA = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday, 9, 0, 0)
-      let bookingA, bookingB
+      let bookingA, bookingB, bookingC
       for (const start of [startA, startA + 3_600_000, startA + 7_200_000]) {
         const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resourceID, entryID, timestampWithNanoseconds(new Date(start)), timestampWithNanoseconds(new Date(start + 3_600_000)))
         runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
         if (bookingA === undefined) bookingA = booking
         else if (bookingB === undefined) bookingB = booking
         else {
+          bookingC = booking
           const other = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Other customer', 'other@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, timestampWithNanoseconds(now), timestampWithNanoseconds(now))
           runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 1 WHERE booking_id = ?', booking)
           runSql(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')`, workspace, booking, other)
@@ -322,7 +323,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Courtesy Client', ?, 1, ?, ?) RETURNING id`, workspace, ownerID, customerEmail, nowStamp, nowStamp)
       const customerID = insertId(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT ?, password_hash, ?, ? FROM users WHERE email = ? RETURNING id`, customerEmail, nowStamp, nowStamp, owner)
       runSql(db, `INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at, accepted_at, user_id) VALUES ('browser-seed-token-hash', ?, ?, ?, ?, 'Identity checked in person', ?, ?, ?, ?)`, workspace, clientID, customerEmail, ownerID, nowStamp, timestampWithNanoseconds(new Date(now.getTime() + 86_400_000)), nowStamp, customerID)
-      return { workspace, clientID, bookingA, bookingB, customerEmail }
+      return { workspace, clientID, bookingA, bookingB, bookingC, customerEmail }
     })
     const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [customerContext, customerPage] = await openTab(origin, customerEmail, { width: 390, height: 844, javaScript: true })
@@ -375,10 +376,15 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       const move = new URL(customerPage.url()).searchParams
       move.set('operation', 'move')
       move.set('targetBookingId', full.slice('session-'.length))
-      await go(customerPage, `${bookingsURL}?${move}`)
-      assert.equal(await review.getByRole('button').count(), 0)
-      await go(customerPage, `${bookingsURL}?workspace=${move.get('workspace')}&operation=reserve&booking=${move.get('targetBookingId')}`)
-      assert.equal(await customerPage.getByRole('region', { name: 'Review reservation' }).getByRole('button').count(), 0)
+      const reserve = new URLSearchParams({ workspace: move.get('workspace'), operation: 'reserve', booking: move.get('targetBookingId') })
+      for (const params of [move, reserve]) {
+        for (const suffix of ['', `&error=unknown&idempotencyKey=${crypto.randomUUID()}`]) {
+          await go(customerPage, `${bookingsURL}?${params}${suffix}`)
+          const unavailable = customerPage.locator('[aria-labelledby="review-heading"]')
+          assert.match(await unavailable.innerText(), /selection is no longer available/)
+          assert.equal(await unavailable.getByRole('button').count(), 0)
+        }
+      }
       await customerPage.setViewportSize({ width: 390, height: 844 })
       await go(ownerPage, clientPath)
       await waitVisible(ownerPage, '#courtesy-heading')
@@ -442,9 +448,26 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} input[name="courtesy"]`).click()
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingB)} button:has-text("Reserve a place")`).click()
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()
-      await waitHydrated(customerPage)
-      await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
+      const retry = new URL(customerPage.url())
+      const key = crypto.randomUUID()
+      retry.searchParams.set('error', 'unknown')
+      retry.searchParams.set('idempotencyKey', key)
+      await go(customerPage, retry.href)
+      await Promise.all([
+        customerPage.waitForRequest(request => request.method() === 'POST' && request.postData()?.includes(key), { timeout: 10000 }),
+        customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click(),
+      ])
       await wait(customerPage, `document.body.innerText.includes('Reserved')`, 'second session reservation missing')
+      withDb(dbPath, db => runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 2 WHERE booking_id = ?', bookingC))
+      await go(customerPage, bookingsURL)
+      const second = reserved.locator(`#session-${encodeKey('scheduling_booking', bookingB)}`)
+      await second.locator('summary').click()
+      await second.getByRole('radio').check()
+      await second.getByRole('button', { name: 'Review change' }).click()
+      await review.getByRole('link', { name: 'Back to sessions' }).click()
+      assert.equal(await second.getByRole('radio', { checked: true }).inputValue(), encodeKey('scheduling_booking', bookingC))
+      assert.equal(await reserved.locator('details[open]').count(), 1)
+      assert.equal(await reserved.locator('input:checked').count(), 1)
       await go(ownerPage, sessionPath(bookingB))
       await wait(ownerPage, `document.body.innerText.includes('Courtesy Client') && [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Attended')`, 'session B roster missing')
       await ownerPage.getByRole('button', { name: 'Review absence' }).click()
