@@ -2040,19 +2040,18 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('CN-layout') && document.body.textContent.includes('Pending review')`, 'pending credit missing')
         await page.locator('form:has(input[name="kind"][value="creditCorrection"]) button[type="submit"]').waitFor({ state: 'visible' })
-        await page.waitForLoadState('load')
-        if (app === 'root') await page.getByText('Correct or cancel bill', { exact: true }).click()
         await page.setViewportSize({ width: 390, height: 844 })
+        await hydrated(page, '#bill-amount')
+        await page.getByText('Correct or cancel bill', { exact: true }).click()
         for (const scheme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: scheme })
           await assertNoOverflow(page, `payable forms overflow in ${scheme} mode`)
           for (const kind of ['creditCorrection', 'payment', 'billCorrection']) {
             const form = page.locator(`form:has(input[name="kind"][value="${kind}"])`)
-            const labels = form.locator('label')
-            for (let index = 0; index < await labels.count(); index++) {
-              const label = labels.nth(index)
-              const control = label.locator('input:not([type="checkbox"]), select')
-              if (!await control.count()) continue
+            const controls = form.locator('input:not([type="hidden"], [type="checkbox"]), select')
+            await controls.first().waitFor({ state: 'visible' })
+            for (let index = 0; index < await controls.count(); index++) {
+              const control = controls.nth(index)
               const bounds = await control.boundingBox()
               assert.ok(bounds && bounds.width >= 200 && bounds.height >= 40, `${kind} field is not usable in ${scheme} mode: ${JSON.stringify(bounds)}`)
               const style = await control.evaluate(element => {
