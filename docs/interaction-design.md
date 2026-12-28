@@ -52,7 +52,12 @@ and generated apps. Inventory affected consumers and starter templates first.
   selection clear when switching layouts. Distinguish page totals from all
   matches. Follow a source link, then cancel or save and verify return to the
   originating list or report with its validated state and focus restored.
+- **Sort where supported.** Show the active field and direction in both layouts.
+  Verify ascending and descending order across page boundaries and preserve
+  the sort when switching layouts or returning from a record.
 
+From the repository root run `node scripts/table-browser-fixture.mjs` once.
+Use the printed origin and synthetic accounts for all checks, then stop with Ctrl-C.
 For each affected app, [record rendered evidence](ux-review.md) separately.
 Exercise the generated output when a starter consumer changes. Compare narrow
 and desktop views with long labels, empty sections and populated rows. Check

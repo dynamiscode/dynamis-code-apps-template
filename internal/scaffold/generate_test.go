@@ -447,6 +447,21 @@ func TestGenerateComposesOnlySelectedBackendModules(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertProfileComposition(t, destination, input.Module, selected)
+				if slices.Contains(selected, CapabilityFinance) {
+					for _, path := range []string{"frontend/src/components/ResponsiveTable.tsx", "frontend/src/components/responsive-table.css"} {
+						want, err := os.ReadFile(filepath.Join("..", "..", path))
+						if err != nil {
+							t.Fatal(err)
+						}
+						got, err := os.ReadFile(filepath.Join(destination, path))
+						if err != nil {
+							t.Fatal(err)
+						}
+						if !slices.Equal(got, want) {
+							t.Errorf("generated %s differs from the main app", path)
+						}
+					}
+				}
 
 				for _, configAsset := range []struct {
 					id   CapabilityID
