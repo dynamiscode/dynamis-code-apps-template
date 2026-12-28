@@ -955,7 +955,8 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       assert.equal(await preview.getByText('Due date', { exact: true }).count(), 0)
       assert.ok((await preview.innerText()).includes('3.69 USD'))
       await preview.getByRole('button', { name: 'Confirm purchase' }).click()
-      await waitVisible(page, page.getByRole('link', { name: 'View account movement' }), 'purchase debit missing')
+      await page.getByRole('region', { name: 'Purchase recorded' }).getByRole('link', { name: 'View account movement' }).click()
+      await wait(page, `location.hash.startsWith('#movement-') && document.getElementById(location.hash.slice(1))?.innerText.includes('3.69')`, 'purchase link did not open the 3.69 debit')
       assert.equal(withDb(dbPath, db => db.prepare('SELECT SUM(amount_minor) AS balance FROM finance_account_movements WHERE workspace_id=?').get(workspace).balance), 631)
       assert.equal(withDb(dbPath, db => db.prepare('SELECT SUM(amount_minor) AS count FROM finance_payable_payments WHERE workspace_id=?').get(workspace).count), 369)
     } finally {
