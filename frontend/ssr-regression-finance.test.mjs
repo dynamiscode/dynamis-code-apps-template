@@ -3834,6 +3834,9 @@ for (const app of ['root', 'generated-finance']) {
         assert.ok((await invalidAlert.innerText()).includes('Check the template placeholders'), 'invalid template message missing')
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('role')), 'alert', 'error alert was not focused')
         assert.equal(await page.locator('#reminder-body').inputValue(), 'Missing required placeholders', 'invalid draft was not preserved')
+        assert.equal(await page.locator('#reminder-body').getAttribute('aria-invalid'), 'true')
+        assert.equal(await page.locator('#reminder-body').getAttribute('aria-describedby'), 'reminder-body-error reminder-tokens-help')
+        assert.ok(await page.locator('#reminder-body-error').isVisible())
 
         await page.locator('#reminder-subject').focus()
         await page.keyboard.press('Tab')

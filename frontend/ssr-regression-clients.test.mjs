@@ -1530,6 +1530,17 @@ test(`SSR client email dispatch history, access and preference draft retention $
     try {
       await go(ownerPage, clientPath)
       await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
+      if (app === 'generated-full') {
+        const attest = ownerPage.getByRole('button', { name: 'Record staff attestation' })
+        await attest.click()
+        await waitVisible(ownerPage, ownerPage.getByRole('alert').filter({ hasText: 'Verification could not be completed' }))
+        await ownerPage.locator('#email-attestation-evidence').fill('Checked identity in person')
+        await attest.click()
+        await wait(ownerPage, `document.body.innerText.includes('Email verified by staff attestation.')`, 'attestation retry failed')
+        await go(readerPage, clientPath)
+        await waitVisible(readerPage, readerPage.getByText('Email verified by staff attestation.'))
+        assert.equal(await readerPage.locator('#email-attestation-evidence').count(), 0)
+      }
       const historyLink = ownerPage.getByRole('link', { name: 'View email delivery history' })
       await historyLink.focus()
       await ownerPage.keyboard.press('Enter')
