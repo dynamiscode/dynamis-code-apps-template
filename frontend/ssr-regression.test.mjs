@@ -22,6 +22,55 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+test('SSR stage moves return focus and archived history stays reachable during setup', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const url = `${origin}/workspaces/${workspace}/settings/engagement-stages`
+    const db = new DatabaseSync(file)
+    try {
+      db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1)").run(workspace)
+      for (const [locale, width] of [['en', 1280], ['es', 360]]) {
+        db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
+        const es = locale === 'es'
+        const [context, page] = await contextPage(width, 800)
+        try {
+          await signIn(page, origin)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+          const trigger = page.getByRole('button', { name: es ? 'Acciones de la etapa First' : 'Stage actions for First' })
+          await trigger.press('Enter')
+          await page.getByRole('menuitem', { name: es ? 'Mover a Ganada' : 'Move to Won' }).press('Enter')
+          const dialog = page.getByRole('dialog', { name: es ? 'Confirmar cambio de grupo de etapa' : 'Confirm stage group change' })
+          await dialog.waitFor()
+          await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
+          await assertNoOverflow(page, 'move confirmation')
+          if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-move-${locale}.png` })
+          await page.keyboard.press('Escape')
+          await page.locator('[data-stage-row]:has(input[value="First"]) :focus').waitFor()
+          db.prepare('UPDATE engagement_stages SET archived_at=CURRENT_TIMESTAMP WHERE workspace_id=?').run(workspace)
+          await page.goto(url)
+          await waitForInteractiveShell(page)
+          const history = page.getByRole('button', { name: es ? /Etapas archivadas/ : /Archived stages/ })
+          const draft = page.locator('input[data-stage-name]').first()
+          await draft.fill('New draft')
+          await history.click()
+          await page.getByRole('dialog').getByText('First', { exact: true }).waitFor()
+          await assertNoOverflow(page, 'archived history')
+          if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-history-${locale}.png` })
+          await page.keyboard.press('Escape')
+          await page.getByRole('dialog').waitFor({ state: 'hidden' })
+          assert.equal(await draft.inputValue(), 'New draft')
+        } finally {
+          db.prepare('UPDATE engagement_stages SET archived_at=NULL WHERE workspace_id=?').run(workspace)
+          await context.close()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }, true)
+})
+
 test('SSR frontend port stays unavailable until released for Vite', async () => {
   const reservation = await reservePort()
   const address = reservation.address()
@@ -52,7 +101,7 @@ async function waitForEnhancement(probe, ready, timeout = 15000) {
 }
 
 async function waitForInteractiveShell(page) {
-  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  const shortcuts = page.getByRole('dialog', { name: /^(Keyboard shortcuts|Atajos de teclado)$/ })
   await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
   await waitForEnhancement(() => page.keyboard.press('?'), shortcuts)
   await page.keyboard.press('Escape')
@@ -156,10 +205,9 @@ for (const app of ['root', 'generated-full']) {
           await enhanced.locator('input[data-stage-name]').first().waitFor({ state: 'visible', timeout: 15000 })
           await waitForInteractiveShell(enhanced)
           await stageAction('First', 'Move to Won')
-          await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
-          await wait(enhanced, `!!document.querySelector('[role="alertdialog"] button[role="checkbox"]')`, 'confirm-move checkbox missing')
-          await enhanced.locator('[role="alertdialog"] button[role="checkbox"]').click()
-          await enhanced.locator('[role="alertdialog"] button[type="submit"]').click()
+          const moveDialog = enhanced.getByRole('dialog', { name: 'Confirm stage group change' })
+          await moveDialog.getByRole('checkbox').click({ timeout: 15000 })
+          await moveDialog.locator('button[type="submit"]').click()
           await wait(enhanced, `(() => { const v = Array.from(document.querySelectorAll('input')).map(el => el.value); return v.indexOf('Browser stage') >= 0 && v.indexOf('First') > v.indexOf('Browser stage') })()`, 'group move confirm failed')
           await stageAction('Archive Me', 'Archive Archive Me')
           await enhanced.locator('[role="alertdialog"]').waitFor({ state: 'visible', timeout: 15000 })
