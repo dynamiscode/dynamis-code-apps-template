@@ -527,7 +527,7 @@ function EngagementStagesPage() {
             className="[overflow-wrap:anywhere]"
           >
             <dl className="mt-2 grid gap-1">
-              <div className="flex gap-2"><dt className="font-medium">{labels.stage}</dt><dd>{pendingMove.stage.name}</dd></div>
+              <div className="flex gap-2"><dt className="shrink-0 font-medium">{labels.stage}</dt><dd>{pendingMove.stage.name}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.oldKind}</dt><dd>{kindLabel(pendingMove.stage.kind)}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.newKind}</dt><dd>{kindLabel(pendingMove.newKind)}</dd></div>
               <div className="flex gap-2"><dt className="font-medium">{labels.affectedCount}</dt><dd>{pendingMove.count}</dd></div>

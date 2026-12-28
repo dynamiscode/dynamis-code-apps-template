@@ -23,7 +23,7 @@ before(setupHarness)
 after(teardownHarness)
 
 test('SSR stage setup preserves independent drafts and opens creation in place', async () => {
-  await appFixture('root', false, async (origin, file) => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()
     const [context, page] = await contextPage(1280, 800)
     try {
@@ -73,8 +73,20 @@ test('SSR stage setup preserves independent drafts and opens creation in place',
   }, true)
 })
 
+async function assertStageFits(dialog, name) {
+  const label = dialog.getByText(name, { exact: true })
+  await label.waitFor()
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), 'stage dialog scrolls horizontally')
+  assert.ok(await label.evaluate(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const box = el.getBoundingClientRect()
+    return [...range.getClientRects()].every(rect => rect.left >= box.left - 1 && rect.right <= box.right + 1)
+  }), 'stage name spills outside its label')
+}
+
 test('SSR stage moves return focus and archived history stays reachable during setup', async () => {
-  await appFixture('root', false, async (origin, file) => {
+  await appFixture(process.env.DCS435_APP || 'root', false, async (origin, file) => {
     const workspace = run(seedBinary, [file, 'workspace']).trim()
     const url = `${origin}/workspaces/${workspace}/settings/engagement-stages`
     const db = new DatabaseSync(file)
@@ -83,21 +95,25 @@ test('SSR stage moves return focus and archived history stays reachable during s
       for (const [locale, width] of [['en', 1280], ['es', 360]]) {
         db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
         const es = locale === 'es'
+        const name = es ? 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente' : 'First'
+        db.prepare('UPDATE engagement_stages SET name=? WHERE workspace_id=?').run(name, workspace)
         const [context, page] = await contextPage(width, 800)
         try {
           await signIn(page, origin)
           await page.goto(url)
           await waitForInteractiveShell(page)
-          const trigger = page.getByRole('button', { name: es ? 'Acciones de la etapa First' : 'Stage actions for First' })
+          const trigger = page.getByRole('button', { name: es ? `Acciones de la etapa ${name}` : `Stage actions for ${name}` })
+          await assertNoOverflow(page, 'stage editor')
           await trigger.press('Enter')
           await page.getByRole('menuitem', { name: es ? 'Mover a Ganada' : 'Move to Won' }).press('Enter')
           const dialog = page.getByRole('dialog', { name: es ? 'Confirmar cambio de grupo de etapa' : 'Confirm stage group change' })
           await dialog.waitFor()
           await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
           await assertNoOverflow(page, 'move confirmation')
+          await assertStageFits(dialog, name)
           if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-move-${locale}.png` })
           await page.keyboard.press('Escape')
-          await page.locator('[data-stage-row]:has(input[value="First"]) :focus').waitFor()
+          await page.locator(`[data-stage-row]:has(input[value="${name}"]) :focus`).waitFor()
           db.prepare('UPDATE engagement_stages SET archived_at=CURRENT_TIMESTAMP WHERE workspace_id=?').run(workspace)
           await page.goto(url)
           await waitForInteractiveShell(page)
@@ -105,7 +121,7 @@ test('SSR stage moves return focus and archived history stays reachable during s
           const draft = page.locator('input[data-stage-name]').first()
           await draft.fill('New draft')
           await history.click()
-          await page.getByRole('dialog').getByText('First', { exact: true }).waitFor()
+          await assertStageFits(page.getByRole('dialog'), name)
           await assertNoOverflow(page, 'archived history')
           if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-history-${locale}.png` })
           await page.keyboard.press('Escape')

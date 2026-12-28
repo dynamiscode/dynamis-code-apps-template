@@ -803,7 +803,7 @@ export function StageEditor({
                 key={stage.id}
                 className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
               >
-                <span className="min-w-0 flex-1 break-words">{stageDisplayName(stage, labels)}</span>
+                <span className="min-w-0 grow basis-40 break-words">{stageDisplayName(stage, labels)}</span>
                 <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
                   {typeof stage.count === 'number' ? (
                     <span className="text-xs text-muted-foreground">{formatStageCopy(labels.engagementCount, { count: stage.count })}</span>
@@ -818,7 +818,7 @@ export function StageEditor({
       ) : null}
 
       {feedback ? <div className="flex flex-col gap-2">{feedback}</div> : null}
-      <p role="status" aria-live="polite" className="min-h-5 text-xs text-muted-foreground">{liveMessage}</p>
+      <p role="status" aria-live="polite" className="min-h-5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{liveMessage}</p>
       {footer ?? null}
 
       {dragView && draggedStage ? (
