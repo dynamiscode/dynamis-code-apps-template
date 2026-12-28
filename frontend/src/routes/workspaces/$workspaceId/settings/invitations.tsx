@@ -3,7 +3,7 @@ import { Alert } from '../../../../components/ui/alert'
 import { disabledClass, focusRingClass } from '../../../../components/ui/class-names'
 import { Button } from '../../../../components/ui/button'
 import { InviteSharePanel } from '../../../../components/InviteSharePanel'
-import { SelectField, busyFormOptions, NumberField, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
+import { SelectField, busyFormOptions, showProblem, submitMutation, useAppForm, FIELD_CLASS } from '../../../../lib/app-form'
 import { parseRouteId } from '../../../../lib/route-id'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { useSelector } from '@tanstack/react-form'
@@ -41,7 +41,8 @@ const LABELS = withCommonLabels({
     replace: 'Replace a pending invitation', noReplacement: 'Do not replace an invitation',
     replaceHelp: 'To replace an invitation, select it and enter the same email. Its old link will stop working.',
     lifetime: 'Lifetime (minutes)', optional: '(optional)',
-    lifetimeDecrease: 'Decrease lifetime', lifetimeIncrease: 'Increase lifetime',
+    expiry: 'Invitation expires in', week: '7 days', custom: 'Custom duration (minutes)',
+    invalidLifetime: 'Enter a whole number from 1 to 43,200 minutes or leave it blank.',
     empty: 'No invitations yet.', status: 'Status', expires: 'expires', actions: 'Actions',
     pending: 'pending', accepted: 'accepted', revoked: 'revoked', expired: 'expired',
     resend: 'Resend', revoke: 'Revoke', revokeConfirm: 'Revoke this invitation?',
@@ -62,7 +63,8 @@ const LABELS = withCommonLabels({
     replace: 'Reemplazar una invitación pendiente', noReplacement: 'No reemplazar una invitación',
     replaceHelp: 'Para reemplazar una invitación, selecciónala e introduce el mismo correo. Su enlace anterior dejará de funcionar.',
     lifetime: 'Duración (minutos)', optional: '(opcional)',
-    lifetimeDecrease: 'Reducir duración', lifetimeIncrease: 'Aumentar duración',
+    expiry: 'La invitación vence en', week: '7 días', custom: 'Duración personalizada (minutos)',
+    invalidLifetime: 'Introduce un número entero de 1 a 43 200 minutos o deja el campo vacío.',
     empty: 'Aún no hay invitaciones.', status: 'Estado', expires: 'vence', actions: 'Acciones',
     pending: 'pendiente', accepted: 'aceptada', revoked: 'revocada', expired: 'vencida',
     resend: 'Reenviar', revoke: 'Revocar', revokeConfirm: '¿Revocar esta invitación?',
@@ -161,7 +163,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
   const createForm = useAppForm(busyFormOptions({
     busyKey: 'create', setBusy,
-    defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080' },
+    defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080', expiry: 'week' },
     onSubmit: async (value) => {
       if (!context) return
       const body: { email: string; role: string; roleIds: string[]; lifetimeMinutes?: number; replaceInvitationId?: string } = {
@@ -180,6 +182,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
         createForm.setFieldValue('roleIds', [])
         createForm.setFieldValue('replaceId', '')
         createForm.setFieldValue('lifetime', '10080')
+        createForm.setFieldValue('expiry', 'week')
         await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
       })
     },
@@ -204,6 +207,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const dirty = values.email !== '' || values.role !== 'member' || values.roleIds.length > 0 || values.replaceId !== '' || values.lifetime !== '10080'
 
   useLayoutEffect(() => {
+    createForm.setFieldValue('expiry', 'week')
     if (!draftKey || !draftContext) {
       clearInvitationBeforeHydration()
       return
@@ -213,6 +217,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
       createForm.setFieldValue('role', preHydration.role === 'admin' && draftContext.canAdmin ? 'admin' : 'member')
       createForm.setFieldValue('roleIds', preHydration.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
       createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === preHydration.replaceId && item.status === 'pending') ? preHydration.replaceId : '')
+      if (preHydration.lifetime !== '10080') createForm.setFieldValue('expiry', 'custom')
       createForm.setFieldValue('lifetime', preHydration.lifetime)
       setRestored(false)
       clearInvitationBeforeHydration()
@@ -235,6 +240,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
         createForm.setFieldValue('roleIds', value.roleIds.filter((id) => draftContext.roles.some((entry) => entry.id === id)))
         const replacement = value.replaceId
         createForm.setFieldValue('replaceId', draftContext.canRead && draftContext.canDelete && draftContext.invitations.some((item) => item.id === replacement && item.status === 'pending') ? replacement : '')
+        if (value.lifetime !== '10080') createForm.setFieldValue('expiry', 'custom')
         createForm.setFieldValue('lifetime', value.lifetime)
         setRestored(true)
       }
@@ -552,16 +558,27 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                 </div>
               ) : null}
               <div>
-                <createForm.AppField name="lifetime">
+                <createForm.AppField name="expiry" listeners={{
+                  onChange: ({ value }) => createForm.setFieldValue('lifetime', value === 'week' ? '10080' : ''),
+                }}>
                   {() => (
-                    <NumberField
-                      id="invite-life" name="lifetime" min={1} max={43200} step={1}
-                      decrementLabel={labels.lifetimeDecrease} incrementLabel={labels.lifetimeIncrease}
-                      label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
-                      error={fields.lifetime ?? null} className={FIELD_CLASS}
-                    />
+                    <SelectField id="invite-expiry" label={labels.expiry} labelClassName="mt-1 block font-medium"
+                      className={FIELD_CLASS} items={[{ value: 'week', label: labels.week }, { value: 'custom', label: labels.custom }]} />
                   )}
                 </createForm.AppField>
+                {values.expiry === 'custom' ? (
+                  <createForm.AppField name="lifetime" validators={{
+                    onChange: ({ value }) => value === '' || (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 43200) ? undefined : labels.invalidLifetime,
+                  }}>
+                    {(field) => (
+                      <field.TextField
+                        id="invite-life" name="lifetime" inputMode="numeric"
+                        label={`${labels.lifetime} ${labels.optional}`} labelClassName="mt-1 block font-medium"
+                        error={fields.lifetime ?? null} className={FIELD_CLASS}
+                      />
+                    )}
+                  </createForm.AppField>
+                ) : null}
               </div>
               <div>
                 <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
@@ -571,6 +588,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
               {dirty ? (
                 <Button type="button" variant="outline" className="min-h-11" onClick={() => {
                   createForm.setFieldValue('email', ''); createForm.setFieldValue('role', 'member'); createForm.setFieldValue('roleIds', []); createForm.setFieldValue('replaceId', ''); createForm.setFieldValue('lifetime', '10080')
+                  createForm.setFieldValue('expiry', 'week')
                   setRestored(false)
                 }}>{labels.discardDraft}</Button>
               ) : null}

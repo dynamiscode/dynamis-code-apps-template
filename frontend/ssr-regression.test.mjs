@@ -254,6 +254,52 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
+test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const base = `${origin}/workspaces/${workspace}/settings`
+    const [context, page] = await contextPage()
+    page.on('dialog', dialog => dialog.accept())
+    const choose = async (id, name) => {
+      await page.locator(id).click()
+      await page.getByRole('option', { name, exact: true }).click()
+    }
+    try {
+      await signIn(page, origin)
+      await page.goto(`${base}/general`)
+      await waitForInteractiveShell(page)
+      await choose('#workspace-notification-enabled', 'disabled')
+      await page.locator('form:has(#workspace-notification-type) button[type=submit]').click()
+      await page.locator('section[aria-labelledby="workspace-notifications-title"] li').filter({ hasText: 'Security' }).getByText('disabled').waitFor()
+      await page.reload()
+      await waitForInteractiveShell(page)
+      const delivery = page.locator('#workspace-notification-enabled')
+      assert.equal(await delivery.innerText(), 'disabled')
+      await choose('#workspace-notification-type', 'Workspace')
+      assert.equal(await delivery.innerText(), 'enabled')
+      await page.goto(`${base}/invitations`)
+      await waitForInteractiveShell(page)
+      assert.equal(await page.locator('#invite-expiry').innerText(), '7 days')
+      await choose('#invite-expiry', 'Custom duration (minutes)')
+      const minutes = page.locator('#invite-life')
+      for (const value of ['1', '43200']) {
+        await minutes.fill(value)
+        await page.waitForFunction(expected => Object.keys(sessionStorage).some(key =>
+          key.startsWith('invitation-draft:') && JSON.parse(sessionStorage[key]).lifetime === expected), value)
+        await page.reload()
+        await page.waitForFunction(expected => document.querySelector('#invite-life')?.value === expected, value)
+      }
+      await minutes.fill('43201')
+      await minutes.blur()
+      await page.locator('#invite-life-error').waitFor()
+      await minutes.clear()
+      await page.locator('#invite-life-error').waitFor({ state: 'hidden' })
+    } finally {
+      await context.close()
+    }
+  })
+})
+
 test('SSR settings identity', { timeout: 900_000 }, async () => {
   await appFixture('generated-identity', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()

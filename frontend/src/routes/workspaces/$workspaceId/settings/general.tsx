@@ -103,7 +103,7 @@ function WorkspaceGeneralSettingsPage() {
   if (!Number.isInteger(routeWorkspaceId) || routeWorkspaceId <= 0) {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  return <WorkspaceGeneralSettingsContent routeWorkspaceId={routeWorkspaceId} />
+  return <WorkspaceGeneralSettingsContent key={routeWorkspaceId} routeWorkspaceId={routeWorkspaceId} />
 }
 
 function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
@@ -162,9 +162,11 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
   const savingLocale = localeBusy !== null
 
   const [notificationBusy, setNotificationBusy] = useState<string | null>(null)
+  const savedDelivery = (kind: NotificationKind) =>
+    String(general?.notificationPreferences.find((item) => item.notificationType === kind)?.enabled ?? true)
   const notificationForm = useAppForm(busyFormOptions({
     busyKey: 'notification', setBusy: setNotificationBusy,
-    defaultValues: { notificationType: 'security' as NotificationKind, enabled: 'true' },
+    defaultValues: { notificationType: 'security' as NotificationKind, enabled: savedDelivery('security') },
     onSubmit: async (value) => {
       setNotificationError(null)
       setSaved(false)
@@ -382,7 +384,12 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
             <form onSubmit={(event) => { event.preventDefault(); void notificationForm.handleSubmit() }} aria-busy={savingNotification}><notificationForm.AppForm>
               <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
                 <div>
-                  <notificationForm.AppField name="notificationType">
+                  <notificationForm.AppField name="notificationType" listeners={{
+                    onChange: ({ value }) => {
+                      notificationForm.setFieldValue('enabled', savedDelivery(value))
+                      setNotificationError(null)
+                    },
+                  }}>
                     {(field) => (
                       <SelectField id="workspace-notification-type" name="notification_type" label={labels.notificationType} labelClassName="block font-medium" error={notificationError} errorClassName="mt-1 text-sm" className="mt-1 min-h-11 w-full sm:w-auto" items={[...NOTIFICATION_KINDS.map((kind) => (
                           ({ value: String(kind), label: notificationLabel(kind) })
