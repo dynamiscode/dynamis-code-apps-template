@@ -10,6 +10,8 @@ import type { ManagementPreset } from '../../../../../../server/private-ui-types
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { managedWorkspacesOptions } from '../../../../../../server/managed-workspaces'
 import { directTargets } from '../-targets'
+import { presetTargetState } from './-target-state'
+import { Button } from '../../../../../../components/ui/button'
 import { managementPresetsOptions, type ManagementPresetsView } from '../../../../../../server/management-presets'
 import { PageHeader } from '../../../../../../components/PageHeader'
 import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass } from '../../../../../../lib/table-classes'
@@ -30,6 +32,11 @@ const LABELS = withCommonLabels({
     empty: 'No presets yet.',
     newInvite: 'Create an invitation using a preset',
     applyLink: 'Apply a preset to',
+    loadingTargets: 'Loading managed workspaces…',
+    targetsError: 'Could not load managed workspaces.',
+    retryTargets: 'Retry loading workspaces',
+    targetsDenied: 'You don’t have permission to view managed workspaces.',
+    targetsSignedOut: 'Sign in to view managed workspaces.',
     noTargets: 'No directly managed workspaces yet. Use a preset in a workspace creation invitation.',
     invalidPresetLink: 'Create an invitation using a preset',
     selected: 'Selected',
@@ -67,6 +74,11 @@ const LABELS = withCommonLabels({
     empty: 'Aún no hay preajustes.',
     newInvite: 'Crear una invitación con un preajuste',
     applyLink: 'Aplicar un preajuste a',
+    loadingTargets: 'Cargando espacios administrados…',
+    targetsError: 'No se pudieron cargar los espacios administrados.',
+    retryTargets: 'Volver a cargar los espacios',
+    targetsDenied: 'No tienes permiso para ver los espacios administrados.',
+    targetsSignedOut: 'Inicia sesión para ver los espacios administrados.',
     noTargets: 'Aún no administras espacios directamente. Usa un preajuste en una invitación para crear un espacio.',
     invalidPresetLink: 'Crear una invitación con un preajuste',
     selected: 'Seleccionado',
@@ -183,7 +195,8 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
   }
 
   const context = data.presets
-  const targets = overview.isSuccess && overview.data.status === 'ok' ? directTargets(overview.data.overview) : undefined
+  const targetState = presetTargetState(overview)
+  const targets = typeof targetState === 'string' ? undefined : directTargets(targetState)
   const workspaceId = String(context.workspaceId)
   const roleLabel = labels[context.role]
 
@@ -246,6 +259,15 @@ function ManagementPresetsContent({ routeWorkspaceId, preset }: { routeWorkspace
         )}
         <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
           <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/invitations/new" params={{ workspaceId }}>{labels.newInvite}</Link>
+          {targetState === 'loading' ? <span role="status">{labels.loadingTargets}</span> : null}
+          {targetState === 'error' ? (
+            <>
+              <span role="alert">{labels.targetsError}</span>
+              <Button type="button" variant="outline" onClick={() => void overview.refetch()}>{labels.retryTargets}</Button>
+            </>
+          ) : null}
+          {targetState === 'denied' ? <span>{labels.targetsDenied}</span> : null}
+          {targetState === 'signed-out' ? <Link className={textLinkClass} to="/">{labels.targetsSignedOut}</Link> : null}
           {targets?.length === 0 ? <span className="text-sm text-muted-foreground">{labels.noTargets}</span> : null}
           {targets?.map(({ value, label }) => (
             <Link key={value} className={textLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces/presets/apply/$targetId" params={{ workspaceId, targetId: value }}>
