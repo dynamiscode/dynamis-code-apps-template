@@ -961,3 +961,28 @@ blocking findings require another pass.
      unconfirmed operation. Keep identifying values in the original tab.
      Verify inline supplier creation recovery with a lost response and
      return to the bill draft without submitting again.
+124. After 123, drop the supplier request before it reaches the server.
+     If no record appears, let the user check Suppliers in a new tab
+     without losing the bill. Confirm one intentional creation only.
+
+## Location and form evidence
+
+- 82 and 123, `d600bcac` and `e8630c0f`. Both profiles kept identifying
+  details after dropped responses. At 360px and 1280px, the checks
+  covered duplicate warnings, a role downgrade and one submission.
+  Refresh suppliers retained the bill draft. The spec reviewer rated
+  this 9/10. Standards review identified the missing-record case in 124.
+- 104, `8fe22167`. Spanish owner at 360px and 1280px in main and
+  generated Core and Identity. Long names wrapped. Invitation links
+  reached 44px and keyboard return restored focus. Single-workspace
+  mode, restricted users and sending remain unverified.
+- 120–122, `d5615e04`, `50a1548e` and `7912d70d`. The active label
+  was covered by the wrapped Spanish header. The English brand overlapped
+  Ask AI. Screenshots at 640×320 now show workspace and activity. Tests
+  simulated long names and AI absence. The client breadcrumb now shows
+  the authorized name. Integrated navigation, list return, selection
+  clearing and transaction layout checks passed. Navigation review
+  rated this 9/10. Actual browser zoom and physical touch remain open.
+- On `7912d70d`, scaffold smoke and the four managed invitation, audit
+  and delivery tests passed. On `e8630c0f`, TypeScript and four interrupted
+  creation and transfer journeys passed.
