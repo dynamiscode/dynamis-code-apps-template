@@ -1035,3 +1035,35 @@ blocking findings require another pass.
      browser fixtures start. Verify the intended purchase debit from the
      confirmation when the same action also appears in history. Run the
      new customer and interrupted expense tests in their CI shards.
+134. After 132, drop a real browser response after a reservation change.
+     Verify the current reservation and recover without an unhandled error
+     or duplicate write. Contrast this with a request lost before commit.
+
+## Customer journey evidence
+
+- 125, 129 and 132, `acc3f619`, `86a2f70a`, `f482d755` and `30abf27d`.
+  A 320px check covered check-in, two similar sessions, a full session
+  and keyboard move review. Back restores the selected eligible target
+  or complimentary option and returns focus to a visible destination.
+  Main and generated courtesy tests passed. The first retry test simulated
+  an unknown result through the URL. Task 134 covers transport failure.
+- 127 and 128, `a611e77f`. At 360px English and 1280px Spanish, a customer
+  without staff membership entered an invitation, recovered from an invalid
+  code, cancelled review and accepted it. The grants-only profile omitted
+  My bookings. A staff route returned a denial page there and 404 in main.
+  The integrated Spanish test initially looked for the English status.
+  Both discovery and courtesy passed on `30abf27d` after correction.
+- 126, 130 and 131, `b2e4133a`, `16a52ee0` and `fcd8063f`. In both
+  profiles, changing an offering retained contact details. A consent
+  revision required fresh approval. Replaying a lost confirmation produced
+  one client and one offering request. General inquiries did not offer
+  resubmission. Recovery lasts only while mounted. TypeScript and all
+  three public intake and ingress cases passed on `fcd8063f`.
+- 133, `7eaa6c80` and `b47cf0cc`. The previous CI run matched two debit
+  links and Vite lost a port before startup. Both inventory checks now
+  follow the confirmation to the 3.69 debit. The two receivable checks
+  and port reservation test also passed. The port is released just
+  before Vite binds, so another process can still race that handoff.
+- Independent review moved from 8/10 to 9/10 after the corrections.
+  Verify physical touch, customer check-in scanning and interrupted access
+  acceptance before closing the customer journeys.
