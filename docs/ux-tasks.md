@@ -1072,3 +1072,11 @@ blocking findings require another pass.
   and generated journeys verified one reservation, no repeat confirmation
   after the write and original-key replay after a pre-write interruption.
   The independent reviewer cleared the simulated-retry concern.
+
+## Invitation recovery and safe verification
+
+135. After 134, interrupt customer acceptance after the server writes.
+     Explain uncertain access in both languages and offer My bookings.
+     Keep unrelated access separate. Test both app profiles.
+136. Isolate pre-push verification from inherited Git settings.
+     Exercise disposable repositories and verify the parent stays intact.
