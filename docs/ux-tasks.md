@@ -1324,3 +1324,19 @@ Both reviewers rated tasks 163–164 at 10/10 for that path.
      currency values and labeled dates. Keep the original audit data
      available. Never infer a historical currency scale. Verify both
      profiles, long values, keyboard visibility and narrow reflow.
+172. After 168, review paid and partially paid records in Spanish.
+     Use the same translated status throughout. Omit cancellation
+     from the uncertain-result summary when unavailable.
+173. After 171, replace repeated Details in finance breadcrumbs with
+     localized module and record names. Keep identifiers private and
+     parent permissions intact in the starter and main application.
+
+### Follow-up evidence
+
+At `c897d6f3`, the integrated accessibility smoke passed the keyboard,
+320px reflow and accessibility tree checks. Both board profiles passed
+the below-fold move, dismissal, stale response and success checks.
+Six receivable journeys passed across the two profiles. Both reviewers
+rated board and balance/history 10/10 for these paths. Correction review
+scored 8/10 and 9/10 before task 172. A generated screenshot exposed
+the repeated breadcrumb label in 173.
