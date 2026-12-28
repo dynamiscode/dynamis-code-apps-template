@@ -468,3 +468,19 @@ switches and a failed list refresh still need browser evidence for task 38.
 72. After 71, apply the same clarity checks to sale, correction, cost and
     consumption forms. Preserve optional receipt and evidence fields. Test
     changing payment choice after review, long names and decimal precision.
+
+## Inventory and generated app evidence
+
+- Task 61, `50b1d46e`. Purchase, consumption, correction and sale browser
+  checks passed in the main app and generated Inventory. Closing a panel
+  keeps the draft while its item remains mounted. Reload recovery is open.
+- Tasks 63 and 64, `4d3f561c`, `dc43fdfe` and `6d9725b3`. Standalone
+  builds and typechecks passed for Minimal, Full and Finance. Finance had
+  21 errors before these fixes. Browser checks covered reminder validation,
+  client attestation retry and denial, booking follow-ups and receipts.
+  Sending a verification code remains untested.
+- Task 70, `b333a0a8`. Chromium showed visible empty and filled fields
+  in Inventory at 390px and 1366px in light and dark themes. Verified
+  focus and invalid states. Disabled styling was simulated. Report filters
+  and generated app visuals still need independent checks. Settings uses
+  composed controls. Group sessions use a separate bordered field style.
