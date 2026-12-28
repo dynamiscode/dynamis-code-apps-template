@@ -316,6 +316,7 @@ for (const app of ['generated-full', 'root']) {
           await page.goto(`${settings}/webhooks`)
           const link = page.locator('a[id^="delivery-"]')
           await link.press('Enter')
+          await page.waitForURL('**/deliveries')
           await table.getByText(es ? 'Crear cliente' : 'Create client').waitFor()
           deliveries = page.url()
           assert.match(await table.innerText(), /custom\.unknown/)
