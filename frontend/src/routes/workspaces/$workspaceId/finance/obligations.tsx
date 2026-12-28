@@ -103,6 +103,22 @@ function ObligationsPage() {
     return item && <Link className="py-2 text-sm underline" href={item.href}>{item.label}</Link>
   }
   const collections = !search.cutoff && search.kind === 'receivables'
+  useEffect(() => {
+    if (search.cutoff || collections) return
+    const key = location.pathname + location.search
+    const frame = requestAnimationFrame(() => {
+      let source
+      try {
+        source = sessionStorage.getItem(key)
+        sessionStorage.removeItem(key)
+      } catch { return }
+      if (!source) return
+      const target = document.querySelector<HTMLElement>(`[data-pending-source="${CSS.escape(source)}"]`) ?? document.getElementById('pending-title')
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [workspaceId, search.kind, search.cutoff, collections])
   const t = (en: string, es: string) => locale === 'es' ? es : en
   const base = `/workspaces/${encodeURIComponent(workspaceId)}/finance`
   const date = result.status === 'ok' ? result.data.cutoff : search.cutoff ?? ''
@@ -187,7 +203,7 @@ function ObligationsPage() {
   const scheduledIndex = upcomingColumns.findIndex((column) => column.key === 'scheduled')
 
   return <div className="space-y-6">
-    <h1 className="text-2xl font-bold">{search.cutoff?t('Obligations at cutoff', 'Obligaciones a la fecha de corte'):t('Pending','Pendientes')}</h1>
+    <h1 id="pending-title" tabIndex={-1} className="text-2xl font-bold">{search.cutoff?t('Obligations at cutoff', 'Obligaciones a la fecha de corte'):t('Pending','Pendientes')}</h1>
     {search.cutoff?<Link className="underline" href={base+'/obligations'}>{t('Current tasks','Pendientes actuales')}</Link>:<>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <label>{t('Show','Mostrar')}{' '}
@@ -210,7 +226,7 @@ function ObligationsPage() {
         const items=due.filter(item=>item.when===key)
         if (!items.length) return null
         return <section key={key}><h2 className="text-lg font-semibold">{title} ({items.length})</h2>
-          <ul>{items.map((item,i)=><li key={i}><Link className="flex flex-wrap justify-between gap-2 border-b py-3 underline" href={base+'/'+item.section+'/'+encodeURIComponent(item.id)+'?obligationsKind='+(search.kind ?? 'all')}>
+          <ul>{items.map((item,i)=><li key={i}><Link data-pending-source={item.section+'/'+item.id} className="flex flex-wrap justify-between gap-2 border-b py-3 underline" href={base+'/'+item.section+'/'+encodeURIComponent(item.id)+'?obligationsKind='+(search.kind ?? 'all')}>
             <span>{item.date} · {kinds[item.section]} · {item.name}</span>
             <span className="tabular-nums">{!item.date&&t('Balance · ','Saldo · ')}{formatExactMinor(item.amount,item.decimals,locale)} {item.currency}</span>
           </Link></li>)}</ul></section>

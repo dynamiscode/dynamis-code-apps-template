@@ -3094,6 +3094,16 @@ for (const app of ['root', 'generated-finance']) {
         const reportPath = `${base}/obligations`
         const bills = `${reportPath}?kind=payables`
         const pending = page.getByRole('link', { name: 'Back to pending', exact: true })
+        async function keyboardReturn(target) {
+          await hydrated(page, 'a[href$="/obligations?kind=payables"]')
+          await pending.press('Enter')
+          await page.waitForURL(bills)
+          await page.waitForFunction(element => document.activeElement === element, await target.elementHandle(), { timeout: 5000 })
+          assert.ok(await target.evaluate(element => {
+            const rect = element.getBoundingClientRect()
+            return rect.top >= document.querySelector('.activity-navigation').getBoundingClientRect().bottom && rect.bottom <= innerHeight
+          }), 'Pending return target hidden under navigation or outside viewport')
+        }
         if (app === 'root') {
           await go(page, bills)
           await page.locator(`a[href*="/payables/${bill1Id}"]`).first().click()
@@ -3108,8 +3118,7 @@ for (const app of ['root', 'generated-finance']) {
           await memberPage.getByRole('link', { name: 'Back to pending' }).click()
           await memberPage.waitForURL(bills)
           await memberContext.clearCookies()
-          await pending.click()
-          await page.waitForURL(bills)
+          await keyboardReturn(page.locator(`a[href*="/payables/${bill1Id}"]`).first())
           for (const suffix of ['', '?obligationsKind=https%3A%2F%2Fexample.invalid']) {
             await go(page, `${base}/payables/${bill1Id}${suffix}`)
             assert.equal(await pending.count(), 0)
@@ -3240,9 +3249,7 @@ for (const app of ['root', 'generated-finance']) {
           const secondBill = page.locator('a[href*="/payables/' + bill2.json().id + '"]')
           await secondBill.first().click()
           await payBill('180.00', '2024-12-03')
-          await pending.click()
-          await page.waitForURL(bills)
-          await page.getByRole('heading', { name: 'Pending', exact: true }).waitFor()
+          await keyboardReturn(page.getByRole('heading', { name: 'Pending', exact: true }))
           assert.equal(await secondBill.count(), 0)
 
           const cards = `${reportPath}?kind=cards`

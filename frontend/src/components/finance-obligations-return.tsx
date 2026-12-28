@@ -1,3 +1,4 @@
+import { useParams } from '@tanstack/react-router'
 import { z } from 'zod'
 import { FinanceReportReturn } from './finance-report-return'
 
@@ -20,9 +21,15 @@ export function detailQuery(search: ObligationsContext & { positionAsOf?: string
 }
 
 export function ObligationsReturn({ workspaceId, search, locale }: { workspaceId: string; search: ObligationsContext; locale: string }) {
+  const { payableId, cardId, debtId } = useParams({ strict: false })
   if (search.obligationsKind && !search.obligationsCutoff) {
     const filter = search.obligationsKind === 'all' ? '' : `?kind=${search.obligationsKind}`
-    return <a href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/obligations${filter}`}>{locale === 'es' ? 'Volver a pendientes' : 'Back to pending'}</a>
+    const href = `/workspaces/${encodeURIComponent(workspaceId)}/finance/obligations${filter}`
+    const source = payableId ? 'payables/' + payableId : cardId ? 'cards/' + cardId : 'debts/' + debtId
+    return <a href={href} onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      try { sessionStorage.setItem(href, source) } catch { /* Storage may be disabled. */ }
+    }}>{locale === 'es' ? 'Volver a pendientes' : 'Back to pending'}</a>
   }
   if (!search.obligationsCutoff && !search.reportReturn) return null
   const query = new URLSearchParams({ cutoff: search.obligationsCutoff ?? '' })
