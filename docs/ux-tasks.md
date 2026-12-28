@@ -1015,3 +1015,11 @@ blocking findings require another pass.
      Move focus deliberately. Never persist or echo an invitation code in
      the URL. Verify a customer can find their booking and cannot enter
      staff pages. Check English and Spanish and a grants-only starter.
+129. After 125, Back from a move review should reopen the original
+     destination list with the choice retained. Do not offer confirmation
+     for a full or stale session. Preserve the original request identity
+     on an uncertain response. Check a second reservation separately.
+130. After 126, change consent on the server after a visitor has entered
+     details. Verify a visible explanation, revised statement, unchecked
+     consent and retained contact draft. Count the final stored records
+     and verify the accepted version in both profiles.
