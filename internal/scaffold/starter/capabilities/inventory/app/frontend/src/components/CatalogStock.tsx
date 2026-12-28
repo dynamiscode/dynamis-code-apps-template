@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { buttonVariants } from './ui/button'
-import { FIELD_CLASS } from '../lib/app-form'
+import { NATIVE_FIELD_CLASS as FIELD_CLASS } from '../lib/app-form'
 import { formLabelClass, headingSectionClass } from '../lib/table-classes'
 import { goToLogin } from '../lib/auth-redirects'
 import { loadStock, enableStock, reviewStockAdjustment, adjustStock, type StockView, type StockAdjustmentReview } from '../server/stock'

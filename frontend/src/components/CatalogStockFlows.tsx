@@ -1,7 +1,7 @@
 import { ReviewActions, ReviewDetails } from './TaskReview'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { buttonVariants } from './ui/button'
-import { FIELD_CLASS } from '../lib/app-form'
+import { NATIVE_FIELD_CLASS as FIELD_CLASS } from '../lib/app-form'
 import { goToLogin } from '../lib/auth-redirects'
 import { settingsPageHref } from '../settings/hrefs'
 import { loadPurchaseContext, reviewPurchase, confirmPurchase, type PurchaseContext, type PurchaseDraft, type PurchaseReview } from '../server/purchase'

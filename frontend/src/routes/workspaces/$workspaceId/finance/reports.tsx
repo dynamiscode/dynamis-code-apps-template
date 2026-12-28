@@ -12,7 +12,7 @@ import { ResponsiveRow, ResponsiveTable } from '../../../../components/Responsiv
 import { buttonVariants } from '../../../../components/ui/button'
 import { DeferredSection } from '../../../../components/DeferredSection'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
-import { FIELD_CLASS } from '../../../../lib/app-form'
+import { NATIVE_FIELD_CLASS } from '../../../../lib/app-form'
 import { formLabelClass } from '../../../../lib/table-classes'
 import { InternalLink as Link } from './-internal-link'
 
@@ -201,7 +201,7 @@ function ReportsPage() {
     if (next > 1) params.set('page', String(next))
     return `${base}?${params}`
   }
-  const field = `${FIELD_CLASS}`
+  const field = NATIVE_FIELD_CLASS
   const orderOptions = (() => {
     switch (report) {
       case 'payments': return [['date_asc', t('Date ascending', 'Fecha ascendente')], ['date_desc', t('Date descending', 'Fecha descendente')], ['amount_desc', t('Amount descending', 'Importe descendente')], ['amount_asc', t('Amount ascending', 'Importe ascendente')], ['source_asc', t('Source ascending', 'Origen ascendente')]]
