@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useMatch, useMatchRoute, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, useLocation, useMatchRoute, useMatches, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useIsMutating } from '@tanstack/react-query'
 import { useShortcut } from '@ui-sdk/react/shortcuts'
 import { buttonVariants } from './ui/button'
@@ -38,6 +38,10 @@ import type { ShellContext, ShellWorkspace } from '../server/private-ui-types'
 import { signOutCurrentSession } from '../server/sessions'
 
 const LABELS = createLabels({
+    client: 'Client', engagement: 'Engagement', file: 'File', versions: 'Version history', copy: 'Copy', details: 'Details',
+    reviewCase: 'Review case', resolve: 'Resolve case', preferences: 'Communication preferences', followUps: 'Follow-ups',
+    allowances: 'Workspace allowances', grants: 'Customer grants', deliveries: 'Deliveries',
+    board: 'Board', result: 'Result', webhook: 'Webhook', verify: 'Verification', bookings: 'My bookings', recoverable: 'Recoverable workspaces',
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
     overview: 'Overview', work: 'Work', business: 'Business', configure: 'Configure',
@@ -52,6 +56,10 @@ const LABELS = createLabels({
     email: 'Email', currencies: 'Currencies', intake: 'Intake', managed: 'Managed workspaces',
     askAI: 'Ask AI', ai: 'AI preferences', conversations: 'Conversations',
   }, {
+    client: 'Cliente', engagement: 'Compromiso', file: 'Archivo', versions: 'Historial de versiones', copy: 'Copiar', details: 'Detalles',
+    reviewCase: 'Caso de revisión', resolve: 'Resolver caso', preferences: 'Preferencias de comunicación', followUps: 'Seguimientos',
+    allowances: 'Cupos de espacios', grants: 'Permisos de clientes', deliveries: 'Entregas',
+    board: 'Tablero', result: 'Resultado', webhook: 'Webhook', verify: 'Verificación', bookings: 'Mis reservas', recoverable: 'Espacios recuperables',
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
     overview: 'Resumen', work: 'Trabajo', business: 'Negocios', configure: 'Configuración',
@@ -67,10 +75,12 @@ const LABELS = createLabels({
     askAI: 'Preguntar a IA', ai: 'Preferencias de IA', conversations: 'Conversaciones',
   })
 
-// Segment -> label key, derived from the en label keys (URL segments are
-// single lowercase words); `managed-workspaces` is the only alias.
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
+  $clientId: 'client', $engagementId: 'engagement', $fileId: 'file', $caseId: 'reviewCase', $roleId: 'role',
+  $targetId: 'workspace', $webhookId: 'webhook', $token: 'verify', actions: 'actionQueue', 'my-bookings': 'bookings',
+  'workspace-allowances': 'allowances', 'customer-grants': 'grants',
+  'communication-preferences': 'preferences', 'follow-ups': 'followUps',
   'managed-workspaces': 'managed',
 {{if .Clients}}  'review-cases': 'reviewCases',
 {{end}}
@@ -125,28 +135,58 @@ function NavList({ links, onSelect }: { links: readonly { href: string; label: s
   return <>{links.map((link) => <NavLink key={link.href} href={link.href} exact={link.exact} onClick={onSelect} active={Boolean(link.active)} shortcut={link.shortcut} icon={link.icon}>{link.label}</NavLink>)}</>
 }
 function Breadcrumbs({ shell, labels, pathname }: { shell: ShellContext; labels: Record<string, string>; pathname: string }) {
-  const roleMatch = useMatch({ from: '/workspaces/$workspaceId/settings/roles/$roleId', shouldThrow: false })
+  const { routesByPath } = useRouter()
+  const leaf = useMatches().at(-1)
   const locale = shell.user.locale === 'es' ? 'es' : 'en'
   const current = shell.currentWorkspace
   const crumbs: { label: string; href?: string }[] = []
-  if (current) crumbs.push({ label: current.name, href: workspacePath(current.id) })
+  const workspace = current && pathname.startsWith(workspacePath(current.id) + '/')
+  if (current && (workspace || pathname === workspacePath(current.id))) crumbs.push({ label: current.name, href: workspacePath(current.id) })
   else crumbs.push({ label: labels.home!, href: '/' })
+
+  // Only use the active route's successful loader. Never humanize a URL parameter.
+  const recordName = () => {
+    if (!leaf || leaf.status !== 'success') return
+    switch (leaf.routeId) {
+      case '/workspaces/$workspaceId/clients/$clientId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.client.displayName
+      case '/workspaces/$workspaceId/clients/$clientId_/communication-preferences':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.preferences.client.displayName
+      case '/workspaces/$workspaceId/clients/$clientId_/messages/new':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.compose.client.displayName
+      case '/workspaces/$workspaceId/engagements/$engagementId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.engagement.name
+      case '/workspaces/$workspaceId/files/$fileId/versions':
+      case '/workspaces/$workspaceId/files/$fileId/copy':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.name
+      case '/workspaces/$workspaceId/settings/roles/$roleId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.role?.name
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/connections':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/features':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/grants':
+      case '/workspaces/$workspaceId/settings/managed-workspaces/$targetId/limits':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.targetName
+    }
+  }
+
   const segments = pathname.split('/').filter(Boolean)
-  // Drop leading "workspaces/{id}" — the workspace crumb already names it.
-  const rest = segments[0] === 'workspaces' ? segments.slice(2) : segments
-  let href = segments[0] === 'workspaces' ? workspacePath(Number(segments[1])) : ''
-  rest.forEach((segment, i) => {
-    href = `${href}/${segment}`
-    const key = segment === 'actions' && rest[0] === 'engagements' && i === 1 ? 'actionQueue' : SEGMENT_LABEL[segment]
-    const isRoleDetail = i === 2 && rest[0] === 'settings' && rest[1] === 'roles'
-    const roleName = roleMatch?.loaderData?.status === 'ok' ? roleMatch.loaderData.context.role?.name : undefined
-    const settingsLabel = rest[0] === 'settings' && i >= 1
+  const pattern = leaf?.routeId.replaceAll('_/', '/').split('/').filter(Boolean) ?? []
+  const start = pattern[0] === 'workspaces' && pattern[1] === '$workspaceId' ? 2 : 0
+  pattern.forEach((segment, i) => {
+    if (i < start) return
+    const last = i === pattern.length - 1
+    const route = '/' + pattern.slice(0, i + 1).join('/')
+    const parent = !last && !route.includes('$token') && Object.hasOwn(routesByPath, route)
+    const dynamic = segment.startsWith('$')
+    if (!last && !parent && !['$targetId', '$fileId', '$webhookId'].includes(segment)) return
+    const href = '/' + segments.slice(0, i + 1).join('/')
+    const key = SEGMENT_LABEL[segment]
+    const settingsLabel = pattern[start] === 'settings' && i > start
       ? (settingsPageForPath(href)?.label[locale] ?? settingsScopeForPath(href)?.label[locale])
       : undefined
-    const label = isRoleDetail
-      ? (segment === 'new' ? labels.newRole : roleName || labels.role)
-      : settingsLabel ?? (key ? labels[key] : undefined) ?? segment.replace(/-/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-    crumbs.push({ label: label!, href: i === rest.length - 1 ? undefined : href })
+    const label = segment === '$roleId' && segments[i] === 'new' ? labels.newRole
+      : (dynamic && recordName()) || settingsLabel || (key && labels[key]) || labels.details
+    crumbs.push({ label: label!, href: parent ? href : undefined })
   })
   return (
     <nav aria-label={labels.breadcrumb} className="mb-2 max-w-full text-sm">

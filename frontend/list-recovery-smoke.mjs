@@ -9,6 +9,8 @@ const base = origin + '/workspaces/' + id
 const { browser, page } = await launch()
 // Both lists keep the saved views button disabled until hydration.
 const readyViews = page.locator('button[aria-controls="list-view-panel"]:enabled')
+const trail = page.getByRole('navigation', { name: 'Breadcrumb' })
+const current = trail.locator('[aria-current="page"]')
 try {
   await page.goto(origin + '/login')
   await signIn(page, 'owner@table.invalid', 'table-fixture-password')
@@ -36,6 +38,7 @@ try {
           await entry.click()
           const back = page.getByRole('link', { name: 'Back to clients' })
           await back.waitFor()
+          assert.equal(await current.innerText(), 'Fixture client 01')
           assert.equal(new URL(page.url()).searchParams.get('list'), query || 'all=1')
           await back.click()
           await page.waitForURL(expected)
@@ -59,6 +62,8 @@ try {
       await page.getByText('Version history', { exact: true }).click()
       const back = page.getByRole('link', { name: 'Back to files' })
       await back.waitFor()
+      assert.equal(await current.innerText(), 'Version history')
+      assert.equal(await trail.getByRole('link', { name: 'fixture-report.txt' }).getAttribute('href'), new URL(page.url()).pathname.replace(/\/versions$/, ''))
       if (named) await back.click()
       else await page.goBack()
       await page.waitForURL(files)
@@ -81,6 +86,9 @@ try {
       await page.getByRole('button', { name: 'Full table' }).click()
       await columns.waitFor()
     }
+    await page.goto(base + '/settings/authorities/intake-email')
+    assert.equal(await current.innerText(), 'Intake email delivery')
+    assert.deepEqual(await trail.getByRole('link').allTextContents(), ['Table fixture', 'Settings'])
     await page.goto(base + '/scheduling')
     await page.getByRole('button', { name: 'Create resource' }).waitFor()
   }
