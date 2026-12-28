@@ -499,15 +499,11 @@ function WorkspaceAISettingsContent({ routeWorkspaceId, activeTab, onTabChange, 
   if (data.status !== 'ok') {
     return <InvalidIdScreen title={labels.denied} body={labels.deniedBody} />
   }
-  const { data: skillsData } = useSuspenseQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
-  const { data: exceptionsData } = useSuspenseQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
   return (
     <WorkspaceAISettingsEditor
       key={routeWorkspaceId}
       routeWorkspaceId={routeWorkspaceId}
       initialSettings={data.settings}
-      initialSkills={skillsData.status === 'ok' ? skillsData.skills : null}
-      initialExceptions={exceptionsData.status === 'ok' ? exceptionsData.exceptions : null}
       initialColumns={initialColumns}
       csrf={data.csrf ?? ''}
       activeTab={activeTab}
@@ -569,7 +565,11 @@ function equivalentRoleGrants(left: AIRoleGrant[], right: AIRoleGrant[]) {
   return left.length === right.length && left.every((grant, index) => grant.role === right[index]?.role && grant.granted === right[index]?.granted)
 }
 
-function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialSkills, initialExceptions, initialColumns, csrf, activeTab, onTabChange }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialSkills: WorkspaceAISkills | null; initialExceptions: WorkspaceAIExceptions | null; initialColumns: AIColumnPrefs; csrf: string; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
+function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialColumns, csrf, activeTab, onTabChange }: { routeWorkspaceId: number; initialSettings: WorkspaceAISettings; initialColumns: AIColumnPrefs; csrf: string; activeTab: AISettingsTab; onTabChange: (tab: AISettingsTab) => void }) {
+  const skills = useSuspenseQuery(workspaceAISkillsOptions({ workspaceId: routeWorkspaceId }))
+  const exceptions = useSuspenseQuery(workspaceAIExceptionsOptions({ workspaceId: routeWorkspaceId }))
+  const initialSkills = skills.data.status === 'ok' ? skills.data.skills : null
+  const initialExceptions = exceptions.data.status === 'ok' ? exceptions.data.exceptions : null
   const labels = useLabels(ALL_LABELS)
   const locale = useLocale()
   const queryClient = useQueryClient()
@@ -603,7 +603,13 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const [confirmAutoOpen, setConfirmAutoOpen] = useState(false)
   const [confirmUnrestrictedOpen, setConfirmUnrestrictedOpen] = useState(false)
   const [skillsStatus, setSkillsStatus] = useState<AIDraftStatus>('clean')
+  useEffect(() => {
+    if (!initialSkills) setSkillsStatus('clean')
+  }, [initialSkills])
   const [exceptionsStatus, setExceptionsStatus] = useState<AIDraftStatus>('clean')
+  useEffect(() => {
+    if (!initialExceptions) setExceptionsStatus('clean')
+  }, [initialExceptions])
   const [refreshRequested, setRefreshRequested] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<AISaveDraft | null>(null)
   const [pendingFlags, setPendingFlags] = useState({ revoke: false, auto: false, unrestricted: false })
@@ -697,7 +703,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
     const firstKey = Object.keys(fields).find((key) => key in FIELD_ERROR_TABS)
     if (!firstKey) return
     onTabChange(FIELD_ERROR_TABS[firstKey])
-    const targetId = FIELD_ERROR_IDS[firstKey]
+    const targetId = FIELD_ERROR_TABS[firstKey] === 'access' ? 'ai-access-errors' : FIELD_ERROR_IDS[firstKey]
     if (!targetId) return
     requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(targetId)?.focus()))
   }
@@ -1205,6 +1211,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
   const stagedComplete = setupMissing.length === 0 && parsedUserRate !== null && parsedWorkspaceRate !== null && parsedMaxOutput !== null
   const effectiveMemberCount = savedMembers.filter((member) => member.effective).length
   const activeConfigTab = activeTab === 'overview' || activeTab === 'access' || activeTab === 'budget'
+  const accessErrors = Object.keys(fieldErrors).filter(key => FIELD_ERROR_TABS[key] === 'access').map(key => fieldErrors[key])
   const tabErrorCounts = Object.keys(fieldErrors).reduce<Partial<Record<AISettingsTab, number>>>((counts, key) => {
     const tab = FIELD_ERROR_TABS[key]
     if (tab) counts[tab] = (counts[tab] ?? 0) + 1
@@ -1529,6 +1536,11 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
               <TabsContent value="access" keepMounted className="pt-4">
                 <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-access-heading">
                   <h2 id="ai-access-heading" className={headingSectionClass}>{labels.tabAccess}</h2>
+                  {accessErrors.length > 0 ? (
+                    <Alert id="ai-access-errors" role="alert" tabIndex={-1} variant="destructive">
+                      {accessErrors.join(' ')}
+                    </Alert>
+                  ) : null}
                   <p id="ai-access-help" className="mt-2 max-w-3xl text-sm text-muted-foreground">{labels.accessHelp}</p>
                   <Collapsible className="mt-2" trigger={labels.howModesWork} triggerClassName="min-h-11 w-auto justify-start px-0 py-0 font-medium hover:bg-transparent" panelClassName="mt-2 max-w-3xl text-sm text-muted-foreground">
                     <p>{labels.autoModesHelp}</p>
@@ -1693,12 +1705,6 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
                       </tbody>
                     </table>
                   </div>
-                  {fieldErrors.roleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.roleGrants}</p> : null}
-                  {fieldErrors.memberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.memberGrants}</p> : null}
-                  {fieldErrors.autoRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoRoleGrants}</p> : null}
-                  {fieldErrors.autoMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.autoMemberGrants}</p> : null}
-                  {fieldErrors.unrestrictedRoleGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedRoleGrants}</p> : null}
-                  {fieldErrors.unrestrictedMemberGrants ? <p role="alert" className="mt-2 text-sm text-destructive">{fieldErrors.unrestrictedMemberGrants}</p> : null}
                 </section>
               </TabsContent>
 
@@ -1902,15 +1908,17 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialS
         </TabsContent>
 
         <TabsContent value="skills" keepMounted className="pt-4">
+          {skills.isRefetchError && initialSkills ? <Alert role="status">{labels.skillsUnavailable}</Alert> : null}
           {initialSkills ? (
-            <WorkspaceAISkillsEditor onStatusChange={setSkillsStatus} routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} initialColumns={initialColumns['ai.skills'] ?? null} csrf={csrf} />
+            <WorkspaceAISkillsEditor onStatusChange={setSkillsStatus} routeWorkspaceId={routeWorkspaceId} initialSkills={initialSkills} initialColumns={initialColumns['ai.skills'] ?? null} csrf={skills.isRefetchError ? '' : csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.skillsUnavailable}</span></Alert>
           )}
         </TabsContent>
         <TabsContent value="exceptions" keepMounted className="pt-4">
+          {exceptions.isRefetchError && initialExceptions ? <Alert role="status">{labels.exceptionsUnavailable}</Alert> : null}
           {initialExceptions ? (
-            <WorkspaceAIExceptionsEditor onStatusChange={setExceptionsStatus} routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} initialActionColumns={initialColumns['ai.eligible_actions'] ?? null} initialGrantColumns={initialColumns['ai.grants'] ?? null} csrf={csrf} />
+            <WorkspaceAIExceptionsEditor onStatusChange={setExceptionsStatus} routeWorkspaceId={routeWorkspaceId} initialExceptions={initialExceptions} initialActionColumns={initialColumns['ai.eligible_actions'] ?? null} initialGrantColumns={initialColumns['ai.grants'] ?? null} csrf={exceptions.isRefetchError ? '' : csrf} />
           ) : (
             <Alert role="status" className="min-w-0"><span>{labels.exceptionsUnavailable}</span></Alert>
           )}

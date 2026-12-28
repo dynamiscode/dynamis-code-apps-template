@@ -35,7 +35,7 @@ export const workspaceAISkillsOptions = (query) => ({
   queryFn: async () => ({ status: 'ok', skills: null, csrf: 'csrf' }),
 })
 export const saveWorkspaceAISettings = async () => ({ status: 422, settings: null, problem: {
-  code: 'ai-settings-invalid', fields: { apiKey: 'Invalid key', model: 'Invalid model', models: 'Check pricing' },
+  code: 'ai-settings-invalid', fields: read().fields ?? { apiKey: 'Invalid key', model: 'Invalid model', models: 'Check pricing' },
 } })
 export const enableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
 export const disableWorkspaceAISettings = async () => ({ status: 500, settings: null, problem: null })
@@ -61,6 +61,11 @@ export const setAIModelEnabled = async () => ({ status: 500, result: null, probl
 `
 
 const queryMocks = `
+import { useSyncExternalStore } from "react"
+const listeners = new Set()
+let version = 0
+window.__refresh = () => { version++; listeners.forEach(listener => listener()) }
+const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 export const useQueryClient = () => ({
   fetchQuery: async () => {
     window.__fetches = (window.__fetches || 0) + 1
@@ -69,7 +74,13 @@ export const useQueryClient = () => ({
   invalidateQueries: async () => {},
   cancelQueries: async () => {},
 })
-export const useSuspenseQuery = () => ({ data: { status: 'ok', csrf: 'csrf', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: window.__fixture.skills, exceptions: window.__fixture.initialExceptions } })
+export const useSuspenseQuery = ({ queryKey: [key] }) => {
+  useSyncExternalStore(subscribe, () => version)
+  return {
+    isRefetchError: window.__fixture.failed && key !== 'workspace-ai-settings',
+    data: { status: window.__fixture[key] ?? 'ok', csrf: 'csrf', settings: { status: 'disabled', workspaceMonthlyBudgetCents: 500, userMonthlyBudgetCents: 200 }, skills: window.__fixture.skills, exceptions: window.__fixture.initialExceptions },
+  }
+}
 `
 
 const routerMocks = `
@@ -214,7 +225,7 @@ import { Route, WorkspaceAIExceptionsEditor } from ${JSON.stringify(`/@fs${compo
 const home = createRoute({ getParentRoute: () => root, path: '/', component: () => 'Home' })
 const router = createRouter({ routeTree: root.addChildren([Route, home]), basepath: '/ai-exceptions-test' })
 window.__leave = () => { void router.navigate({ to: '/' }) }
-window.__refresh = () => router.invalidate()
+window.__invalidate = () => router.invalidate()
 createRoot(document.getElementById('root')).render(
   window.__locale ? React.createElement(RouterProvider, { router }) : React.createElement(WorkspaceAIExceptionsEditor, {
     routeWorkspaceId: 1,
@@ -280,6 +291,10 @@ createRoot(document.getElementById('root')).render(
       assert.match(await tabs.nth(2).innerText(), /2/)
       await tabs.nth(2).click()
       assert.equal(await page.locator('#ai-model-errors').innerText(), 'Check pricing Invalid model')
+      await tabs.nth(4).click()
+      await page.evaluate(() => { window.__fixture.fields = { unrestrictedMemberGrants: 'Check members', roleGrants: 'Check roles' } })
+      await page.getByRole('button', { name: locale === 'es' ? 'Guardar cambios' : 'Save changes', exact: true }).click()
+      assert.equal(await page.locator('#ai-access-errors:focus').innerText({ timeout: 4000 }), 'Check members Check roles')
       await page.close()
     }
     const mixed = await browser.newPage({ viewport: VIEWPORT })
@@ -293,7 +308,16 @@ createRoot(document.getElementById('root')).render(
     await exception.check()
     await mixed.getByRole('tab', { name: 'Skills' }).click()
     await mixed.locator('#ai-skill-summary').check()
-    await mixed.getByRole('button', { name: 'Save skills' }).click()
+    const saveSkills = mixed.getByRole('button', { name: 'Save skills' })
+    await mixed.evaluate(() => { window.__fixture.failed = true; return window.__refresh() })
+    assert.ok(await saveSkills.isDisabled())
+    assert.ok(await mixed.locator('#ai-skill-summary').isChecked())
+    await mixed.getByRole('tab', { name: 'Exceptions' }).click()
+    assert.ok(await exception.isChecked())
+    assert.ok(await mixed.getByRole('button', { name: 'Review exception changes' }).isDisabled())
+    await mixed.getByRole('tab', { name: 'Skills' }).click()
+    await mixed.evaluate(() => { window.__fixture.failed = false; return window.__refresh() })
+    await saveSkills.click()
     await mixed.waitForFunction(() => Boolean(window.__finishSave))
     await mixed.evaluate(() => window.__leave())
     const discard = mixed.getByRole('button', { name: 'Discard and leave' })
@@ -308,7 +332,7 @@ createRoot(document.getElementById('root')).render(
     assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
     await mixed.evaluate(() => {
       window.__fixture.initialExceptions = { ...window.__fixture.initialExceptions, revision: 2 }
-      return window.__refresh()
+      return window.__invalidate()
     })
     await mixed.goBack()
     await exception.waitFor()
@@ -320,6 +344,11 @@ createRoot(document.getElementById('root')).render(
     await exception.waitFor()
     assert.equal(await exception.isChecked(), false)
     assert.equal(await mixed.evaluate(() => window.__saveCalls), undefined)
+    await exception.check()
+    await mixed.evaluate(() => { window.__fixture['workspace-ai-exceptions'] = 'denied'; return window.__refresh() })
+    await exception.waitFor({ state: 'detached' })
+    await mixed.evaluate(() => window.__leave())
+    await mixed.getByText('Home', { exact: true }).waitFor()
     await mixed.close()
 
     const stale = await browser.newPage({ viewport: VIEWPORT })
