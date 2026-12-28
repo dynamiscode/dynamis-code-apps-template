@@ -1196,3 +1196,8 @@ an explicit hidden-column run remain pending.
   a 360px viewport to 399px. The shared editor now wraps the name.
   Open checks include write-only access, expired sign-in and a failed
   verification read. The smoke test at `e61b31a9` predates the wrap fix.
+
+150. After 149, announce stage moves only when the stated change has
+     occurred. Check keyboard and pointer paths. Canceling a proposed
+     group change must leave no success message. Preserve immediate
+     feedback for local setup edits and announce saved changes in Settings.
