@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expect } from 'playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -242,6 +243,9 @@ createRoot(document.getElementById('root')).render(
       await row.waitFor({ timeout: 5000 })
       const risk = locale === 'es' ? 'Acción de alto riesgo (destructiva)' : 'High-risk action (destructive)'
       assert.ok((await row.innerText()).includes(risk))
+      const state = locale === 'es' ? 'No activada' : 'Not enabled'
+      const control = row.getByRole('checkbox', { name: `Delete a custom-field choice option: ${state}`, exact: true })
+      await expect(control).toHaveAccessibleDescription(`${locale === 'es' ? 'Riesgo' : 'Risk'}: ${risk}`)
       assert.equal((await row.innerText()).includes(action), false)
       await row.locator('summary').click()
       assert.ok((await row.locator('details').innerText()).includes(action))

@@ -2247,6 +2247,8 @@ export function WorkspaceAIExceptionsEditor({ onStatusChange, routeWorkspaceId, 
                       <label htmlFor={`ai-exception-action-${action.action}`} className="flex min-h-11 items-center gap-2">
                         <Checkbox
                           id={`ai-exception-action-${action.action}`}
+                          aria-label={`${action.title}: ${status}`}
+                          aria-description={`${labels.exceptionsRisk}: ${risk}`}
                           checked={checked}
                           disabled={busy}
                           onCheckedChange={(value) => toggleAction(action.action, value === true)}
