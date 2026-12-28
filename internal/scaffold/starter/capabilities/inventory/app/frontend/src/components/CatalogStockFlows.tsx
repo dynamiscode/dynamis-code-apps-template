@@ -441,8 +441,12 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
       if ('context' in loaded) {
         setContext(loaded.context)
         if (!correction) {
-          const selected = loaded.context.item.prices[0]
-          setDraft(current => ({ ...current, priceId: current.priceId || selected?.id || '', agreedPrice: current.agreedPrice || selected?.amount || '', currency: selected?.currency || '' }))
+          const prices = loaded.context.item.prices
+          const selected = draft.priceId ? prices.find(price => price.id === draft.priceId) : prices[0]
+          const unchanged = selected && selected.currency === draft.currency && selected.mode === price?.mode && selected.amount === price.amount
+          setDraft({ ...draft, priceId: selected?.id ?? draft.priceId, agreedPrice: unchanged ? draft.agreedPrice : selected?.amount ?? '', currency: selected?.currency ?? '', recordReceipt: draft.recordReceipt && !!loaded.context.history.canReceipt })
+          setError(null)
+          setErrorField(undefined)
         }
       } else if (loaded.status === 401) goToLogin(basePath)
       else setLoadError(loaded.message)
@@ -452,11 +456,15 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
   useEffect(() => { void load() }, [])
 
   const update = <K extends keyof SaleDraft>(key: K, value: SaleDraft[K]) => setDraft(current => ({ ...current, [key]: value }))
+  const price = context?.item.prices.find(item => item.id === draft.priceId)
+  const zero = /^0+(?:\.0+)?$/.test(draft.agreedPrice.trim())
+  const receiptSelected = draft.recordReceipt && !zero
+  const submission = receiptSelected ? draft : { ...draft, recordReceipt: false, accountId: '', paymentMethod: '', supportReference: '' }
   async function submitReview() {
     if (busy) return
     setError(null); setErrorField(undefined); setBusy(true)
     try {
-      const outcome = await reviewSale({ data: { workspaceId, entryId, correction, draft, csrf, locale: es ? 'es' : 'en' } })
+      const outcome = await reviewSale({ data: { workspaceId, entryId, correction, draft: submission, csrf, locale: es ? 'es' : 'en' } })
       if ('review' in outcome) { setReview(outcome.review); setStage('review'); return }
       if (outcome.status === 401) { goToLogin(basePath); return }
       setError(outcome.message); setErrorField(outcome.field)
@@ -469,7 +477,7 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
     const key = operationKey || newKey()
     if (!operationKey) setOperationKey(key)
     try {
-      const outcome = await confirmSale({ data: { workspaceId, entryId, correction, saleId: saleId ?? '', csrf, draft, meta: review.meta, operationKey: key, locale: es ? 'es' : 'en' } })
+      const outcome = await confirmSale({ data: { workspaceId, entryId, correction, saleId: saleId ?? '', csrf, draft: submission, meta: review.meta, operationKey: key, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.ok && outcome.sale) { setConfirmed(outcome.sale); setStage('success'); onChanged(); return }
       if (outcome.unknown || stage === 'unknown') { setStage('unknown'); setError(outcome.message ?? null); return }
@@ -518,31 +526,42 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
   </PanelShell>
   const current = context.stock
   const canReceipt = !correction && context.history.canReceipt === true
-  const receiptSelected = draft.recordReceipt
-  const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.variant} — {price.amount ?? t('Manual price', 'Precio manual')} {price.currency}</option>)
+  const accounts = context.accounts.filter(account => account.currency === draft.currency)
+  const missingOptions = !accounts.length || !context.methods.length
+  const prices = context.item.prices.map(price => <option key={price.id} value={price.id}>{price.variant} — {price.mode === 'manual' ? t('Manual price', 'Precio manual') : `${t('Fixed', 'Fijo')} ${price.amount}`} {price.currency}</option>)
   return <PanelShell discard={discard} title={title} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
     <p>{t('Current quantity', 'Cantidad actual')}: {current.quantity} {current.unit}</p>
-    {correction && context.original ? <p>{t('Original sale', 'Venta original')}: {context.original.quantity} {current.unit} — {context.original.effectiveOn}</p> : <p>{t('The listed price is a starting value. Enter the agreed price. Unpaid sales do not create a receipt.', 'El precio de catálogo es un valor inicial. Introduce el precio acordado. Las ventas sin cobro no crean recibo.')}</p>}
+    {correction && context.original ? <p>{t('Original sale', 'Venta original')}: {context.original.quantity} {current.unit} — {context.original.effectiveOn}</p> : null}
     {!correction && !canReceipt ? <p role="status">{t('Immediate receipt is unavailable for your permissions or workspace setup. You can still record an unpaid sale.', 'El recibo inmediato no está disponible por tus permisos o la configuración del espacio. Aún puedes registrar una venta sin cobro.')}</p> : null}
     <fieldset disabled={busy} className="min-w-0">
-    <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
+    <form className="grid grid-cols-1 gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
       {correction ? null : <>
-        <label className="grid min-w-0 gap-1 font-medium">{t('Catalog price', 'Precio de catálogo')}<select id="priceId" name="priceId" required className={FIELD_CLASS} value={draft.priceId} onChange={(event) => update('priceId', event.target.value)}>{prices}</select></label>
+        <label className="grid grid-cols-1 min-w-0 gap-1 font-medium">{t('Catalog price', 'Precio de catálogo')}<select id="priceId" name="priceId" required className={`${FIELD_CLASS} min-w-0 truncate`} value={draft.priceId} onChange={(event) => {
+          const selected = context.item.prices.find(item => item.id === event.target.value)
+          if (!selected) return
+          setDraft({ ...draft, priceId: selected.id, agreedPrice: selected.amount ?? '', currency: selected.currency })
+          setError(null)
+        }}>{!price && <option disabled value={draft.priceId}>{t('Price unavailable. Select another price.', 'Precio no disponible. Elige otro precio.')}</option>}{prices}</select></label>
+        {price && price.variant.length > 20 && <p className="min-w-0 break-all">{price.variant}</p>}
+        <button type="button" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Refresh options', 'Actualizar opciones')}</button>
         <label className="grid min-w-0 gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} id="quantity" name="quantity" type="number" required min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
-        <label className="grid min-w-0 gap-1 font-medium">{t('Agreed unit price', 'Precio unitario acordado')}<input className={FIELD_CLASS} id="agreedPrice" name="agreedPrice" type="text" required inputMode="decimal" value={draft.agreedPrice} onChange={(event) => update('agreedPrice', event.target.value)} /></label>
-        <p>{t('Only owners and admins can change a fixed price, and a reason is required.', 'Solo los propietarios y administradores pueden cambiar un precio fijo y deben indicar un motivo.')}</p>
+        <label className="grid min-w-0 gap-1 font-medium">{t('Agreed unit price', 'Precio unitario acordado')} {draft.currency}<input disabled={!price} readOnly={price?.mode === 'fixed' && !context.history.canCorrect} className={FIELD_CLASS} id="agreedPrice" name="agreedPrice" type="text" required inputMode="decimal" value={draft.agreedPrice} onChange={(event) => update('agreedPrice', event.target.value)} /></label>
+        {price?.mode === 'fixed' && <p>{t('Only owners and admins can change a fixed price, and a reason is required.', 'Solo los propietarios y administradores pueden cambiar un precio fijo y deben indicar un motivo.')}</p>}
       </>}
       <label className="grid min-w-0 gap-1 font-medium">{t('Effective date', 'Fecha efectiva')}<input className={FIELD_CLASS} id="effectiveOn" name="effectiveOn" type="date" required value={draft.effectiveOn} onChange={(event) => update('effectiveOn', event.target.value)} /></label>
       <label className="grid min-w-0 gap-1 font-medium">{correction ? t('Reason', 'Motivo') : t('Reason for a backdated sale or fixed-price override', 'Motivo de venta con fecha anterior o cambio de precio fijo')}<input className={FIELD_CLASS} id="reason" name="reason" type="text" maxLength={1000} required={correction} value={draft.reason} onChange={(event) => update('reason', event.target.value)} /></label>
-      {canReceipt ? <fieldset className="grid gap-3"><legend className="font-semibold">{t('Payment', 'Pago')}</legend>
-        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="recordReceipt" value="1" checked={receiptSelected} onChange={(event) => update('recordReceipt', event.target.checked)} /> {t('Record immediate receipt', 'Registrar recibo inmediato')}</label>
-        <p>{t('Leave unchecked to record an unpaid sale. No receipt is created for an unpaid sale.', 'Déjalo desmarcado para registrar una venta sin cobro. No se crea ningún recibo para una venta sin cobro.')}</p>
-        {context.accounts.length ? <label className="grid min-w-0 gap-1 font-medium">{t('Receipt account', 'Cuenta de recibo')}<select id="accountId" name="accountId" className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !context.accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{context.accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}</select></label> : <p>{t('No active accounts are available.', 'No hay cuentas activas disponibles.')}{context.canCreateAccount ? <> <a className="text-primary underline underline-offset-4" href={`${basePath.split('?')[0].replace(/\/catalog$/, '')}/finance/accounts/new`} target="_blank" rel="noopener">{t('Create a receipt account', 'Crear cuenta de recibo')}</a>. {t('Opens in a new tab. Return and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve y actualiza las opciones para conservar el borrador.')}</> : <> {t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree una y actualiza las opciones.')}</>}</p>}
+      {canReceipt && zero && <p role="status">{t('A zero-value sale creates no receipt.', 'Una venta de valor cero no genera recibo.')}</p>}
+      {canReceipt && !zero && price ? <fieldset className="grid min-w-0 gap-3"><legend className="font-semibold">{t('Payment', 'Pago')}</legend>
+        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="recordReceipt" value="0" checked={!receiptSelected} onChange={() => update('recordReceipt', false)} /> {t('Unpaid sale (no receipt)', 'Venta sin cobro (sin recibo)')}</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="radio" name="recordReceipt" value="1" checked={receiptSelected} onChange={(event) => update('recordReceipt', event.target.checked)} /> {t('Record immediate receipt', 'Registrar recibo inmediato')}</label>
+        {receiptSelected && <>
+        {accounts.length ? <label className="grid min-w-0 gap-1 font-medium">{t('Receipt account', 'Cuenta de recibo')}<select id="accountId" name="accountId" className={FIELD_CLASS} value={draft.accountId} onChange={(event) => update('accountId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.accountId && !accounts.some(item => item.id === draft.accountId) ? <option value={draft.accountId}>{t('Unavailable', 'No disponible')}: {draft.accountId}</option> : null}{accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency})</option>)}</select></label> : <p>{t('No active accounts in this currency.', 'No hay cuentas activas en esta moneda.')}{context.canCreateAccount ? <> <a className="text-primary underline underline-offset-4" href={`${basePath.split('?')[0].replace(/\/catalog$/, '')}/finance/accounts/new`} target="_blank" rel="noopener">{t('Create a receipt account', 'Crear cuenta de recibo')}</a>. {t('Opens in a new tab. Return and refresh the options to keep your draft.', 'Se abre en una pestaña nueva. Vuelve y actualiza las opciones para conservar el borrador.')}</> : <> {t('Ask someone with permission to create one, then refresh the options.', 'Pide a una persona con permiso que cree una y actualiza las opciones.')}</>}</p>}
         {context.methods.length ? <label className="grid min-w-0 gap-1 font-medium">{t('Payment method', 'Método de pago')}<select id="paymentMethod" name="paymentMethod" className={FIELD_CLASS} value={draft.paymentMethod} onChange={(event) => update('paymentMethod', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.paymentMethod && !context.methods.some(item => item.id === draft.paymentMethod) ? <option value={draft.paymentMethod}>{t('Unavailable', 'No disponible')}: {draft.paymentMethod}</option> : null}{context.methods.map(method => <option key={method.id} value={method.id}>{method.name}</option>)}</select></label> : <p>{t('No enabled payment methods are available.', 'No hay métodos de pago habilitados disponibles.')}</p>}
         <label className="grid min-w-0 gap-1 font-medium">{t('Support reference (optional)', 'Referencia de respaldo (opcional)')}<input className={FIELD_CLASS} id="supportReference" name="supportReference" type="text" maxLength={1000} value={draft.supportReference} onChange={(event) => update('supportReference', event.target.value)} /></label>
+        </>}
       </fieldset> : null}
-      <button type="submit" value={correction ? 'sale-correction-review' : 'sale-review'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
+      <button type="submit" value={correction ? 'sale-correction-review' : 'sale-review'} disabled={busy || (!correction && (!price || (receiptSelected && missingOptions)))} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
     </form>
     </fieldset>
   </PanelShell>
