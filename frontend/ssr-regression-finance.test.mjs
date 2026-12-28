@@ -205,6 +205,92 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
 }
 
 for (const app of ['root', 'generated-finance']) {
+  test(`SSR interrupted creation ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = workspaceId(db)
+      const base = `${origin}/workspaces/${workspace}/finance`
+      run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
+      const [admin, setup] = await openPage(1280, 900)
+      try {
+        await signIn(setup, origin)
+        await go(setup, `${base}/suppliers/new`)
+        await setup.locator('#supplier-name').fill('Oak supplier')
+        await setup.locator('form:has(#supplier-name) button[type="submit"]').click()
+        await setup.getByText('Supplier saved.').first().waitFor()
+        await createAccount(setup, origin, workspace, { name: 'Till', amount: '100.00', date: '2020-01-01' })
+      } finally {
+        await admin.close()
+      }
+      const [context, page] = await openPage(360, 812)
+      try {
+        const grants = ['workspace:read', 'payables:read', 'payables:create', 'finance_accounts:read', 'finance_accounts:create', 'suppliers:read', 'currencies:read', 'expense_categories:read'].map(Permission => ({ Permission }))
+        setGrants(db, workspace, grants)
+        await page.route('**/*', route => requestAllowed(route, origin))
+        await signIn(page, origin, member)
+        for (const bill of [true, false]) {
+          setGrants(db, workspace, grants)
+          const list = bill ? 'payables' : 'expected-expenses'
+          const reference = bill ? 'OAK-123' : 'Rent forecast'
+          const start = `${base}/${list}/new${bill ? '?filter=paid' : ''}`
+          await go(page, start)
+          await hydrated(page, '#supplierId')
+          await page.locator('#supplierId').selectOption({ label: 'Oak supplier' })
+          await page.locator('#amount').fill('50.00')
+          await page.locator('#currency').selectOption('USD')
+          await page.locator('#dueOn').fill('2020-02-01')
+          if (bill) {
+            await page.locator('[name=documentNumber]').fill(reference)
+            await page.locator('#categoryId').selectOption({ label: 'Materials' })
+            await page.locator('#effectiveOn').fill('2020-01-01')
+            await page.locator('#reason').fill('Historical bill')
+          } else {
+            await page.locator('#concept').fill(reference)
+            await page.getByRole('button', { name: 'Review forecast' }).click()
+            await page.getByRole('heading', { name: 'Review before confirming' }).waitFor()
+          }
+          let writes = 0
+          const interrupt = async route => {
+            if (route.request().method() !== 'POST') return route.continue()
+            writes++
+            await route.fetch()
+            await route.abort()
+          }
+          await page.route('**/*', interrupt)
+          await page.getByRole('button', { name: bill ? 'Save bill' : 'Confirm', exact: true }).click()
+          await page.getByRole('heading', { name: 'Result unknown' }).waitFor()
+          for (const width of [360, 1280]) {
+            await page.setViewportSize({ width, height: 812 })
+            await assertNoOverflow(page, `${list} recovery at ${width}`)
+            if (process.env.RECOVERY_SCREENSHOTS) await page.screenshot({ path: `${process.env.RECOVERY_SCREENSHOTS}/${app}-${list}-${width}.png`, fullPage: true })
+          }
+          const details = await page.locator('main').innerText()
+          for (const value of ['Oak supplier', reference, '50.00', 'USD', '2020-02-01']) assert.ok(details.includes(value), details)
+          const back = page.getByRole('link', { name: bill ? 'Back to payables' : 'Back to expected expenses' })
+          if (bill) assert.match(await back.getAttribute('href'), /filter=paid/)
+          setGrants(db, workspace, grants.filter(g => g.Permission !== 'payables:create'))
+          const popup = page.waitForEvent('popup')
+          await page.getByRole('link', { name: bill ? /Check all bills/ : /Check forecast/ }).click()
+          const check = await popup
+          await check.getByText(reference, { exact: false }).first().waitFor()
+          assert.equal(await check.getByRole('link', { name: bill ? 'Record a supplier bill' : 'Plan an expense' }).count(), 0)
+          await check.close()
+          assert.equal(writes, 1)
+          await page.unroute('**/*', interrupt)
+          if (bill) {
+            setGrants(db, workspace, grants)
+            await go(page, start)
+            await hydrated(page, '#supplierId')
+            await page.locator('#supplierId').selectOption({ label: 'Oak supplier' })
+            await page.locator('[name=documentNumber]').fill(reference.toLowerCase())
+            await page.getByText('Possible duplicate').waitFor()
+          }
+        }
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR provider refund journey ${app}`, { timeout: 900_000 }, async () => {
     const proxyPort = await port()
     const providerFailure = { value: '' }

@@ -8,7 +8,7 @@ import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
 import { DeferredSection } from '../../../../../components/DeferredSection'
-import { Button } from '../../../../../components/ui/button'
+import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { controlClass, focusRingClass } from '../../../../../components/ui/class-names'
 import { InternalLink as Link } from '../-internal-link'
@@ -55,7 +55,7 @@ function Page() {
   const [added, setAdded] = useState<{ id: string; name: string }[]>([])
   const [supplierUnknown, setSupplierUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [unknown, setUnknown] = useState<{ message: string; details: PayableDetailRow[] } | null>(null)
+  const [unknown, setUnknown] = useState<PayableDetailRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const alertRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (error || unknown) alertRef.current?.focus() }, [error, unknown])
@@ -81,16 +81,24 @@ function Page() {
     } catch { setSupplierUnknown(true) }
     finally { setBusy(false) }
   }
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault()
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     if (busy) return
+    const supplier = event.currentTarget.querySelector<HTMLSelectElement>('#supplierId')?.selectedOptions[0]?.text
+    const submitted = [
+      { label: t('Supplier', 'Proveedor'), value: supplier ?? values.supplierId },
+      { label: t('Document number', 'Número de documento'), value: values.documentNumber || '—' },
+      { label: t('Amount', 'Importe'), value: `${values.amount} ${values.currency}` },
+      { label: t('Effective date', 'Fecha efectiva'), value: values.effectiveOn },
+      { label: t('Due date', 'Vencimiento'), value: values.dueOn },
+    ]
     setError(null); setUnknown(null); setBusy(true)
     try {
       const outcome = await submitPayable({ data: { workspaceId: Number(workspaceId), csrf: result.csrf ?? '', locale: es ? 'es' : 'en', action: 'create', step: 'confirm', operationKey: result.operationKey, values } })
       if (outcome.status === 'saved') {
         void navigate({ to: '/workspaces/$workspaceId/finance/payables/$payableId', params: { workspaceId, payableId: outcome.id }, search: { filter, saved: '1' } })
       } else if (outcome.status === 'unknown') {
-        setUnknown({ message: outcome.message, details: outcome.details })
+        setUnknown(submitted)
       } else if (outcome.status === 'edit') {
         setValues(outcome.values); setError(outcome.message)
       } else if (outcome.status === 'signed-out') {
@@ -101,13 +109,13 @@ function Page() {
         setError(t('Check the details and try again.', 'Revisa los datos e inténtalo de nuevo.'))
       }
     } catch {
-      setUnknown({ message: '', details: [] })
+      setUnknown(submitted)
     } finally { setBusy(false) }
   }
   if (unknown) return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link><h1>{t('Result unknown', 'Resultado desconocido')}</h1>
     <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Check the bill list before continuing. No new request will be sent.', 'Verifica la lista de facturas antes de continuar. No se reenviará la operación.')}</div>
-    <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
-    <Button type="button" onClick={() => window.location.assign(`${base}?filter=all`)}>{t('Check bills','Verificar facturas')}</Button>
+    <dl className="grid gap-3 break-words">{unknown.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+    <a className={buttonVariants({ className: 'min-h-11' })} href={`${base}?filter=all`} target="_blank" rel="noopener">{t('Check all bills (new tab)', 'Ver todas las facturas (otra pestaña)')}</a>
   </div>
   return <div className="max-w-xl space-y-6"><Link href={back}>{t('Back to payables', 'Volver a cuentas por pagar')}</Link><h1>{t('Record supplier bill', 'Registrar factura del proveedor')}</h1><p>{t('A bill records an expense on its effective date. It does not record a payment.', 'La factura registra un gasto en su fecha efectiva. No registra un pago.')}</p>
     {error && <div ref={alertRef} tabIndex={-1} role="alert" id="payable-error" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{error}</div>}
