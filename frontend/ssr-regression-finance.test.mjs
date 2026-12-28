@@ -2027,7 +2027,8 @@ for (const app of ['root', 'generated-finance']) {
         if (process.env.DCS476_UX_EVIDENCE) await page.screenshot({ path: `${process.env.DCS476_UX_EVIDENCE}/dcs476-${app}-review-light.png`, fullPage: true })
         await page.locator('button[value="confirm"]').click()
         await wait(page, `document.body.textContent.includes('CN-layout') && document.body.textContent.includes('Pending review')`, 'pending credit missing')
-        await complete(page, 'payable styles not ready')
+        await page.locator('form:has(input[name="kind"][value="creditCorrection"]) button[type="submit"]').waitFor({ state: 'visible' })
+        await page.waitForLoadState('load')
         if (app === 'root') await page.getByText('Correct or cancel bill', { exact: true }).click()
         await page.setViewportSize({ width: 390, height: 844 })
         for (const scheme of ['light', 'dark']) {
