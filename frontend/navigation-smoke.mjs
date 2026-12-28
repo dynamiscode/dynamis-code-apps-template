@@ -69,6 +69,16 @@ for (const role of ['owner', 'member']) {
         continue
       }
       assert.equal(await nav.locator('a').count(), 3)
+      await open('/engagements/actions')
+      await page.evaluate(() => window.scrollTo(0, 550))
+      await page.waitForFunction(() => {
+        const activity = document.querySelector('.activity-navigation')
+        const header = document.querySelector('header')
+        const offset = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
+        return activity.getBoundingClientRect().top >= offset &&
+          parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) >= offset + activity.offsetHeight
+      })
+      assert.equal(await nav.locator('a').last().getAttribute('aria-current'), 'page')
       await open('/engagements?q=fixture')
       await nav.getByText('Board', { exact: true }).click()
       await page.waitForURL(workspace + '/engagements/board*')
@@ -106,6 +116,16 @@ for (const role of ['owner', 'member']) {
         }), 'source anchors must clear the sticky navigation')
         await page.keyboard.press('Escape')
         assert.equal(await nav.locator('summary:focus').count(), 1)
+        await directory.press('Enter')
+        const choices = nav.locator('details a')
+        for (const target of await choices.all()) {
+          await page.keyboard.press('Tab')
+          assert.ok(await target.evaluate(el => el === document.activeElement))
+        }
+        await page.keyboard.press('Escape')
+        await directory.click()
+        await page.waitForFunction(() => document.querySelector('.section-links').scrollTop === 0)
+        await page.keyboard.press('Escape')
         await page.keyboard.press('Tab')
         assert.equal(await record.evaluate(el => el === document.activeElement), true)
       }

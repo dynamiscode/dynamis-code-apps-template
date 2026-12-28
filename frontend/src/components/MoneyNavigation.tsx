@@ -198,20 +198,20 @@ export function ActivityNavigation({
   useEffect(() => {
     const header = document.querySelector('header')
     const nav = menu.current
-    if (!money || !header || !nav) return
+    if (!header || !nav) return
     const style = document.documentElement.style
     const observer = new ResizeObserver(() => {
-      style.setProperty('--money-header-height', header.offsetHeight + 'px')
-      style.setProperty('--money-nav-height', nav.offsetHeight + 'px')
+      style.setProperty('--activity-header-height', header.offsetHeight + 'px')
+      style.setProperty('--activity-nav-height', nav.offsetHeight + 'px')
     })
     observer.observe(header)
     observer.observe(nav)
     return () => {
       observer.disconnect()
-      style.removeProperty('--money-header-height')
-      style.removeProperty('--money-nav-height')
+      style.removeProperty('--activity-header-height')
+      style.removeProperty('--activity-nav-height')
     }
-  }, [!!money])
+  }, [])
   useEffect(() => {
     const close = (event: Event) => {
       menu.current?.querySelectorAll('details[open]').forEach(detail => {
@@ -242,7 +242,9 @@ export function ActivityNavigation({
   )
   const showRecord = money && (money.actions.length > 0 || money.settlements.length > 0) && !/\/finance\/(accounts|payables|receivables)\/[^/]+$/.test(pathname)
   const dropdown = (label: string, groups: ReturnType<typeof moneyLinks>['groups']) => (
-    <details name="money-menu" onKeyDown={event => {
+    <details name="money-menu" onToggle={event => {
+      if (event.currentTarget.open) event.currentTarget.querySelector('.section-links')?.scrollTo(0, 0)
+    }} onKeyDown={event => {
       if (event.key === 'Escape') {
         event.currentTarget.open = false
         event.currentTarget.querySelector('summary')?.focus()
