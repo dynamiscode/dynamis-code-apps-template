@@ -600,7 +600,10 @@ function EngagementForm({ workspaceIdNum, loaderData, params, search, onCreated,
       {canCreateClient && <NewClientDialog
         open={newClientOpen}
         parentDraft={{ dirty, labels, key: draft.key, on401: () => draft.resume({ ...form.state.values, nested: true }), redirecting: draft.redirecting, clear: draft.clear }}
-        onClose={() => setNewClientOpen(false)}
+        onClose={() => {
+          draft.finishClient(form.state.values.clientId)
+          setNewClientOpen(false)
+        }}
         workspaceId={workspaceId}
         csrf={csrf}
         returnTo={`${engagementsPath}/new`}

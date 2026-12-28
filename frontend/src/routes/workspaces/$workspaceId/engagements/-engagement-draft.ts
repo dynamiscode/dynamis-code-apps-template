@@ -11,7 +11,8 @@ export function engagementEntry(workspaceId: number, search: Entry) {
   if (search.q) query.set('q', search.q)
   if (search.page) query.set('page', String(search.page))
   const path = `/workspaces/${workspaceId}/engagements/new`
-  return query.size && path.length + query.toString().length < 2048 ? `${path}?${query}` : path
+  const target = query.size ? `${path}?${query}` : path
+  return target.length <= 2048 ? target : '/'
 }
 
 type Draft = { name: string; notes: string; stageId: string; clientId: string; quickName?: string; nested?: boolean }
@@ -22,7 +23,7 @@ export function useEngagementDraft(
   apply: (draft: Draft, client: NewEngagementClientOption | undefined, stageId: string) => void,
 ) {
   const target = engagementEntry(workspaceId, entry)
-  const key = actor && context ? `engagement-draft:${actor}:${target}` : null
+  const key = actor && context && target !== '/' ? `engagement-draft:${actor}:${target}` : null
   const [restored, setRestored] = useState(false)
   const [redirecting, setRedirecting] = useState(false)
   const [checking, setChecking] = useState(false)
@@ -39,6 +40,16 @@ export function useEngagementDraft(
         sessionStorage.removeItem(key + ':client')
       } catch { /* Storage unavailable. */ }
     }
+  }
+
+  function finishClient(clientId: string) {
+    if (!key || !restored) return
+    try {
+      const saved = sessionStorage.getItem(key)
+      if (!saved) return
+      const { name, notes, stageId } = JSON.parse(saved)
+      sessionStorage.setItem(key, JSON.stringify({ name, notes, stageId, clientId }))
+    } catch { clear() }
   }
 
   function resume(draft: Draft) {
@@ -82,5 +93,5 @@ export function useEngagementDraft(
     return () => { cancelled = true }
   }, [key])
 
-  return { key, clear, resume, restored, redirecting, checking }
+  return { key, clear, finishClient, resume, restored, redirecting, checking }
 }

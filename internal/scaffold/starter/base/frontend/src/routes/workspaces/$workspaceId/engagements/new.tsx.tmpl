@@ -323,6 +323,7 @@ function EngagementForm({ data, params, search = {}, onClose, onCreated, cancelR
       const outcome = await createNewClient({ data: { workspaceId, csrf, body: { displayName, email: '', phone: '', notes: '' } } })
       if ((outcome.status === 201 || outcome.status === 200) && outcome.result?.client.id) {
         const client = outcome.result.client
+        draft.finishClient(client.id)
         setPicker((current) => ({ ...current, clients: [{ id: client.id, displayName: client.displayName }, ...current.clients], total: current.total + 1 }))
         setSelectedClient({ id: client.id, displayName: client.displayName })
         setClientId(client.id)
