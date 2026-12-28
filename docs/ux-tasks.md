@@ -1178,3 +1178,21 @@ an explicit hidden-column run remain pending.
 149. After 145–148, review the app and starter with long stage names,
      narrow layouts, keyboard and both languages. Exercise denial,
      alternate entries, missing stages, stale data and return paths.
+
+### Engagement evidence
+
+- 145, `f683311f`. English desktop and Spanish mobile owners could
+  reach archived stages with no active stages. The move dialog received
+  focus. Escape returned to the stage row. History preserved setup edits.
+- 146, `b99e4445` and `e61b31a9`. Cancel previously dropped a draft.
+  Browser Back also left a discarded starter panel open. Both profiles
+  passed dismissal, Keep editing, discard and saving into a filtered
+  list. The main app used a nested dialog and the starter an inline form.
+- 147–148, `e5b1f8ea` and `dd43cf71`. Two flows retained separate drafts.
+  The root browser lost a request before the write, then lost a response
+  after commit. The client verified the saved sequence. A second owner
+  tab retained a conflicting draft and stopped offering a blind retry.
+- 149, `3d744813`. A long Spanish stage name in the live region widened
+  a 360px viewport to 399px. The shared editor now wraps the name.
+  Open checks include write-only access, expired sign-in and a failed
+  verification read. The smoke test at `e61b31a9` predates the wrap fix.
