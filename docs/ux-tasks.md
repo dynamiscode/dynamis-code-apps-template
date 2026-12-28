@@ -733,6 +733,16 @@ switches and a failed list refresh still need browser evidence for task 38.
     pushing the list down one row per selection. Name the action that clears
     selection. Test a large amount, an empty selection, opposite directions,
     a voided entry, mixed currencies, layout changes and page changes.
+99. After 98, the 1280px transaction capture shows client names underneath
+    the pinned Voided status. The last column is data, not a fixed action.
+    Apply pinning only to actual selection and identifier columns. Test with
+    selection on and off, user resizing, reordered and hidden columns,
+    horizontal scroll and narrow comparison. Verify no text overlaps or
+    disappears beneath a transparent pinned cell. Keep sort controls usable.
+100. After 95, reproduce the intermittent Back to clients timeout after
+     clearing an empty search and reloading. Exercise both default and
+     explicit sort and limit, preserve the named return and make the
+     regression check wait for the actual interactive state.
 
 ## Account and record evidence
 
