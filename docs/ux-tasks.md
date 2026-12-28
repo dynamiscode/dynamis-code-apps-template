@@ -1153,3 +1153,28 @@ This estimate is provisional until browser verification.
 144. After 142, identify each exception by action and visible state in
      the accessible name. Announce risk even with the risk column hidden.
      Check English and Spanish in the main and generated routes.
+
+At `cde3fce3` both reviewers cleared their findings on 143 and 144.
+The action exposes its name, state and risk directly. Browser harnesses
+exercised failed refresh and access denial. Physical screen readers and
+an explicit hidden-column run remain pending.
+
+## Engagements and stages
+
+145. No dependencies. Reach archived stages even when no active stages
+     remain. Keep setup accessible. Focus the move confirmation, name
+     what changes and return to its trigger on cancellation.
+146. No dependencies. Preserve an unsaved engagement when closing its
+     panel. Try Cancel, Escape, outside click, Close, route changes and
+     nested client creation. Keep editing preserves the draft. Successful
+     creation keeps the filtered list. Check a write-only creator's exit.
+147. After 145 and 146, edit two stage flows. Switching flows must
+     preserve both drafts. Make discard match its stated scope. Restore
+     the originating page after sign-in and expose only useful onward
+     actions from Settings, the list and the creation page.
+148. After 147, interrupt stage configuration before and after a write.
+     Check server state before retry. Distinguish stale stages from a
+     successful matching configuration and preserve unsaved input.
+149. After 145–148, review the app and starter with long stage names,
+     narrow layouts, keyboard and both languages. Exercise denial,
+     alternate entries, missing stages, stale data and return paths.
