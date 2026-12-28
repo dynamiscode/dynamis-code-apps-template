@@ -38,7 +38,8 @@ type transactionService interface {
 	UserDisplayNames(ctx context.Context, ids []identity.UserID) (map[identity.UserID]string, error)
 	ListSetup(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, request transactions.ListSetupRequest) (transactions.ListSetup, error)
 	Create(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, input transactions.Input) (transactions.Entry, error)
-	CreateCommitted(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, key string) (bool, error)
+	CheckCreate(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, key string) (transactions.CreateReceipt, error)
+	CancelCreate(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, key string) (transactions.CreateReceipt, error)
 	Void(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, reason, kind string) (transactions.Entry, error)
 	Update(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, entryID transactions.EntryID, input transactions.UpdateInput) (transactions.Entry, error)
 }
@@ -568,21 +569,22 @@ func (h *Handler) transactionsListContext(w http.ResponseWriter, r *http.Request
 var createRequestID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 type createTransactionRequestJSON struct {
-	CheckOnly       bool   `json:"checkOnly"`
-	RequestID       string `json:"requestId"`
-	Description     string `json:"description"`
-	Direction       string `json:"direction"`
-	Amount          string `json:"amount"`
-	AmountMode      string `json:"amountMode"`
-	AmountLocale    string `json:"amountLocale"`
-	Currency        string `json:"currency"`
-	PaymentMethod   string `json:"paymentMethod"`
-	OccurredOn      string `json:"occurredOn"`
-	ClientID        string `json:"clientId"`
-	CategoryID      string `json:"categoryId"`
-	Note            string `json:"note"`
-	ReplacesEntryID string `json:"replacesEntryId"`
-	RefundOfEntryID string `json:"refundOfEntryId"`
+	CancelIfUncommitted bool   `json:"cancelIfUncommitted"`
+	CheckOnly           bool   `json:"checkOnly"`
+	RequestID           string `json:"requestId"`
+	Description         string `json:"description"`
+	Direction           string `json:"direction"`
+	Amount              string `json:"amount"`
+	AmountMode          string `json:"amountMode"`
+	AmountLocale        string `json:"amountLocale"`
+	Currency            string `json:"currency"`
+	PaymentMethod       string `json:"paymentMethod"`
+	OccurredOn          string `json:"occurredOn"`
+	ClientID            string `json:"clientId"`
+	CategoryID          string `json:"categoryId"`
+	Note                string `json:"note"`
+	ReplacesEntryID     string `json:"replacesEntryId"`
+	RefundOfEntryID     string `json:"refundOfEntryId"`
 }
 
 func decodeCreateBody(r io.Reader) (createTransactionRequestJSON, error) {
@@ -591,19 +593,35 @@ func decodeCreateBody(r io.Reader) (createTransactionRequestJSON, error) {
 	if err != nil {
 		return body, err
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		return body, err
+	fields := make(map[string]bool)
+	keys := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := keys.Token(); err != nil || token != json.Delim('{') {
+		return body, transactions.ErrInvalidInput
+	}
+	for keys.More() {
+		token, err := keys.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || fields[key] {
+			return body, transactions.ErrInvalidInput
+		}
+		fields[key] = true
+		var value json.RawMessage
+		if err := keys.Decode(&value); err != nil {
+			return body, err
+		}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil {
 		return body, err
 	}
-	_, keyed := fields["requestId"]
-	_, check := fields["checkOnly"]
+	if _, err := decoder.Token(); err != io.EOF {
+		return body, transactions.ErrInvalidInput
+	}
+	keyed := fields["requestId"]
 	if keyed != (body.RequestID != "") || keyed && !createRequestID.MatchString(body.RequestID) ||
-		check != body.CheckOnly || check && (!keyed || len(fields) != 2) {
+		fields["checkOnly"] != body.CheckOnly || fields["cancelIfUncommitted"] != body.CancelIfUncommitted ||
+		(body.CheckOnly || body.CancelIfUncommitted) && (!keyed || len(fields) != 2) {
 		return body, transactions.ErrInvalidInput
 	}
 	return body, nil
@@ -662,13 +680,17 @@ func (h *Handler) createTransaction(w http.ResponseWriter, r *http.Request) {
 		h.txnError(w, r, transactions.ErrInvalidInput)
 		return
 	}
-	if body.CheckOnly {
-		committed, err := h.transactions.CreateCommitted(r.Context(), principal, workspaceID, body.RequestID)
+	if body.CheckOnly || body.CancelIfUncommitted {
+		resolve := h.transactions.CheckCreate
+		if body.CancelIfUncommitted {
+			resolve = h.transactions.CancelCreate
+		}
+		receipt, err := resolve(r.Context(), principal, workspaceID, body.RequestID)
 		if err != nil {
 			h.txnError(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusCreated, map[string]bool{"ok": true, "committed": committed})
+		writeJSON(w, http.StatusCreated, map[string]bool{"ok": true, "committed": receipt.Committed, "canceled": receipt.Canceled})
 		return
 	}
 	currencyCode := strings.ToUpper(strings.TrimSpace(body.Currency))

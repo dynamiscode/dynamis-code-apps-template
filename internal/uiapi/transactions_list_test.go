@@ -794,10 +794,30 @@ func TestTransactionsCreateVoidUpdateField(t *testing.T) {
 
 func TestTransactionReceiptValidation(t *testing.T) {
 	const key = `"requestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"`
-	for _, invalid := range []string{`{"checkOnly":true}`, `{` + key + `,"checkOnly":false}`, `{` + key + `,"checkOnly":true,"note":""}`, `{"requestId":""}`, `{"requestId":"bad"}`} {
+	for _, invalid := range []string{
+		`{"checkOnly":true}`, `{` + key + `,"checkOnly":false}`, `{` + key + `,"checkOnly":true,"note":""}`, `{"requestId":""}`, `{"requestId":"bad"}`,
+		`{"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":false}`, `{` + key + `,"cancelIfUncommitted":null}`,
+		`{` + key + `,"cancelIfUncommitted":true,"checkOnly":true}`, `{` + key + `,"cancelIfUncommitted":true,"amount":"1"}`,
+		`{` + key + `,"cancelIfUncommitted":false,"cancelIfUncommitted":true}`, `{` + key + `,"cancelIfUncommitted":true} {}`,
+	} {
 		if _, err := decodeCreateBody(strings.NewReader(invalid)); err == nil {
 			t.Fatalf("accepted %s", invalid)
 		}
+	}
+}
+
+func TestTransactionReceiptCancellation(t *testing.T) {
+	f := newTxnListFixture(t)
+	const key = `"requestId":"740a726b-77a4-43ed-a7f1-fd6c94dd0e9a"`
+	for _, operation := range []string{"cancelIfUncommitted", "cancelIfUncommitted", "checkOnly"} {
+		rec := f.request(http.MethodPost, f.path(""), `{`+key+`,"`+operation+`":true}`, f.secret, f.csrf)
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"canceled":true`) || !strings.Contains(rec.Body.String(), `"committed":false`) {
+			t.Fatalf("%s: %d %s", operation, rec.Code, rec.Body.String())
+		}
+	}
+	rec := f.request(http.MethodPost, f.path(""), `{`+key+`,"description":"Sale","direction":"in","amount":"1","amountMode":"minor","currency":"USD","paymentMethod":"cash"}`, f.secret, f.csrf)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("late create: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

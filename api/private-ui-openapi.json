@@ -3495,11 +3495,33 @@
         ],
         "type": "object"
       },
+      "CancelTransactionRequest": {
+        "additionalProperties": false,
+        "description": "Permanently block creation for this request ID unless already committed. Never voids an entry.",
+        "properties": {
+          "cancelIfUncommitted": {
+            "const": true,
+            "type": "boolean"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/TransactionRequestID"
+          }
+        },
+        "required": [
+          "cancelIfUncommitted",
+          "requestId"
+        ],
+        "type": "object"
+      },
       "CheckTransactionResult": {
         "additionalProperties": false,
         "properties": {
+          "canceled": {
+            "description": "True when creation is permanently blocked for this request ID.",
+            "type": "boolean"
+          },
           "committed": {
-            "description": "False means unknown. A request may still be in flight.",
+            "description": "True when recorded. Both flags false means unknown, possible only for a check.",
             "type": "boolean"
           },
           "ok": {
@@ -3508,6 +3530,7 @@
           }
         },
         "required": [
+          "canceled",
           "committed",
           "ok"
         ],
@@ -39041,6 +39064,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/CheckTransactionRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CancelTransactionRequest"
                   }
                 ]
               }
@@ -39064,7 +39090,7 @@
                 }
               }
             },
-            "description": "Transaction recorded or replayed (entry null without read access), or receipt checked"
+            "description": "Transaction recorded or replayed (entry null without read access), or receipt checked or resolved"
           },
           "400": {
             "$ref": "#/components/responses/Problem"
