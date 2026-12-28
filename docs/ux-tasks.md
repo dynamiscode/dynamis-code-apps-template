@@ -171,3 +171,8 @@ dimensions to pass. Never average away a failure.
   before a role change. Minimal and full starter WebMCP smoke passed after
   aligning confirmation behavior. A separate minimal starter typecheck
   reported 15 errors including unrelated navigation and assistant code.
+- Task 29, `3bae2f03`. The browser test caught a reset of the amount after
+  reload. With the fix, the original tab restored the exact amount, a second
+  tab checked status, and an explicit retry reused the original request.
+  Database counts verified a single entry. This test covers ordinary creates.
+  Correction, permission changes and a closed original tab still need evidence.
