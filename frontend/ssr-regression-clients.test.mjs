@@ -922,6 +922,38 @@ test('generated action recovery respects system, light, and dark themes', { time
   }, true)
 })
 
+test('Home opens the selected booking on the schedule', { timeout: 900_000 }, async () => {
+  await appFixture('root', false, async (origin, dbPath) => {
+    const workspace = withDb(dbPath, db => {
+      const user = db.prepare('SELECT id FROM users WHERE email = ?').get(owner).id
+      const workspace = db.prepare('SELECT workspace_id AS id FROM workspace_members WHERE user_id = ?').get(user).id
+      const resource = insertId(db, `INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Studio') RETURNING id`, workspace)
+      const entry = insertId(db, `INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Home appointment', 60) RETURNING id`, workspace)
+      const now = Date.now()
+      for (const hour of [1, 3]) {
+        runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'booked')`, workspace, resource, entry, timestampWithNanoseconds(new Date(now + hour * 3_600_000)), timestampWithNanoseconds(new Date(now + (hour + 1) * 3_600_000)))
+      }
+      return workspace
+    })
+    const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
+    try {
+      await go(page, `${origin}/workspaces/${workspace}`)
+      const next = page.locator('section[aria-labelledby="home-next-up"] a[href*="booking="]')
+      await waitVisible(page, next)
+      const target = new URL(await next.getAttribute('href'), origin)
+      await next.press('Enter')
+      await page.waitForURL(target.href)
+      const selected = page.locator('li[aria-current="true"][id^="booking-"]')
+      await waitVisible(page, selected)
+      assert.equal(await selected.getAttribute('id'), `booking-${target.searchParams.get('booking')}`)
+      assert.match(await selected.innerText(), /Studio/)
+      await assertNoOverflow(page, 'selected booking overflowed on mobile')
+    } finally {
+      await context.close()
+    }
+  }, true)
+})
+
 test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {

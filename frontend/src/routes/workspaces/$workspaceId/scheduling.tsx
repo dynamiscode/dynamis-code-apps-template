@@ -1,6 +1,7 @@
 import { alertVariants } from '../../../components/ui/alert'
 import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
+import { cn } from '../../../lib/utils'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
@@ -612,7 +613,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                               id={`booking-${booking.id}`}
                               tabIndex={-1}
                               aria-current={search.booking === booking.id ? 'true' : undefined}
-                              className="flex flex-col gap-2 scroll-mt-24 p-3 odd:bg-muted aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
+                              className={cn('flex flex-col gap-2 scroll-mt-24 p-3 odd:bg-muted', search.booking === booking.id && 'ring-2 ring-primary')}
                             >
                               <p className="break-words">
                                 {search.booking === booking.id ? <span className="block font-medium">{resource.name}</span> : null}
