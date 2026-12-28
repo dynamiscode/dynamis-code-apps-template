@@ -34,6 +34,31 @@ lost data or unreachable task blocks acceptance regardless of score. Ask an
 independent reviewer to reproduce the weakest case, fix it in the shared owner,
 add a regression check and repeat on the final revision.
 
+## Responsive lists and reports
+
+Choose by the decision a reader makes. Apply the same rules to the main app
+and generated apps. Inventory affected consumers and starter templates first.
+
+- **Read or act on one record.** At narrow widths stack labelled values under
+  the row identity. Keep the primary action and selected fields readable without
+  horizontal scrolling. For reports reuse `ResponsiveTable` and `ResponsiveRow`
+  where available. Drive both layouts from the same ordered columns, keep the
+  row header fixed in the selection and omit column controls for empty sections.
+- **Compare across two axes.** Name the comparison that requires alignment.
+  Keep semantic row and column headers, units and totals. If comparison is
+  secondary, offer the reversible “Compare in table” toggle on narrow screens.
+  Confine horizontal scrolling to the matrix and support keyboard and touch.
+- **Preserve scope.** Keep the applied period, filters, currency groups and
+  selection clear when switching layouts. Distinguish page totals from all
+  matches. Follow a source link, then cancel or save and verify return to the
+  originating list or report with its validated state and focus restored.
+
+For each affected app, [record rendered evidence](ux-review.md) separately.
+Exercise the generated output when a starter consumer changes. Compare narrow
+and desktop views with long labels, empty sections and populated rows. Check
+column changes, comparison, exact amounts, actions and return. Mark untested
+paths pending.
+
 ## Choose by task
 
 | Need | First choice | Escalate when |
