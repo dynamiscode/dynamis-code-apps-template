@@ -5,11 +5,13 @@ import { createLabels, useLabels } from '../../../../../lib/locale'
 import { cn } from '../../../../../lib/utils'
 import { managedWorkspacesOptions } from '../../../../../server/managed-workspaces'
 import { Select } from '../../../../../components/ui/select'
+import { managedTargets } from './-targets'
 
 const LABELS = createLabels({
   back: 'Back to managed workspaces',
   title: 'Managed workspaces',
   targetLabel: 'Target workspace',
+  readOnly: 'Read only',
   targetSection: 'Target workspace sections',
   presetsSection: 'Management presets',
   connections: 'Connections',
@@ -23,6 +25,7 @@ const LABELS = createLabels({
   back: 'Volver a espacios de trabajo gestionados',
   title: 'Espacios de trabajo gestionados',
   targetLabel: 'Espacio de trabajo destino',
+  readOnly: 'Solo lectura',
   targetSection: 'Secciones del espacio de trabajo destino',
   presetsSection: 'Preajustes de administración',
   connections: 'Conexiones',
@@ -64,10 +67,9 @@ function ManagedWorkspacesLayout() {
     ...managedWorkspacesOptions({ workspaceId: workspaceIdNum ?? 0 }),
     enabled: workspaceIdNum !== null,
   })
-  const targets = data?.status === 'ok'
-    ? [...data.overview.workspaces, ...data.overview.descendants]
-    : []
-  const currentTarget = targets.find((workspace) => String(workspace.id) === targetId)
+  const { targets, currentTarget } = managedTargets(
+    data?.status === 'ok' ? data.overview : undefined, targetId, Boolean(applyTargetId), labels.readOnly,
+  )
 
   const segments = pathname.split('/').filter(Boolean)
   const lastSegment = segments[segments.length - 1]
@@ -98,29 +100,28 @@ function ManagedWorkspacesLayout() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-2">
-        <p className="text-sm">
-          <Link className={navLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>
-            <span aria-hidden="true">{'← '}</span>{labels.back}
-          </Link>
-        </p>
+        {targetId || onPresets || onPresetsIndex ? (
+          <p className="text-sm">
+            <Link className={navLinkClass} to="/workspaces/$workspaceId/settings/managed-workspaces" activeOptions={{ exact: true }} params={{ workspaceId }}>
+              <span aria-hidden="true">{'← '}</span>{labels.back}
+            </Link>
+          </p>
+        ) : null}
         {targetId ? (
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="managed-target-select" className="text-sm font-semibold">{labels.targetLabel}</label>
-            {targets.length > 0 ? (
+            <span id="managed-target-label" className="text-sm font-semibold">{labels.targetLabel}</span>
+            {currentTarget && targets.length > 1 ? (
               <Select
-                id="managed-target-select"
+                aria-labelledby="managed-target-label"
                 className="max-w-full"
                 value={targetId}
                 onValueChange={(next) => {
                   if (typeof next === 'string' && next) switchTarget(next)
                 }}
-                items={[
-                  ...targets.map((workspace) => ({ value: String(workspace.id), label: workspace.name })),
-                  ...(!currentTarget ? [{ value: targetId, label: `#${targetId}` }] : []),
-                ]}
+                items={targets}
               />
             ) : (
-              <span className="text-sm">{currentTarget?.name ?? `#${targetId}`}</span>
+              <span className="text-sm">{currentTarget?.label ?? `#${targetId}`}</span>
             )}
           </div>
         ) : null}
@@ -161,8 +162,8 @@ function ManagedWorkspacesLayout() {
                 {labels.presets}
               </Link>
             </li>
-            <li>
-              {targetId ? (
+            {targetId && currentTarget?.direct ? (
+              <li>
                 <Link
                   className={navLinkClass}
                   activeOptions={{ exact: true }}
@@ -172,12 +173,8 @@ function ManagedWorkspacesLayout() {
                 >
                   {labels.applyPreset}
                 </Link>
-              ) : (
-                <Link className={navLinkClass} activeOptions={{ exact: true }} to="/workspaces/$workspaceId/settings/managed-workspaces" params={{ workspaceId }}>
-                  {labels.applyPreset}
-                </Link>
-              )}
-            </li>
+              </li>
+            ) : null}
             <li>
               <Link
                 className={navLinkClass}
@@ -192,7 +189,7 @@ function ManagedWorkspacesLayout() {
           </ul>
         </nav>
         {onPresets && targetId && currentTarget ? (
-          <p className="text-sm text-muted-foreground">{labels.targetLabel}: {currentTarget.name}</p>
+          <p className="text-sm text-muted-foreground">{labels.targetLabel}: {currentTarget.label}</p>
         ) : null}
       </header>
       <Outlet />
