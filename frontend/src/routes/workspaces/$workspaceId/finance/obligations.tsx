@@ -250,7 +250,7 @@ function ObligationsPage() {
       </section>}
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Supplier bills', 'Facturas de proveedores')}</h2>
-        {supplierBillPrefs && <div className="flex flex-wrap items-center gap-2">
+        {data.supplierBills.length > 0 && supplierBillPrefs && <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.obligations.supplier_bills" csrf={csrf} columns={supplierBillPrefs} options={supplierBillColumnOptions} fixedKeys={supplierBillPrefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Supplier bills', 'Facturas de proveedores')}`} panelId="obligations-supplier-bills-columns" onColumnsChange={updateColumns('finance.obligations.supplier_bills')} />
         </div>}
         {data.supplierBills.length === 0 ? <p>{t('No outstanding supplier bills at this cutoff.', 'No hay facturas de proveedores pendientes en esta fecha de corte.')}</p> : data.supplierBills.map(group => <section key={group.currency} className="space-y-2">
@@ -272,7 +272,7 @@ function ObligationsPage() {
       </section>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Card debt', 'Deuda de tarjetas')}</h2>
-        {cardDebtPrefs && <div className="flex flex-wrap items-center gap-2">
+        {data.cardDebt.length > 0 && cardDebtPrefs && <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.obligations.card_debt" csrf={csrf} columns={cardDebtPrefs} options={cardDebtColumnOptions} fixedKeys={cardDebtPrefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Card debt', 'Deuda de tarjetas')}`} panelId="obligations-card-debt-columns" onColumnsChange={updateColumns('finance.obligations.card_debt')} />
         </div>}
         {data.cardDebt.length === 0 ? <p>{t('No card debt at this cutoff.', 'No hay deuda de tarjetas en esta fecha de corte.')}</p> : data.cardDebt.map(group => <section key={group.currency} className="space-y-2">
@@ -293,7 +293,7 @@ function ObligationsPage() {
       </section>
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Loans', 'Préstamos')}</h2>
-        {loanPrefs && <div className="flex flex-wrap items-center gap-2">
+        {data.loans.length > 0 && loanPrefs && <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.obligations.loans" csrf={csrf} columns={loanPrefs} options={loanColumnOptions} fixedKeys={loanPrefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Loans', 'Préstamos')}`} panelId="obligations-loans-columns" onColumnsChange={updateColumns('finance.obligations.loans')} />
         </div>}
         {data.loans.length === 0 ? <p>{t('No loans at this cutoff.', 'No hay préstamos en esta fecha de corte.')}</p> : data.loans.map(group => <section key={group.currency} className="space-y-2">
@@ -315,7 +315,7 @@ function ObligationsPage() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">{t('Upcoming amounts due', 'Importes próximos a vencer')}</h2>
         <p>{t('Due from', 'Vencen desde')} {data.cutoff} {t('through', 'hasta')} {data.upcomingThrough} ({t('inclusive', 'inclusivo')}). {t('Scheduled payments are shown separately from full principal.', 'Los pagos previstos se muestran por separado del principal total.')}</p>
-        {upcomingPrefs && <div className="flex flex-wrap items-center gap-2">
+        {data.upcoming.length > 0 && upcomingPrefs && <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector workspaceId={Number(workspaceId)} listKey="finance.obligations.upcoming" csrf={csrf} columns={upcomingPrefs} options={upcomingColumnOptions} fixedKeys={upcomingPrefs.fixed ?? ['source']} locale={locale} ariaLabel={`${t('Columns', 'Columnas')}: ${t('Upcoming amounts due', 'Importes próximos a vencer')}`} panelId="obligations-upcoming-columns" onColumnsChange={updateColumns('finance.obligations.upcoming')} />
         </div>}
         {data.upcoming.length === 0 ? <p>{t('No amounts due in this window.', 'No hay importes pendientes en esta ventana.')}</p> : data.upcoming.map(group => <section key={group.currency} className="space-y-2">

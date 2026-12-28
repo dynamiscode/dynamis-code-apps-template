@@ -1668,6 +1668,8 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(await cardExpenses.innerText(), /5[.,]00/)
         assert.doesNotMatch(await cardExpenses.innerText(), /\bPaid\b|\bOutstanding\b/)
         if (app === 'root') {
+          assert.equal(await page.getByRole('button', { name: /^Columns:/ }).count(), 3, 'only populated position sections should offer columns')
+          assert.equal(await cardExpenses.getByRole('button', { name: /^Columns:/ }).count(), 1)
           const charges = cardExpenses.getByRole('table', { name: /Card interest and fees/ })
           assert.ok(await charges.evaluate(table => table.scrollWidth <= table.parentElement.clientWidth), 'card fees require horizontal scrolling')
           const compare = cardExpenses.getByRole('button', { name: /Compare in table/ })
@@ -3116,6 +3118,7 @@ for (const app of ['root', 'generated-finance']) {
           }
           await page.setViewportSize({ width: 320, height: 800 })
           const compare = page.getByRole('button', { name: 'Compare in table: Upcoming amounts due · USD' })
+          await hydrated(page, 'button[aria-label="Compare in table: Upcoming amounts due · USD"]')
           await compare.focus()
           await page.keyboard.press('Enter')
           await page.locator('button[aria-pressed=true]').filter({ hasText: 'Compare in table' }).waitFor()
@@ -3172,6 +3175,7 @@ for (const app of ['root', 'generated-finance']) {
 
         await go(page, `${reportPath}?cutoff=2024-10-01`)
         await wait(page, `document.body.textContent.includes('No outstanding obligations or upcoming amounts for this cutoff.')`, 'empty obligations state missing')
+        if (app === 'root') assert.equal(await page.getByRole('button', { name: /^Columns:/ }).count(), 0, 'empty obligations should not offer columns')
         await go(page, `${reportPath}?cutoff=2024-02-30`)
         await wait(page, `document.body.textContent.includes('Enter a valid cutoff date.')`, 'invalid cutoff state missing')
 
