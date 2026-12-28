@@ -25,6 +25,7 @@ doc-links:
 	node scripts/check-formal-verification.mjs
 
 test-unit: fast-tests
+	cd frontend && node --test cost-lot-form.test.mjs stock-access.test.mjs
 	node --test scripts/webmcp-smoke.test.mjs
 	node --test scripts/table-browser-fixture.test.mjs
 	node --test scripts/browser-lock.test.mjs
