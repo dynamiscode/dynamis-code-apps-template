@@ -484,3 +484,20 @@ switches and a failed list refresh still need browser evidence for task 38.
   focus and invalid states. Disabled styling was simulated. Report filters
   and generated app visuals still need independent checks. Settings uses
   composed controls. Group sessions use a separate bordered field style.
+- Tasks 67 and 68, `16a7e83e`. Main Inventory browser journey reproduced
+  missing stale data feedback. After the fix, enabling and adjusting sent
+  two writes total despite failed reads and retries. Pending fields stayed
+  locked and rejection restored the draft. Denied reads need separate checks.
+
+## Permission changes while Inventory is open
+
+73. After 62 and 67, refresh while a confirmed operation awaits a read
+    or another panel has an unresolved write. A denied or missing stock
+    response must hide restricted information and actions. Keep a neutral
+    result and a safe read retry. Restore only the same actor's unresolved
+    operation when access returns. Test permission flags changing without
+    the entire view disappearing as well as a null stock view.
+74. After 68, drop enable and adjustment responses after commit. Keep
+    values and expected revision bound to the original key until verified.
+    Distinguish a definitive rejection from a denied verification attempt.
+    Verify one stock effect after repeated retries and after dismissal.
