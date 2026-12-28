@@ -52,6 +52,14 @@ the permissions independently of the controls.
 | 25 | Confirm the person losing access | None | Distinguish two similar names. Name the workspace and effect for removal. In ID-only mode never disclose membership. Editing the ID invalidates prior confirmation. |
 | 26 | Find the account before changing allowance | None | Locate a specific visible account among many by name or identifier. Preserve draft limits through filtering, clear no-match results and keep the reviewed account visible. |
 
+## Follow-up from rendered review
+
+27. Explain unavailable invitations. Depends on none. A restricted member
+   following a direct link should understand which task is unavailable and
+   how to return to a permitted destination. Preserve the generic response
+   for invalid or inaccessible workspaces. Verify both languages and widths.
+   Include this check in task 13.
+
 ## Qualification
 
 Use the [interaction contract](interaction-design.md) for each journey. Record
@@ -105,3 +113,21 @@ dimensions to pass. Never average away a failure.
   potentially unrelated workspace. Check multiple offers in one browser,
   MFA expiry during sign-in, Cancel focus, Escape, retained setup values,
   delayed submission and localized error recovery in a rendered session.
+- Tasks 20 and 22, `22823a60`. The combined browser regression passed for
+  disabled Security, switching delivery type, failed save recovery, invitation
+  expiry and custom draft restoration. Separate POST checks confirmed the
+  seven-day default and omission when cleared.
+- Tasks 21, 22 and 25, `22823a60`. Spanish Chromium at 360 × 800 and
+  1280 × 800 showed the named role transition, removal warning and custom
+  minutes. A simulated long role label stayed within the viewport. Restricted
+  users saw denial on Members, Roles and Invitations. No destructive action
+  was submitted. Keyboard role revert and repeat change passed separately on
+  the implementation branch. Verify ID-only removal and native WebMCP.
+- Tasks 23 and 24, `c147f919`. Direct target selection passed unit cases for
+  zero, one and several workspaces. The denied-target Go test passed. Presets
+  now names direct targets and explains an empty target list. Check live
+  permission changes and touch navigation in a managed hierarchy.
+- Task 26, `22823a60`. The browser regression confirmed account filtering by
+  ID and email, no matches, clearing, retained drafts and an identified review.
+  Spanish and narrow administrator layouts remain open. The combined
+  `make fast-check` passed at clean revision `c147f919`.
