@@ -176,3 +176,16 @@ dimensions to pass. Never average away a failure.
   tab checked status, and an explicit retry reused the original request.
   Database counts verified a single entry. This test covers ordinary creates.
   Correction, permission changes and a closed original tab still need evidence.
+
+## Reading Money on narrow screens
+
+34. Audit Obligations at 360px and desktop in English and Spanish. Independent
+    of transaction recovery. Check totals, supplier bills, cards, loans and
+    upcoming amounts with long names and multiple currencies. Record which
+    amounts, dates and payment links require sideways scrolling.
+35. After 34, use a shared responsive treatment where the audit shows lost
+    context. Keep the source, due date, amount and currency together. Preserve
+    column choices, totals, keyboard access and direct payment links. Compare
+    before and after at both widths. Verify empty and restricted views.
+36. After 35, qualify Closing, Comparison, Reports, Payables and account
+    detail against the same checks. Keep cross-column comparisons aligned.
