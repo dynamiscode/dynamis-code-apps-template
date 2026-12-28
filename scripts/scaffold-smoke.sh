@@ -286,11 +286,16 @@ for attempt in $(seq 1 40); do
   sleep 0.25
 done
 test -s "$work/api-port"
-(cd "$root/frontend" && npm ci && npm run build)
+# Keep npm ci and Vite output away from concurrent checkout checks.
+mkdir -p "$work/ssr/scripts"
+cp scripts/generate-settings-manifest.mjs "$work/ssr/scripts/"
+tar -cf "$work/frontend.tar" --exclude=node_modules --exclude=.output --exclude=dist --exclude=.env --exclude='.env.*' frontend
+tar -xf "$work/frontend.tar" -C "$work/ssr"
+(cd "$work/ssr/frontend" && npm ci && npm run build)
 PRIVATE_UI_API_URL="http://127.0.0.1:$(cat "$work/api-port")" \
   PRIVATE_UI_SERVICE_CREDENTIAL=ssr-service-secret PUBLIC_ORIGIN="http://127.0.0.1:$ssr_port" \
   PUBLIC_LIMIT_HMAC_SECRET=scaffold-ssr-public-limit-secret \
-  PORT="$ssr_port" HOST=127.0.0.1 node "$root/frontend/.output/server/index.mjs" >"$work/ssr-frontend.log" 2>&1 &
+  PORT="$ssr_port" HOST=127.0.0.1 node "$work/ssr/frontend/.output/server/index.mjs" >"$work/ssr-frontend.log" 2>&1 &
 front_pid=$!
 for attempt in $(seq 1 600); do
   if curl --fail --silent --max-time 30 --include --cookie 'session=ssr-session-secret; csrf=csrf-secret; unrelated=private-marker' \

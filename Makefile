@@ -32,9 +32,14 @@ test-unit: fast-tests
 	sh scripts/test-postgres-routing.sh
 	sh scripts/test-postgres-workflow.sh
 
-fast-tests: frontend-test
-	node --test scripts/generate-settings-manifest.test.mjs
+.PHONY: generated-parity fast-tests-after-parity
+generated-parity: frontend-deps-check
 	node scripts/check-generated-parity.mjs
+
+fast-tests: generated-parity fast-tests-after-parity
+
+fast-tests-after-parity: frontend-test
+	node --test scripts/generate-settings-manifest.test.mjs
 	node --test scripts/check-generated-parity.test.mjs
 	node --test scripts/pre-push-gate.test.mjs
 	node --test scripts/change-check.test.mjs
@@ -217,7 +222,7 @@ ci-local: frontend-deps lint test-unit race deps-check generate-check build secr
 # tests, and builds without npm ci, race, Docker/PostgreSQL, browser, Storybook,
 # scaffold smoke, or downloaded tools. full-check is a superset of fast-check
 # plus the heavy pre-pr set.
-fast-check: ci-policy-check lint fast-tests test-go build deps-check
+fast-check: generated-parity ci-policy-check lint fast-tests test-go build deps-check
 
 full-check: frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke
 	@if [ -n "$${PR_BODY_FILE:-}" ]; then node scripts/check-current-pr-ux-review.mjs --local --body-file "$$PR_BODY_FILE"; fi

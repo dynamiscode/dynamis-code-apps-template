@@ -25,14 +25,19 @@ test("pre-pr defaults to fast checks, refuses dirty trees, and reports failures"
 
   let result = run({});
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["lint", "fast-tests", "test-go", "build", "deps-check"]);
+  assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n"), ["generated-parity", "lint", "fast-tests-after-parity", "test-go", "build", "deps-check"]);
   assert.match(result.stdout, /All local checks passed at abc123/);
   assert.match(result.stdout, /Not run: race/);
   assert.match(result.stdout, /make full-check/);
   assert.match(result.stdout, /check-current-pr-ux-review\.mjs --local --json/);
 
   writeFileSync(calls, "");
-  result = run({ FAIL: "fast-tests" });
+  result = run({ FAIL: "generated-parity" });
+  assert.equal(result.status, 1);
+  assert.equal(readFileSync(calls, "utf8").trim(), "generated-parity");
+
+  writeFileSync(calls, "");
+  result = run({ FAIL: "fast-tests-after-parity" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Failed checks: fast-tests/);
   assert.doesNotMatch(readFileSync(calls, "utf8"), /^(?:frontend-deps|race|workflow-check|secret-check|scaffold-smoke)$/m);
@@ -105,6 +110,9 @@ test("fast-check dry run keeps heavy targets and commands out", () => {
   const result = spawnSync("make", ["-n", "fast-check"], { cwd: repoRoot, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   const output = result.stdout;
+  const parity = "node scripts/check-generated-parity.mjs";
+  assert.equal(output.split(parity).length, 2);
+  assert.ok(output.indexOf(parity) < output.indexOf("npm run build"));
   for (const expected of [
     /cd frontend && npm run build/,
     /cd frontend && npx tsc --noEmit/,
