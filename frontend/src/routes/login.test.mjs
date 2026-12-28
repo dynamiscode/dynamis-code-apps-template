@@ -217,16 +217,23 @@ createRoot(document.getElementById('root')).render(React.createElement(Route.com
     const signedIn = await open({
       script: [{ type: 'resolve', result: { outcome: 'signed_in', returnTo: '/workspaces/7/clients?tab=1' } }],
     })
-    await signedIn.evaluate(() => { window.__marker = 'alive' })
+    await signedIn.evaluate(() => {
+      window.__marker = 'alive'
+      // Autofill can replace typed values without dispatching change events.
+      document.querySelector('#email').value = 'autofill@example.com'
+      document.querySelector('#password').value = 'autofilled'
+    })
     await submit(signedIn)
     await signedIn.waitForFunction(() => window.__navigateCalls?.length === 1, null, { timeout: 5000 })
     expect(await signedIn.evaluate(() => window.__navigateCalls)).toEqual([{ href: '/workspaces/7/clients?tab=1' }])
     expect(await signedIn.evaluate(() => window.__queryClears)).toBe(1)
     expect(await signedIn.evaluate(() => window.__marker)).toBe('alive')
     expect(await signedIn.evaluate(() => window.location.pathname)).toBe('/login-route-fixture')
-    expect(await signedIn.evaluate(() => window.__signInCalls)).toEqual([
-      { email: 'person@example.com', password: 'secret', returnTo: '/workspaces/1' },
-    ])
+    expect(await signedIn.evaluate(() => {
+      const [data] = window.__signInCalls
+      return window.__signInCalls.length === 1 && data.email === 'autofill@example.com' &&
+        data.password === 'autofilled' && data.returnTo === '/workspaces/1'
+    })).toBe(true)
     await signedIn.close()
 
     const mfa = await open({

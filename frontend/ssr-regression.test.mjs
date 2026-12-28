@@ -1109,13 +1109,7 @@ for (const app of ['root', 'generated']) {
         page.on('request', request => {
           requests.push(request.url())
         })
-        const blockScripts = route => route.request().resourceType() === 'script' ? route.abort() : route.continue()
-        await page.route('**/*', blockScripts)
         await page.goto(`${origin}/login`)
-        assert.equal(await page.locator('form:has(#password)').evaluate(form => form.method), 'post')
-        assert.ok(await page.locator('form button[type="submit"]').isDisabled())
-        await page.unroute('**/*', blockScripts)
-        await page.goto(`${origin}/login?return_to=%2Faccount`)
         await page.locator('#email').waitFor({ state: 'visible', timeout: 15000 })
         await wait(page, `document.activeElement?.id === 'email'`, 'sign-in email did not receive autofocus', 30000)
         await waitForPasswordToggle(page)
@@ -1124,10 +1118,29 @@ for (const app of ['root', 'generated']) {
         await page.locator('form button[type="submit"]').click()
         await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first().waitFor({ state: 'visible', timeout: 15000 })
         assert.match(await page.locator('[role="alert"]:not([data-ui-sdk-announcer])').textContent(), /invalid/)
-        await page.locator('#email').fill(owner)
-        await page.locator('#password').fill(password)
+        const scripts = Promise.withResolvers()
+        const delayScripts = async route => {
+          if (route.request().resourceType() === 'script') await scripts.promise
+          await route.continue()
+        }
+        await page.route('**/*', delayScripts)
+        try {
+          await page.goto(`${origin}/login?return_to=%2Faccount`, { waitUntil: 'commit' })
+          assert.equal(await page.locator('form:has(#password)').evaluate(form => form.method), 'post')
+          assert.ok(await page.locator('form button[type="submit"]').isDisabled())
+          await page.locator('#email').fill(owner)
+          await page.locator('#password').fill(password)
+          await page.locator('#password').press('Enter')
+        } finally {
+          scripts.resolve()
+        }
+        await page.waitForLoadState('load')
+        await page.unroute('**/*', delayScripts)
+        await page.waitForSelector('form button[type="submit"]:enabled')
+        assert.ok(await page.locator('#email').inputValue() === owner, 'hydration lost email')
+        assert.ok(await page.locator('#password').inputValue() === password, 'hydration lost password')
         await page.locator('form button[type="submit"]').click()
-        await wait(page, `location.pathname !== '/login' && !document.querySelector('form input[type="password"]')`, 'valid sign-in did not leave the sign-in page')
+        await page.waitForFunction(() => location.pathname.startsWith('/account'))
         assert.ok((await context.cookies()).some(cookie => cookie.name === 'session' && cookie.value && cookie.httpOnly && !cookie.secure && cookie.sameSite === 'Lax'), 'successful sign-in did not set an HttpOnly SameSite=Lax session cookie')
         await wait(page, `location.pathname.startsWith('/account') && document.body.textContent.includes('Profile and preferences')`, 'session did not open the protected account page')
         for (const address of requests) {

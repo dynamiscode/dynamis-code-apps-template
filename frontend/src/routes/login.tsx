@@ -176,6 +176,10 @@ function SignIn() {
             className="mt-4"
             onSubmit={(event) => {
               event.preventDefault()
+              // Typing before hydration and browser autofill can bypass React change events.
+              const fields = new FormData(event.currentTarget)
+              form.setFieldValue('email', String(fields.get('email') ?? ''))
+              form.setFieldValue('password', String(fields.get('password') ?? ''))
               void form.handleSubmit()
             }}
             aria-busy={submitting}
