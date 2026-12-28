@@ -554,3 +554,20 @@ switches and a failed list refresh still need browser evidence for task 38.
     narrow comparison to desktop does not leave a redundant tab stop. Inspect
     generated capability boundaries before using the table outside Finance.
     Avoid route-specific selectors in shared styles.
+
+## Financial forms and queue evidence
+
+80. After 55, delay a receivable creation response. While saving, try
+    editing amount, client and engagement. The key and submitted draft
+    must stay together. Lose the response after commit, deny a retry, then
+    restore access and verify the same record once. Keep the attempted
+    client and amount readable. A denied retry must not unlock editing.
+    Localize denied entry and check the return to a filtered list.
+81. After 55, test partial receipts and reconciliation failures. Show the
+    original amount separately from outstanding. Confirm both currencies,
+    exact decimals and the zero balance on a paid record. Never substitute
+    the original amount or zero for an unknown remaining balance.
+82. After 55, interrupt a supplier bill and a planned expense creation.
+    Show identifying details even when the network returns no response.
+    Distinguish checking an uncertain result from returning to the original
+    filter. Test duplicate warnings and role changes without resubmitting.
