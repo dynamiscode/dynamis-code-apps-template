@@ -91,6 +91,17 @@ For a new list or a change to an existing list, trace one real record at
   Keep destructive actions under a named disclosure when they distract from
   reading. Identify the subject and effect again before confirmation. Avoid
   repeating the full warning in every collapsed row.
+- Name the available actions beside the record summary, before long
+  histories. For example, “Correct or cancel receivable” becomes
+  “Correct receivable” after a payment. Check the expanded controls
+  against the same permissions and record state as the label.
+- Start a confirmation from a record below the fold during review.
+  The choice must be visible and keyboard reachable immediately. If
+  other controls become unavailable, use the shared dialog. Focus the
+  safe action first. Dismiss with Escape and with Cancel in separate
+  runs. Both must return focus to the initiating control without
+  writing or losing the user's position. After a successful move,
+  identify the destination even if filters hide the moved record.
 - Test with two similar records. Open the first menu, close it and open the
   second. Check visible focus, the accessible name and the exact target.
   After sorting or filtering, an open action must never move to a different
