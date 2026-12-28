@@ -2,6 +2,7 @@ import { defineSettingsPage } from '../../../../settings/types'
 import { cardClass } from '../../../../components/ui/card'
 import { invitationFieldErrors } from '../../../../lib/invitation-errors'
 import { Table } from '../../../../components/ui/table'
+import { invitationTableClass, stackedLabelClass } from '../../../../lib/table-classes'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { alertVariants } from '../../../../components/ui/alert'
 import { Select as ShadcnSelect } from '../../../../components/ui/select'
@@ -460,7 +461,7 @@ function WorkspaceInvitationsPage() {
                   className="mt-4 @container"
                   role="region" aria-labelledby="invitation-list-title"
                 >
-                  <Table className="table-fixed [&_thead_th:last-child]:w-1/3 [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!">
+                  <Table className={`${invitationTableClass} [&_thead_th:last-child]:w-1/3`}>
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -476,7 +477,7 @@ function WorkspaceInvitationsPage() {
                         <tr key={invitation.id}>
                           <th scope="row">{invitation.email}</th>
                           <td>
-                            <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.role}: </span>
+                            <span aria-hidden="true" className={stackedLabelClass}>{labels.role}: </span>
                             {roleLabel(invitation.role)}
                             {invitation.roleIds.length > 0 ? (
                               <ul className="mt-1 list-inside list-disc">
@@ -484,8 +485,8 @@ function WorkspaceInvitationsPage() {
                               </ul>
                             ) : null}
                           </td>
-                          <td><span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.status}: </span>{labels[invitation.status] ?? invitation.status}</td>
-                          <td><span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{labels.expires}: </span>{formatTime(locale, invitation.expiresAt)}</td>
+                          <td><span aria-hidden="true" className={stackedLabelClass}>{labels.status}: </span>{labels[invitation.status] ?? invitation.status}</td>
+                          <td><span aria-hidden="true" className={stackedLabelClass}>{labels.expires}: </span>{formatTime(locale, invitation.expiresAt)}</td>
                           <td>
                             <div className="flex flex-wrap items-center gap-2">
                               {context.canResend && (invitation.status === 'pending' || invitation.status === 'expired') ? (

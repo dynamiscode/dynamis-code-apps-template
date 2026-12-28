@@ -11,7 +11,7 @@ import { managedWorkspacesOptions } from '../../../../../server/managed-workspac
 import { PageHeader } from '../../../../../components/PageHeader'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../../server/list-views'
-import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
+import { headingPageClass, headingSectionClass, pageStackClass, textLinkClass, invitationTableClass, stackedLabelClass, stickyTableHeadClass } from '../../../../../lib/table-classes'
 import { EmptyState } from '../../../../../lib/empty-state'
 import { useEffect, useState } from 'react'
 const rootApi = getRouteApi('__root__')
@@ -242,7 +242,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
               />
             </div> : null}
             <div className="mt-2 max-w-full @container" role="region" aria-label={labels.invitationsTable}>
-              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} table-fixed [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`}>
+              <table className={`w-full text-left text-sm [&_th]:p-3 [&_td]:p-3 [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${invitationTableClass}`}>
                 <caption className="sr-only">{labels.invitations}</caption>
                 <thead>
                   <tr>
@@ -264,7 +264,7 @@ function ManagedWorkspacesContent({ workspaceId: routeWorkspaceId, initialColumn
                           </th>
                         ) : (
                           <td key={cell.id}>
-                            <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{cell.column.columnDef.header as string}: </span>
+                            <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>
                             <table.FlexRender cell={cell} />
                           </td>
                         ))}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { eventName } from '../lib/event-names'
+import { stackedTableClass, stackedLabelClass } from '../lib/table-classes'
 
 export function EventName({ code, locale, visibleAction }: { code: string; locale: 'en' | 'es'; visibleAction?: string }) {
   const name = eventName(code, locale)
@@ -7,7 +8,7 @@ export function EventName({ code, locale, visibleAction }: { code: string; local
   return <>{name}<code className={name ? 'block font-normal text-muted-foreground' : undefined}>{code}</code></>
 }
 
-export const eventTableClass = 'wrap-anywhere [&_td]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:flex @max-3xl:[&_tbody_tr]:flex-col @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_td]:py-1!'
+export const eventTableClass = `${stackedTableClass} @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody_tr]:flex @max-3xl:[&_tbody_tr]:flex-col @max-3xl:[&_td]:py-1!`
 
 export function EventCell({ field, label, children }: { field: string; label: ReactNode; children: ReactNode }) {
   const emphasis = field === 'event' ? '@max-3xl:order-first font-semibold'
@@ -18,7 +19,7 @@ export function EventCell({ field, label, children }: { field: string; label: Re
 
   return (
     <td className={emphasis}>
-      <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{label}: </span>
+      <span aria-hidden="true" className={stackedLabelClass}>{label}: </span>
       {children}
     </td>
   )

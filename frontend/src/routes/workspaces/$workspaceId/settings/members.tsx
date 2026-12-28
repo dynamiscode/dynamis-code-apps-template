@@ -17,7 +17,7 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table'
-import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, textLinkClass, MUTED_TEXT, pageStackClass, memberTableClass, stackedLabelClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { panelVariants } from '../../../../components/ui/panel'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -753,7 +753,7 @@ function WorkspaceMembersPage() {
         <>
         <p id="members-table-scroll" className="sr-only">{labels.tableScroll}</p>
         <div className="@container max-w-full overflow-x-auto rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.title} aria-describedby="members-table-scroll" tabIndex={0}>
-          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} [overflow-wrap:anywhere] [&_td]:align-top [&_thead_a]:whitespace-nowrap @max-3xl:block @max-3xl:[&_thead]:block @max-3xl:[&_thead_tr]:flex @max-3xl:[&_thead_tr]:flex-wrap @max-3xl:[&_thead_th]:p-1! @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_td]:block @max-3xl:[&_td]:py-1! @max-3xl:[&_tbody_tr]:py-3`}>
+          <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${memberTableClass}`}>
             <caption className="sr-only">{labels.title}</caption>
             <thead>
               <tr>
@@ -791,9 +791,9 @@ function WorkspaceMembersPage() {
                 const showTransfer = members.canTransfer && member.role !== 'owner' && !isSelf
                 return (
                   <tr key={member.id}>
-                    {row.getAllCells().map((cell, index) => (
-                      <td key={cell.id} className={cell.column.id === 'email' ? 'font-semibold' : cell.column.id === 'role' ? 'whitespace-nowrap' : undefined}>
-                        <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{columns[index]?.label}: </span>
+                    {row.getAllCells().map((cell) => (
+                      <td key={cell.id} className={cell.column.id === 'email' ? 'font-semibold' : cell.column.id === 'role' ? '@3xl:whitespace-nowrap' : undefined}>
+                        <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>
                         <table.FlexRender cell={cell} />
                       </td>
                     ))}

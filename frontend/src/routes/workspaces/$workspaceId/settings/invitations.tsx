@@ -16,7 +16,7 @@ import { withCommonLabels, formatTime, useLocale, useLabels } from '../../../../
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { tableFeatures, useTable, type ColumnDef } from '@tanstack/react-table'
 import { checkWorkspaceInvitation, createWorkspaceInvitation, workspaceInvitationsOptions, resendWorkspaceInvitation, revokeWorkspaceInvitation } from '../../../../server/workspace-invitations'
-import {headingSectionClass, MUTED_TEXT, pageStackClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
+import {headingSectionClass, MUTED_TEXT, pageStackClass, invitationTableClass, stackedLabelClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, useTableDensity} from '../../../../lib/table-classes'
 import { PageHeader } from '../../../../components/PageHeader'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../../components/ColumnSelector'
 import { loadWorkspaceListColumns } from '../../../../server/list-views'
@@ -663,7 +663,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                   className="mt-2 max-w-full @container"
                   role="region" aria-labelledby="invitation-list-title"
                 >
-                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} table-fixed [&_thead_th:last-child]:w-1/3 [overflow-wrap:anywhere] [&_td]:align-top [&_tbody_th]:align-top @max-3xl:block @max-3xl:[&_thead]:sr-only @max-3xl:[&_tbody]:block @max-3xl:[&_tbody_tr]:block @max-3xl:[&_tbody_tr]:py-3 @max-3xl:[&_tbody_th]:block @max-3xl:[&_td]:block @max-3xl:[&_tbody_:is(td,th)]:p-1!`}>
+                  <table className={`w-full text-left text-sm [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${tableDensityCellsClass} ${tableDensityClass(density)} ${stickyTableHeadClass} ${invitationTableClass} [&_thead_th:last-child]:w-1/3`}>
                     <caption className="sr-only">{labels.title}</caption>
                     <thead>
                       <tr>
@@ -685,7 +685,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
                               </th>
                             ) : (
                               <td key={cell.id}>
-                                {cell.column.id !== 'actions' && <span aria-hidden="true" className="hidden @max-3xl:inline text-muted-foreground">{cell.column.columnDef.header as string}: </span>}
+                                {cell.column.id !== 'actions' && <span aria-hidden="true" className={stackedLabelClass}>{cell.column.columnDef.header as string}: </span>}
                                 {cell.column.id === 'actions' ? invitationActions(invitation) : <table.FlexRender cell={cell} />}
                               </td>
                             ))}
