@@ -25,11 +25,16 @@ export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
 }
 
-export async function port() {
+export async function reservePort() {
   const server = createServer()
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+  return server
+}
+
+export async function port() {
+  const server = await reservePort()
   const number = server.address().port
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+  await server[Symbol.asyncDispose]()
   return number
 }
 
@@ -146,7 +151,7 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
   const capabilities = app === 'root' ? undefined : capabilitiesFor(app, workspaceFixture, options, setup)
   const processes = []
   const timings = {}
-  let dir, overlayViteCache
+  let dir, overlayViteCache, frontendReservation
   // A Vite process can replace committed optimizer output when it discovers new dependencies.
   assert(!fixtureActive, 'SSR fixtures must run serially')
   fixtureActive = true
@@ -192,7 +197,8 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     } else if (shared || Object.keys(replacements).length > 0) {
       binary = await build(join(dir, 'server'))
     }
-    const frontendPort = await port()
+    frontendReservation = await reservePort()
+    const frontendPort = frontendReservation.address().port
     const backendPort = await port()
     const origin = `http://127.0.0.1:${frontendPort}`
     let backend = `http://127.0.0.1:${backendPort}`
@@ -210,9 +216,11 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
         : rootViteCache ??= await prepareRootViteCache()
       viteArgs.push('--config', join(cache, 'vite.config.mjs'))
     }
+    await frontendReservation[Symbol.asyncDispose]()
     await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin, ...(options.frontendEnv || {}) } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
+    if (frontendReservation?.listening) await frontendReservation[Symbol.asyncDispose]()
     console.log('SSR fixture phases (ms)', JSON.stringify({ app, capabilities, workspaceFixture, ...timings }))
     await stop(processes)
     if (overlayViteCache) await rm(overlayViteCache, { recursive: true, force: true })

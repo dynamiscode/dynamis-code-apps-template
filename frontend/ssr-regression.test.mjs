@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import {
@@ -8,6 +9,7 @@ import {
   member,
   owner,
   password,
+  reservePort,
   run,
   seedBinary,
   setupHarness,
@@ -19,6 +21,21 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+test('SSR frontend port stays unavailable until released for Vite', async () => {
+  const reservation = await reservePort()
+  const address = reservation.address()
+  const listener = createServer()
+  const bind = () => new Promise((resolve, reject) => listener.once('error', reject).listen(address.port, address.address, resolve))
+  try {
+    await assert.rejects(bind(), { code: 'EADDRINUSE' })
+    await reservation[Symbol.asyncDispose]()
+    await bind()
+  } finally {
+    await reservation[Symbol.asyncDispose]()
+    await listener[Symbol.asyncDispose]()
+  }
+})
 
 async function waitForEnhancement(probe, ready, timeout = 15000) {
   // Retry only reversible readiness probes, never the action the journey tests.
