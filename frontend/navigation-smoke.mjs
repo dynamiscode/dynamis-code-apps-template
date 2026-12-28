@@ -93,13 +93,18 @@ for (const role of ['owner', 'member']) {
       assert.match(await directory.innerText(), /Accounts/)
       await open('/finance/position')
       const record = nav.getByRole('button', { name: 'Record' })
-      for (const [w, h] of width === 360 ? [[320, 640], [375, 812], [640, 400], [667, 320]] : [[1280, 800]]) {
+      for (const [w, h] of width === 360 ? [[320, 640], [375, 812], [640, 320], [667, 320], [768, 1024]] : [[1280, 800]]) {
         await page.setViewportSize({ width: w, height: h })
         await page.evaluate(async () => {
           await new Promise(requestAnimationFrame)
           await document.fonts.ready
           await new Promise(requestAnimationFrame)
         })
+        const identity = page.locator('header').getByText('Table fixture', { exact: true })
+        assert.ok(await identity.evaluate(el => {
+          const rect = el.getBoundingClientRect()
+          return rect.width >= 64 && el.contains(document.elementFromPoint(rect.right - 1, rect.top + rect.height / 2))
+        }), 'workspace visible and unobstructed at ' + w)
         assert.match(await directory.innerText(), /Financial position/)
         assert.equal((await directory.boundingBox()).y, (await record.boundingBox()).y)
         const links = nav.locator('a').filter({ visible: true })

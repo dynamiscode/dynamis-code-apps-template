@@ -14,7 +14,7 @@ import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
-import { BrandMark } from './BrandMark'
+import { BrandMark, BrandMarkIcon } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { settingsPageForPath, settingsScopeForPath } from '../settings/facts'
 import { ShortcutsHelp } from './ShortcutsHelp'
@@ -547,7 +547,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
         {labels.skip}
       </a>
       <header className="relative z-30 flex min-h-14 flex-wrap items-center justify-between bg-background px-3 shadow-sm sm:sticky sm:top-0">
-        <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
+        <div className="flex min-w-36 flex-1 items-center gap-1">
           <button
             type="button"
             className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 lg:hidden' })}
@@ -559,7 +559,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
+          <BrandMarkIcon className="hidden text-primary sm:block lg:hidden" />
+          <span className="hidden shrink-0 lg:inline-flex"><BrandMark className="text-primary" /></span>
           {current && (shell.workspaces.length > 1 || shell.multiWorkspaceEnabled) ? (
             <Menu
               trigger={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}
@@ -588,7 +589,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             </Link>
           ) : null}
         </div>
-        <div className="flex w-full shrink-0 items-center justify-end sm:w-auto">
+        <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end">
           {mutating > 0 ? (
             <span role="status" className="mr-2 inline-flex items-center">
               <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-primary" />
@@ -609,7 +610,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               }}
             >
               <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="hidden sm:inline">{labels.askAI}</span>
+              <span className="hidden md:inline">{labels.askAI}</span>
             </button>
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />

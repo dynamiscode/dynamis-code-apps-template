@@ -15,7 +15,7 @@ import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { TopbarLanguageMenu, TopbarThemeMenu } from './TopbarControls'
-import { BrandMark } from './BrandMark'
+import { BrandMark, BrandMarkIcon } from './BrandMark'
 import { SettingsNav } from './SettingsNav'
 import { factsFromWorkspace, settingsPageForPath, settingsScopeForPath, visiblePages } from '../settings/facts'
 import { settingsHref } from '../settings/hrefs'
@@ -593,7 +593,8 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
           >
             <span aria-hidden="true">☰</span>
           </button>
-          <span className="hidden sm:inline-flex"><BrandMark className="text-primary" /></span>
+          <BrandMarkIcon className="hidden text-primary sm:block lg:hidden" />
+          <span className="hidden shrink-0 lg:inline-flex"><BrandMark className="text-primary" /></span>
           {current && (shell.workspaces.length > 1 || shell.multiWorkspaceEnabled) ? (
             <Menu
               trigger={<><span className="min-w-0 truncate">{current.name}</span> <span aria-hidden="true">▾</span></>}
@@ -643,7 +644,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
               }}
             >
               <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="hidden sm:inline">{labels.askAI}</span>
+              <span className="hidden md:inline">{labels.askAI}</span>
             </button>
           ) : null}
           <TopbarThemeMenu csrf={csrf} displayName={shell.user.displayName} timezone={shell.user.timezone} savedLocale={shell.user.locale} savedTheme={shell.user.theme} locale={locale} />
