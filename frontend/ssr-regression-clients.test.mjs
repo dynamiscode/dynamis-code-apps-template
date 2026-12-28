@@ -547,6 +547,66 @@ test('SSR inventory sale receipt journey generated Finance+Inventory', { timeout
   await inventorySaleReceiptJourney('generated-finance', { capabilities: 'Core,Identity,Agent,Clients,Catalog,Transactions,Files,Finance,Inventory' })
 })
 
+async function verifyInterruptedReview(page, panel, flow, quantity, today) {
+  const disabled = panel.locator('#quantity:disabled, #effectiveOn:disabled')
+  let locked
+  const interrupt = async route => {
+    if (!route.request().postData()?.includes('effectiveOn')) return route.fallback()
+    locked = await disabled.count()
+    await route.abort()
+  }
+  await page.route('**/*', interrupt)
+  try {
+    await panel.locator(`button[value="${flow}-review"]`).click()
+    await waitVisible(page, panel.getByRole('alert'), 'interrupted review did not restore editing')
+    assert.equal(locked, 2)
+    assert.equal(await disabled.count(), 0)
+    assert.equal(await panel.locator('#quantity').inputValue(), quantity)
+    assert.equal(await panel.locator('#effectiveOn').inputValue(), today)
+  } finally {
+    await page.unroute('**/*', interrupt)
+  }
+}
+
+async function verifyLostStockConfirmation(page, dbPath, workspace, flow) {
+  const requests = []
+  const intercept = async route => {
+    const body = route.request().postData()
+    if (!body?.includes('operationKey')) return route.fallback()
+    requests.push(createHash('sha256').update(body).digest('hex'))
+    if (requests.length > 1) return route.continue()
+    await route.fetch()
+    await route.abort()
+  }
+  const role = value => withDb(dbPath, db => runSql(db, 'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=(SELECT id FROM users WHERE email=?)', value, workspace, owner))
+  const effects = () => withDb(dbPath, db => flow === 'purchase'
+    ? db.prepare('SELECT COUNT(*) AS count FROM finance_payables WHERE workspace_id=?').get(workspace).count
+    : db.prepare('SELECT SUM(amount_minor) AS amount FROM inventory_consumption_amounts WHERE workspace_id=?').get(workspace).amount)
+  const expected = flow === 'purchase' ? 1 : 1000
+  await page.route('**/*', intercept)
+  try {
+    await page.locator(`button[value="${flow}-confirm"]`).click()
+    const retry = page.getByRole('button', { name: 'Retry same request' })
+    await waitVisible(page, retry, 'lost confirmation must allow retry')
+    assert.equal(effects(), expected)
+    const panel = page.locator('section[aria-label]').filter({ has: retry }).last()
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('button', { name: `Resume ${flow}` }).click()
+    role('member')
+    await retry.click()
+    await waitVisible(page, panel.getByRole('alert').filter({ hasText: 'permission' }), 'permission loss must keep verification pending')
+    role('owner')
+    await retry.click()
+    await retry.waitFor({ state: 'hidden' })
+    assert.equal(requests.length, 3)
+    assert.equal(new Set(requests).size, 1)
+    assert.equal(effects(), expected)
+  } finally {
+    role('owner')
+    await page.unroute('**/*', intercept)
+  }
+}
+
 async function inventoryPurchaseConsumptionJourney(app, options = {}) {
   await appFixture(app, false, async (origin, dbPath) => {
     const { workspace, entryKey, today } = withDb(dbPath, db => {
@@ -599,11 +659,12 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       assert.equal(await page.locator('button[value="consumption-start"]').innerText(), 'Record or correct consumption')
       await page.getByRole('button', { name: 'Resume purchase' }).click()
       assert.equal(await purchasePanel.locator('#quantity').inputValue(), '3')
+      await verifyInterruptedReview(page, purchasePanel, 'purchase', '3', today)
       await purchasePanel.locator('button[value="purchase-review"]').click()
       await wait(page, `document.body.innerText.includes('Review purchase') && document.body.innerText.includes('This creates a supplier bill and adds a FIFO stock lot.') && document.body.innerText.includes('3 units') && document.body.innerText.includes('15.00 USD')`, 'purchase review missing')
       await page.getByRole('region', { name: 'Review purchase' }).getByRole('button', { name: 'Close' }).click()
       await page.getByRole('button', { name: 'Resume purchase' }).click()
-      await page.locator('button[value="purchase-confirm"]').click()
+      await verifyLostStockConfirmation(page, dbPath, workspace, 'purchase')
       await wait(page, `document.body.innerText.includes('Purchase recorded') && document.body.innerText.includes('The purchase and stock lot were recorded.')`, 'purchase was not recorded')
       await page.getByRole('region', { name: 'Purchase recorded' }).getByRole('link', { name: 'View supplier bill' }).click()
       await wait(page, `document.body.innerText.includes('Supplier bill') && document.body.innerText.includes('15.00 USD') && document.body.innerText.includes('Record payment')`, 'purchase supplier bill missing')
@@ -622,9 +683,10 @@ async function inventoryPurchaseConsumptionJourney(app, options = {}) {
       await consumptionPanel.locator('#reason').fill('Job use')
       await consumptionPanel.locator('#categoryId').selectOption({ label: 'Supplies' })
       await consumptionPanel.locator('select[name="classification"]').selectOption('variable')
+      await verifyInterruptedReview(page, consumptionPanel, 'consumption', '2', today)
       await consumptionPanel.locator('button[value="consumption-review"]').click()
       await wait(page, `document.body.innerText.includes('Review consumption') && document.body.innerText.includes('FIFO expense') && document.body.innerText.includes('10.00 USD') && document.body.innerText.includes('1 units')`, 'consumption review missing')
-      await page.locator('button[value="consumption-confirm"]').click()
+      await verifyLostStockConfirmation(page, dbPath, workspace, 'consumption')
       await wait(page, `document.body.innerText.includes('Stock consumption recorded') && document.body.innerText.includes('The consumption and classified expense were recorded.')`, 'consumption was not recorded')
       await go(page, detailURL)
       await wait(page, `document.body.innerText.includes('Available quantity: 1 units') && document.body.innerText.includes('Consumption history') && document.body.innerText.includes('Job use') && document.body.innerText.includes('Variable') && document.body.innerText.includes('10.00 USD')`, 'consumption history missing')

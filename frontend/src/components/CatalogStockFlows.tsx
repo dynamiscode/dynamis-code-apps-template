@@ -97,7 +97,8 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
       const outcome = await confirmPurchase({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.ok && outcome.purchaseId) { setResult({ purchaseId: outcome.purchaseId, payableId: outcome.payableId ?? '', accountMovementId: outcome.accountMovementId ?? '' }); setStage('success'); onChanged(); return }
-      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      if (outcome.unknown || stage === 'unknown') { setStage('unknown'); setError(outcome.message ?? null); return }
+      setOperationKey('')
       setStage('edit'); setError(outcome.message ?? null); setErrorField(outcome.field)
     } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
     finally { setBusy(false) }
@@ -120,6 +121,7 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
     </ul>
   </PanelShell>
   if (stage === 'unknown') return <PanelShell title={t('Purchase result unknown', 'Resultado de la compra desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review && <ReviewDetails rows={review.details} />}
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="purchase-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
@@ -142,6 +144,7 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
   return <PanelShell discard={discard} title={t('Record purchase', 'Registrar compra')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Enter a due date for credit, or select an account and payment method for immediate payment.', 'Introduce un vencimiento para crédito, o selecciona una cuenta y un método de pago inmediato.')}</p>
     <ErrorAlert message={error} field={errorField} errorRef={errorRef} locale={locale} />
+    <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
       {!context.suppliers.active.length ? prerequisite('supplier', context.suppliers.canCreate) : null}
       <label className="grid min-w-0 gap-1 font-medium">{t('Supplier', 'Proveedor')}<select id="supplierId" name="supplierId" className={FIELD_CLASS} value={draft.supplierId} onChange={(event) => update('supplierId', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option>{draft.supplierId && !context.suppliers.active.some(item => item.id === draft.supplierId) ? <option value={draft.supplierId}>{t('Unavailable', 'No disponible')}: {draft.supplierId}</option> : null}{context.suppliers.active.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -159,6 +162,7 @@ function PurchaseFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, f
       {!context.suppliers.active.length || !context.categories.active.length ? <button type="button" value="purchase-edit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-fit' })} onClick={() => void load()}>{t('Refresh options', 'Actualizar opciones')}</button> : null}
       <button type="submit" value="purchase-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review purchase', 'Revisar compra')}</button>
     </form>
+    </fieldset>
   </PanelShell>
 }
 
@@ -211,7 +215,8 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
       const outcome = await confirmConsumption({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.ok) { setSuccessMessage(outcome.message ?? ''); setStage('success'); onChanged(); return }
-      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      if (outcome.unknown || stage === 'unknown') { setStage('unknown'); setError(outcome.message ?? null); return }
+      setOperationKey('')
       setStage('edit'); setError(outcome.message ?? null)
     } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
     finally { setBusy(false) }
@@ -226,6 +231,7 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
   </PanelShell>
   if (stage === 'success') return <PanelShell title={t('Stock consumption recorded', 'Consumo de existencias registrado')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p role="status">{successMessage}</p></PanelShell>
   if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review && <ReviewDetails rows={review.details} />}
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="consumption-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
@@ -243,6 +249,7 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
   return <PanelShell discard={discard} title={t('Record or correct consumption', 'Registrar o corregir consumo')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
     <p>{t('Available stock', 'Existencias disponibles')}: {context.stock.quantity} {context.stock.unit}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
+    <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
       <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="consumptionId" value={draft.consumptionId} onChange={(event) => update('consumptionId', event.target.value)}><option value="">{t('Record consumption', 'Registrar consumo')}</option>{draft.consumptionId && !context.originals.some(item => String(item.id) === draft.consumptionId) ? <option value={draft.consumptionId}>{t('Unavailable consumption', 'Consumo no disponible')}</option> : null}{context.originals.map(item => <option key={item.id} value={String(item.id)}>{item.effectiveOn} — {item.quantity} {context.stock.unit} — {item.reason}</option>)}</select></label>
       <p>{t('To correct a consumption, select it above. Corrections reverse the original consumption and its expense.', 'Para corregir un consumo, selecciónalo arriba. Las correcciones revierten el consumo original y su gasto.')}</p>
@@ -253,6 +260,7 @@ function ConsumptionFlow({ active, onDiscard, workspaceId, entryId, csrf, locale
       <label className="grid gap-1 font-medium">{t('Expense classification (new consumption only)', 'Clasificación del gasto (solo para consumo nuevo)')}<select className={FIELD_CLASS} name="classification" value={draft.classification} onChange={(event) => update('classification', event.target.value)}><option value="">{t('Select', 'Seleccionar')}</option><option value="fixed">{t('Fixed', 'Fijo')}</option><option value="variable">{t('Variable', 'Variable')}</option></select></label>
       <button type="submit" value="consumption-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
     </form>
+    </fieldset>
   </PanelShell>
 }
 
@@ -305,7 +313,8 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
       const outcome = await confirmCostLot({ data: { workspaceId, entryId, csrf, draft, expectedRevision: review.expectedRevision, operationKey: key, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.ok) { setStage('success'); onChanged(); return }
-      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      if (outcome.unknown || stage === 'unknown') { setStage('unknown'); setError(outcome.message ?? null); return }
+      setOperationKey('')
       setStage('edit'); setError(outcome.message ?? null)
     } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
     finally { setBusy(false) }
@@ -320,6 +329,7 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
   </PanelShell>
   if (stage === 'success') return <PanelShell title={t('Stock cost recorded', 'Costo de existencias registrado')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}><p role="status">{t('The stock cost was recorded.', 'Se registró el costo de existencias.')}</p></PanelShell>
   if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review && <ReviewDetails rows={review.details} />}
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value="cost-lot-confirm" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
@@ -344,6 +354,7 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
     <p>{t('Uncosted units', 'Unidades sin costo')}: {context.uncostedQuantity} {context.stock.unit}</p>
     <p>{t('Correct only an unconsumed lot. Corrections do not change stock quantity. Lots marked source unresolved have no verified source; past consumption remains unresolved.', 'Corrige solo un lote no consumido. Las correcciones no cambian las existencias. Los lotes con origen sin resolver no tienen origen verificado; el consumo pasado sigue sin resolver.')}</p>
     <ErrorAlert message={error} errorRef={errorRef} />
+    <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
       <label className="grid gap-1 font-medium">{t('Action', 'Acción')}<select className={FIELD_CLASS} name="lotId" value={draft.lotId} onChange={(event) => update('lotId', event.target.value)}><option value="">{t('Record uncosted units', 'Registrar unidades sin costo')}</option>{draft.lotId && !context.lots.some(lot => String(lot.id) === draft.lotId) ? <option value={draft.lotId}>{t('Unavailable lot', 'Lote no disponible')}: {draft.lotId}</option> : null}{context.lots.map(lot => <option key={lot.id} value={String(lot.id)}>{lot.acquiredOn} — {lot.quantity} {context.stock.unit} — {lot.reference} — {evidenceStatus(lot.evidenceAvailable)}{!lot.sources?.length ? ` — ${t('Source unresolved', 'Origen sin resolver')}` : ''}</option>)}</select></label>
       <label className="grid gap-1 font-medium">{t('Whole units', 'Unidades enteras')}<input className={FIELD_CLASS} name="quantity" type="number" min="1" step="1" value={draft.quantity} onChange={(event) => update('quantity', event.target.value)} /></label>
@@ -369,6 +380,7 @@ function CostLotFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, ba
       <label className="flex min-h-11 items-center gap-2"><input name="attested" type="checkbox" value="yes" checked={draft.attested === 'yes'} onChange={(event) => update('attested', event.target.checked ? 'yes' : '')} /> {t('I attest that these details are accurate.', 'Declaro que estos datos son correctos.')}</label>
       <button type="submit" value="cost-lot-review" disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
     </form>
+    </fieldset>
   </PanelShell>
 }
 
@@ -427,7 +439,8 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
       const outcome = await confirmSale({ data: { workspaceId, entryId, correction, saleId: saleId ?? '', csrf, draft, meta: review.meta, operationKey: key, locale: es ? 'es' : 'en' } })
       if (outcome.status === 401) { goToLogin(basePath); return }
       if (outcome.ok && outcome.sale) { setConfirmed(outcome.sale); setStage('success'); onChanged(); return }
-      if (outcome.unknown) { setStage('unknown'); setError(outcome.message ?? null); return }
+      if (outcome.unknown || stage === 'unknown') { setStage('unknown'); setError(outcome.message ?? null); return }
+      setOperationKey('')
       setStage('edit'); setError(outcome.message ?? null); setErrorField(outcome.field)
     } catch { setStage('unknown'); setError(t('The result is unknown. Retry the same request to avoid a duplicate.', 'Se desconoce el resultado. Reintenta la misma solicitud para evitar duplicados.')) }
     finally { setBusy(false) }
@@ -457,6 +470,7 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
     </PanelShell>
   }
   if (stage === 'unknown') return <PanelShell title={t('Result unknown', 'Resultado desconocido')} onClose={onClose} closeLabel={t('Close', 'Cerrar')}>
+    {review && <ReviewDetails rows={review.details} />}
     <ErrorAlert message={error} errorRef={errorRef} />
     <button type="button" value={correction ? 'sale-correction-confirm' : 'sale-confirm'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => void submitConfirm()}>{t('Retry same request', 'Reintentar la misma solicitud')}</button>
   </PanelShell>
@@ -477,6 +491,7 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
     <p>{t('Current quantity', 'Cantidad actual')}: {current.quantity} {current.unit}</p>
     {correction && context.original ? <p>{t('Original sale', 'Venta original')}: {context.original.quantity} {current.unit} — {context.original.effectiveOn}</p> : <p>{t('The listed price is a starting value. Enter the agreed price. Unpaid sales do not create a receipt.', 'El precio de catálogo es un valor inicial. Introduce el precio acordado. Las ventas sin cobro no crean recibo.')}</p>}
     {!correction && !canReceipt ? <p role="status">{t('Immediate receipt is unavailable for your permissions or workspace setup. You can still record an unpaid sale.', 'El recibo inmediato no está disponible por tus permisos o la configuración del espacio. Aún puedes registrar una venta sin cobro.')}</p> : null}
+    <fieldset disabled={busy} className="min-w-0">
     <form className="grid gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void submitReview() }}>
       {correction ? null : <>
         <label className="grid min-w-0 gap-1 font-medium">{t('Catalog price', 'Precio de catálogo')}<select id="priceId" name="priceId" required className={FIELD_CLASS} value={draft.priceId} onChange={(event) => update('priceId', event.target.value)}>{prices}</select></label>
@@ -495,6 +510,7 @@ function SaleFlow({ active, onDiscard, workspaceId, entryId, csrf, locale, baseP
       </fieldset> : null}
       <button type="submit" value={correction ? 'sale-correction-review' : 'sale-review'} disabled={busy} className={buttonVariants({ className: 'min-h-11 w-fit' })}>{t('Review', 'Revisar')}</button>
     </form>
+    </fieldset>
   </PanelShell>
 }
 
