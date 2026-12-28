@@ -76,3 +76,16 @@ dimensions to pass. Never average away a failure.
   storing a scoped operation receipt atomically with the entry and audit event.
   Require current authorization on lookup. Prove rollback, concurrency, changed
   payload rejection, write-only access and isolation on SQLite and PostgreSQL.
+- Task 14, `5df81807`. English owner in Chromium at 390 × 844 opened the
+  next appointment by keyboard with two bookings 48 and 50 hours ahead.
+  The selected ID, UTC time, room, Back and unavailable selection passed.
+  Verify desktop, touch, a different time zone and a restricted user.
+- Tasks 15–16, `4105aaa2`. Two rendered component tests passed with 11
+  assertions. Browser pagination retry, focus after dismissing the composer,
+  sending the first message and Spanish labels remain open.
+- Tasks 17–19, `460885c7`. Five focused tests passed. The verification page
+  cannot prove that the active browser handoff belongs to the email link.
+  Direct existing users to the original invitation instead of offering a
+  potentially unrelated workspace. Check multiple offers in one browser,
+  MFA expiry during sign-in, Cancel focus, Escape, retained setup values,
+  delayed submission and localized error recovery in a rendered session.
