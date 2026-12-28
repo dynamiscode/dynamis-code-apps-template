@@ -122,6 +122,7 @@ Linux host, add `--with-deps` to install browser system packages.
 
 From the repository root, use these [Makefile targets](../Makefile):
 
+- Stage editor or engagement settings changes require `make browser-regression`.
 - Run one SSR browser file with `make browser-regression-file FILE=ssr-regression.test.mjs`.
   Pass a filename relative to `frontend/`. These files use Node's test runner
   and the Playwright harness in `frontend/ssr-regression-harness.mjs`:

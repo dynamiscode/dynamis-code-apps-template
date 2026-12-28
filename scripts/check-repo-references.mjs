@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const IGNORED_FRONTEND_SEGMENTS = new Set(["node_modules", ".output", "dist", "coverage"]);
 const TEST_FILE = /(?:\.test|\.spec|_test|_spec)\.[^/]+$/;
-const HISTORICAL_DOC = /^docs\/(?:capabilities\.md|action-review-|clients-list-evidence-|files-.*evidence|notifications-evidence-|htmx-|migration-concurrency-research|managed-workspace-delegation-research|ui-measurement|decisions\/)/;
+const HISTORICAL_DOC = /^docs\/(?:capabilities\.md|migration-concurrency-research|managed-workspace-delegation-research|ui-measurement|decisions\/)/;
 
 function walk(root, directory, files) {
   for (const entry of readdirSync(path.join(root, directory), { withFileTypes: true })) {

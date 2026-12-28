@@ -19,6 +19,7 @@ test("rejects tracked evidence even when referenced, allowing local captures and
   const captures = ["ux-evidence/old/a.PNG", "docs/ux-evidence/b.avif", "docs/evidence/c.webp", "docs/reviews/d.svg"];
   captures.push("docs/ux-tasks.md", "docs/ux-review-810.md", "docs/pr-42-evidence.md", "ux-evidence/money/README.md");
   captures.push("ux-evidence/session/evidence.md", "docs/evidence/review.md");
+  captures.push("ux-evidence/session/results.JSON", "docs/reviews/run.log");
   const assets = ["frontend/public/icon.png", "frontend/.storybook/visual-baselines/page.png",
     "docs/ux-review.md", "docs/interaction-design.md", "ux-evidence/README.md"];
   for (const name of [...captures, ...assets]) {
@@ -29,10 +30,18 @@ test("rejects tracked evidence even when referenced, allowing local captures and
   const run = () => spawnSync(process.execPath, [checker, root], { encoding: "utf8" });
   git("add", ...assets);
   assert.equal(run().status, 0);
+  const commit = () => git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture");
+  commit();
   git("add", "-f", ...captures);
   const result = run();
   assert.equal(result.status, 1);
   for (const name of captures) assert.ok(result.stderr.includes(name), result.stderr);
+  commit();
+  const pr = spawnSync(process.execPath, [checker, root, "--pr-merge"], { encoding: "utf8" });
+  assert.equal(pr.status, 1);
+  for (const name of captures) assert.ok(pr.stderr.includes(name), pr.stderr);
+  git("rm", "-q", ...captures);
+  assert.equal(run().status, 0);
 });
 
 test("rejects unreferenced review images and reports duplicates", () => {

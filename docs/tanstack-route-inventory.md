@@ -77,6 +77,11 @@ TanStack workspace routes use the numeric workspace IDs returned by the private 
 
 ## Scoped settings hubs and follow-ups (TanStack-only)
 
+The generated manifest reads scope metadata from each route. Personal and
+member tokens stay under Integrations. Administration scopes use groups
+instead of hubs except for managed workspaces. A separate engagement scope
+remains a product decision.
+
 These routes organize capability-owned settings pages and do not change the 72 former Go page families above. Leaf settings URLs stay under `/workspaces/$workspaceId/settings/**`; private UI API paths are unchanged.
 
 | TanStack route | Settings scope | Route ownership | Purpose and visible states |

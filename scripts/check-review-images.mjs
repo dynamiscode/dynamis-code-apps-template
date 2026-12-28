@@ -31,7 +31,8 @@ if (existsSync(path.join(root, ".git"))) {
     const taskLog = /^docs\/(?:ux-tasks(?:-\d+)?|ux-review-\d+|pr-\d+-(?:tasks|evidence))\.md$/i.test(name);
     const evidenceIndex = /^(?:docs\/)?(?:ux-)?evidence\/.+\/README\.md$/i.test(name);
     const newEvidence = added.has(name) && /\.md$/i.test(name) && !roots.some(dir => name === dir + "/README.md");
-    if (!taskLog && !evidenceIndex && !newEvidence && !image.test(name)) continue;
+    const rawResult = /\.(json|log)$/i.test(name);
+    if (!taskLog && !evidenceIndex && !newEvidence && !rawResult && !image.test(name)) continue;
     console.error(`Keep review artifacts on the PR instead of tracking ${JSON.stringify(name)}`);
     process.exitCode = 1;
   }

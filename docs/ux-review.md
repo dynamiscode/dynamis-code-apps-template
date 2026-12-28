@@ -208,7 +208,8 @@ The verification procedure's `/tmp/verify-evidence/` directory is staging, not
 durable storage. Inspect every screenshot and log for credentials, personal
 data, session values, and other sensitive content before publishing.
 
-Keep screenshots out of Git. The review image check rejects tracked captures
+Keep local captures in a temporary directory. The review check rejects tracked
+images, JSON and logs, as well as new Markdown review records,
 under `ux-evidence/`, `docs/ux-evidence/`, `docs/evidence/` and `docs/reviews/`.
 Application assets and visual regression baselines stay in their own directories.
 
