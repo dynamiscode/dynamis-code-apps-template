@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { sessionsOptions, revokeSession } from '../../server/sessions'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -22,6 +22,7 @@ const LABELS = createLabels({
     eyebrow: 'Security', title: 'Sessions',
     description: 'Review your browser sessions. Revoke any session you do not recognize.',
     active: 'Active', expired: 'Expired', current: 'This session',
+    expiredFeedback: 'This session has expired.',
     confirm: 'Revoke session', cancel: 'Cancel', close: 'Close',
     endCurrent: 'You will be signed out of this browser and redirected to sign in.',
     endOther: 'The selected browser session will end. You will stay signed in here.',
@@ -35,6 +36,7 @@ const LABELS = createLabels({
     eyebrow: 'Seguridad', title: 'Sesiones',
     description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
     active: 'Activa', expired: 'Vencida', current: 'Esta sesión',
+    expiredFeedback: 'Esta sesión ha vencido.',
     confirm: 'Revocar sesión', cancel: 'Cancelar', close: 'Cerrar',
     endCurrent: 'Se cerrará tu sesión en este navegador y volverás al inicio de sesión.',
     endOther: 'Se cerrará la sesión seleccionada. Tu sesión actual seguirá activa.',
@@ -82,7 +84,8 @@ function SessionsPage() {
   const density = useTableDensity()
   const queryClient = useQueryClient()
   const csrf = data.csrf ?? ''
-  const now = Date.now()
+  const { currentSessionId, sessions } = data.sessions
+  const [now, setNow] = useState(Date.now)
 
   // QUERY-21: mutation over the server fn (useServerFn). Busy derives from
   // mutation state.
@@ -95,8 +98,27 @@ function SessionsPage() {
   const [revoked, setRevoked] = useState(false)
   const [selected, setSelected] = useState<AccountSession | null>(null)
 
+  useEffect(() => {
+    const next = Math.min(...sessions.map(session => Date.parse(session.expiresAt)).filter(time => time > now))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(next - Date.now(), 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [sessions, now])
+
+  useEffect(() => {
+    if (!selected || Date.parse(selected.expiresAt) > now) return
+    setSelected(null)
+    setRevoked(false)
+    // Let the dialog release its focus trap before the alert takes focus.
+    requestAnimationFrame(() => setError(labels.expiredFeedback))
+  }, [selected, now, labels.expiredFeedback])
+
   async function onRevoke(session: AccountSession) {
     if (revokeMutation.isPending) return
+    if (Date.parse(session.expiresAt) <= Date.now()) {
+      setNow(Date.now())
+      return
+    }
     setSelected(null)
     setError(null)
     setRevoked(false)
@@ -118,7 +140,6 @@ function SessionsPage() {
     }
   }
 
-  const { currentSessionId, sessions } = data.sessions
   function sessionName(session: AccountSession) {
     const method = session.authMethod === 'oidc' ? session.oidcProviderId || labels.oidc : labels.localPassword
     const number = sessions.findIndex(item => item.id === session.id) + 1
@@ -187,7 +208,7 @@ function SessionsPage() {
         variant="destructive"
         disabled={revokeMutation.isPending}
         aria-label={`${labels.revoke}: ${authLabel}, ${created}${session.id === currentSessionId ? ', ' + labels.current : ''}`}
-        onClick={() => setSelected(session)}
+        onClick={() => { setError(null); setSelected(session) }}
       >
         {revokingID === session.id ? labels.revoking : labels.revoke}
       </Button>
