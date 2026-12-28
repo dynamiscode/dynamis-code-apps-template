@@ -952,3 +952,12 @@ blocking findings require another pass.
      touch and direct entry. Keep the location visible without crowding
      the work area. Check that a menu can always be dismissed and that
      users can reach the first and last activity from the current page.
+122. After 121, at 640×320 the English Ask AI icon covers the brand and
+     the workspace name disappears. Prioritize workspace identity and
+     navigation. Keep the header controls reachable in both languages.
+     Test long workspace names with and without AI, 320px, 640px, tablet
+     and desktop. Measure the visible area below sticky controls.
+123. After 82, give interrupted forms a specific heading naming the
+     unconfirmed operation. Keep identifying values in the original tab.
+     Verify inline supplier creation recovery with a lost response and
+     return to the bill draft without submitting again.
