@@ -1,6 +1,8 @@
 import { NATIVE_FIELD_CLASS } from '../../../../../lib/app-form'
 import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { buttonVariants } from '../../../../../components/ui/button'
+import { ReceivableClient } from '../../../../../components/ReceivableClient'
+import { useState, useEffect } from 'react'
 import { useLocale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -19,6 +21,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/receivabl
 function Page(){
  const result=Route.useLoaderData(); const {workspaceId}=Route.useParams(); const search=Route.useSearch(); const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables`; const query=new URLSearchParams(); for(const [key,value] of Object.entries(search)) if(value)query.set(key,String(value)); const suffix=query.toString()?`?${query}`:''
  const pageLocale = useLocale()
+ const [scope,setScope]=useState({clientId:search.clientId??'',engagementId:search.engagementId??''})
+ useEffect(() => setScope({clientId:search.clientId??'',engagementId:search.engagementId??''}), [workspaceId, search.clientId, search.engagementId])
  const t = (en: string, es: string) => pageLocale === 'es' ? es : en
  if (result.status !== 'ok') return <div><h1>{t('Receivables','Cuentas por cobrar')}</h1><p>{t('You cannot view receivables in this workspace.','No puedes ver cuentas por cobrar en este espacio de trabajo.')}</p></div>
  const status=(s:string)=>({partial:t('Partial','Parcial'),paid:t('Paid','Pagada'),open:t('Open','Abierta'),due:t('Due','Vence hoy'),overdue:t('Overdue','Vencida'),canceled:t('Canceled','Cancelada'),unknown:t('Unknown — reconciliation required','Desconocido — requiere conciliación')}[s]??s); const items=result.data.receivables
@@ -36,8 +40,7 @@ function Page(){
   </header>
   {result.data.canRead && <form method="get" key={suffix} className="flex flex-wrap items-end gap-3 [&>label]:grid [&>label]:min-w-0 [&>label]:gap-1">
    <label>{t('As of','A fecha de')} <input className={NATIVE_FIELD_CLASS} type="date" name="asOf" defaultValue={search.asOf}/></label>
-   <label>{t('Client ID','ID de cliente')} <input className={NATIVE_FIELD_CLASS} name="clientId" inputMode="numeric" defaultValue={search.clientId}/></label>
-   <label>{t('Engagement ID','ID de gestión')} <input className={NATIVE_FIELD_CLASS} name="engagementId" inputMode="numeric" defaultValue={search.engagementId}/></label>
+   <details className="min-w-0 max-w-full" open={!!(scope.clientId||scope.engagementId)}><summary className="min-h-11 cursor-pointer py-2 underline">{t('Filter by client','Filtrar por cliente')}</summary><ReceivableClient workspaceId={Number(workspaceId)} locale={pageLocale} {...scope} change={(clientId,engagementId)=>setScope({clientId,engagementId})}/></details>
    <label>{t('Status','Estado')} <select className={NATIVE_FIELD_CLASS} name="status" defaultValue={search.status ?? ''}><option value="">{t('All','Todos')}</option>{['open','due','overdue','partial','paid','canceled','unknown'].map(s=><option key={s} value={s}>{status(s)}</option>)}</select></label>
    <button className={buttonVariants({ variant: "outline" })} type="submit">{t('Apply filters','Aplicar filtros')}</button>
    {suffix && <a className="py-3 underline" href={base}>{t('Clear filters','Quitar filtros')}</a>}

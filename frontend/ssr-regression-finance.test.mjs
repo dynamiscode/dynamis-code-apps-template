@@ -120,6 +120,12 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
   let target
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, 'http://proxy.invalid').pathname
+    const creating = request.method === 'POST' && pathname.endsWith('/finance/receivables')
+    if (creating && dropCorrection.denyCreate) {
+      response.writeHead(403)
+      response.end()
+      return
+    }
     if (pathname.endsWith('/refunds') && ((request.method === 'GET' && providerFailure.refundHeld) || (request.method === 'POST' && providerFailure.refundDenied))) {
       response.writeHead(request.method === 'GET' ? 409 : 403, { 'content-type': 'application/problem+json' })
       response.end(JSON.stringify({ detail: 'private provider evidence' }))
@@ -148,6 +154,12 @@ function receivableProxy(proxyPort, dropCorrection, denySupplier = { value: fals
           response.writeHead(502, { 'content-type': 'text/plain' })
           response.end('bad gateway')
         }
+        return
+      }
+      if (creating && upstreamResponse.statusCode < 300 && dropCorrection.holdCreate) {
+        upstreamResponse.resume()
+        dropCorrection.holdCreate.resolve(() => response.destroy())
+        dropCorrection.holdCreate = null
         return
       }
       if (request.method === 'POST' && pathname.includes('/finance/receivables/') && upstreamResponse.statusCode === 200 && dropCorrection.value) {
@@ -2320,7 +2332,37 @@ for (const app of ['root', 'generated-finance']) {
         const [context, page] = await openPage(320, 800)
         const [readerContext, reader] = await openPage(320, 800)
         try {
+          const stage = get(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace).id
+          run(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, 'Open work', '')`, workspace, client, stage)
           await signIn(page, origin)
+          await page.setViewportSize({ width: 360, height: 800 })
+          const listURL = `${origin}/workspaces/${workspace}/finance/receivables`
+          await go(page, listURL)
+          await page.getByText('Filter by client', { exact: true }).click()
+          await page.getByRole('searchbox', { name: 'Search by name' }).fill('Receivable')
+          await page.getByRole('button', { name: /Receivable client/ }).click()
+          const chosen = await page.locator('input[name="clientId"]').inputValue()
+          assert.ok(chosen)
+          await page.locator('#engagement').selectOption({ index: 1 })
+          const engagement = await page.locator('#engagement').inputValue()
+          assert.ok(engagement)
+          await page.getByRole('button', { name: 'Apply filters' }).click()
+          await page.waitForURL(url => url.searchParams.get('clientId') === chosen)
+          await page.getByRole('link', { name: 'Create receivable' }).click()
+          await waitVisible(page, '#amount')
+          await page.locator('#engagement option', { hasText: 'Open work' }).waitFor({ state: 'attached' })
+          assert.equal(await page.locator('#engagement').inputValue(), engagement)
+          assert.equal(await page.locator('input[name="clientId"]').inputValue(), chosen)
+          await assertNoOverflow(page, 'client choice overflows')
+          if (process.env.RECEIVABLE_EVIDENCE) {
+            for (const width of [360, 1280]) {
+              await page.setViewportSize({ width, height: 800 })
+              await page.screenshot({ path: `${process.env.RECEIVABLE_EVIDENCE}/after-${app}${width}.png`, fullPage: true })
+            }
+          }
+          await page.locator('#client').click()
+          assert.equal(await page.locator('input[name="engagementId"]').inputValue(), '')
+          await page.setViewportSize({ width: 320, height: 800 })
           // Preserve numeric links alongside public-key links.
           await go(page, `${origin}/workspaces/${workspace}/finance/receivables/new?clientId=${client}`)
           await waitVisible(page, '#client', 'receivable client field missing')
@@ -2337,8 +2379,25 @@ for (const app of ['root', 'generated-finance']) {
           await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
           await wait(page, `document.body.textContent.includes('Check the client') && document.querySelector('input[name="amount"]').value === '12.34'`, 'invalid draft was not retained')
           await page.locator('input[name="dueOn"]').fill('2026-01-02')
+          const held = Promise.withResolvers()
+          dropCorrection.holdCreate = held
           await page.locator('form:has(input[name="clientId"]) button[type="submit"]').click()
+          await wait(page, 'document.querySelector("#amount:disabled")', 'draft still editable')
+          for (const id of ['client','engagement','amount']) assert.ok(await page.locator('#'+id).isDisabled())
+          const disconnect = await Promise.race([held.promise, new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('create did not commit')), 15000).unref())])
+          disconnect()
+          const retry = page.getByRole('button', { name: 'Retry save' })
+          await retry.waitFor()
+          dropCorrection.denyCreate = true
+          await retry.click()
+          await wait(page, "document.querySelector('#receivable-error')?.textContent.includes('permission')", 'retry denial missing')
+          assert.ok(await page.locator('#amount').isDisabled())
+          assert.equal(await page.locator('#amount').inputValue(), '12.34')
+          dropCorrection.denyCreate = false
+          await retry.click()
           await wait(page, `document.body.textContent.includes('Receivable saved.') && document.body.textContent.includes('12.34')`, 'receivable was not created')
+          assert.equal(get(db, 'SELECT count(*) AS n FROM finance_receivables WHERE workspace_id=? AND client_id=?', workspace, client).n, 1)
           const detailURL = page.url()
           const detailPath = await page.evaluate(() => location.pathname)
           if (app === 'generated-finance') {
@@ -2567,6 +2626,7 @@ for (const app of ['root', 'generated-finance']) {
         run(db, `DELETE FROM finance_provider_collections WHERE workspace_id=? AND operation_key='receipt-hold'`, workspace)
         await go(page, heldDetail)
         await page.getByRole('link', { name: 'Record receipt', exact: true }).click()
+        await waitVisible(page, page.getByRole('heading', { name: 'Select a cash account' }))
         await page.locator('a:has-text("Receipt till")').click()
         await page.locator('input[name="amount"]').fill('10.00')
         await page.locator('input[name="effectiveOn"]').fill('2022-01-02')

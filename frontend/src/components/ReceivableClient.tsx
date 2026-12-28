@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { loadWorkspaceClients } from '../server/clients'
 import { receivableClient } from '../server/finance-receivables'
 import { receivableKey } from '../lib/receivable-key'
+import { NATIVE_FIELD_CLASS } from '../lib/app-form'
 import { Input } from './ui/input'
 
 export function ReceivableClient({workspaceId, locale, clientId, engagementId, change}: {
@@ -37,13 +38,14 @@ export function ReceivableClient({workspaceId, locale, clientId, engagementId, c
       <strong>{client?.displayName ?? (selected.isPending?t('Loading…','Cargando…'):t('Name unavailable','Nombre no disponible'))} · {clientId.replace(/^key:/,'')}</strong>
       <button id="client" type="button" className="ml-2 underline" onClick={()=>change('','')}>{t('Change or clear','Cambiar o quitar')}</button>
       <label className="block">{t('Engagement (optional)','Gestión (opcional)')}
-        <select id="engagement" className="block max-w-full" value={engagementId} onChange={event=>change(clientId,event.target.value)}>
+        <select id="engagement" className={NATIVE_FIELD_CLASS} value={engagementId} onChange={event=>change(clientId,event.target.value)}>
           <option value="">{t('None','Ninguna')}</option>
           {engagementId&&!client?.engagements.some(e=>receivableKey(e.id)===engagementId)&&<option value={engagementId}>{engagementId}</option>}
           {client?.engagements.map(e=><option key={e.id} value={receivableKey(e.id)}>{e.name} · {e.id}</option>)}
         </select>
       </label>
     </> : <>
+      {engagementId&&<p>{t('Engagement','Gestión')} · {engagementId.replace(/^key:/,'')} <button type="button" className="underline" onClick={()=>change('','')}>{t('Clear','Quitar')}</button></p>}
       <label>{t('Search by name','Buscar por nombre')}<Input type="search" value={q} onChange={event=>{setQuery(event.target.value);setPage(1)}} onKeyDown={event=>{if(event.key==='Enter')event.preventDefault()}}/></label>
       {clients.isPending?<p role="status">{t('Loading…','Cargando…')}</p>:!list?<p role="alert">{t('Clients unavailable','Clientes no disponibles')}</p>:<>
         {!list.clients.length&&<p role="status">{t('No matches','Sin coincidencias')}</p>}
