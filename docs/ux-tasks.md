@@ -1260,3 +1260,18 @@ linked to the restricted engagement list.
 160. After 159, audit the same behavior in setup, reset, account
      security, MFA and workspace administration. Explicitly handle
      native submission and test the forms that contain sensitive fields.
+161. After 156, finish or discard a nested client after signing in.
+     Reload before saving the engagement. Never resurrect a completed
+     client form. Prevent oversized entries sharing a bare draft key.
+162. After 161, sign back in from a filtered list panel. Restore the
+     same authorized panel and list filters. Keep list search separate
+     from client search. Never reopen the panel for another account.
+
+### Sign-in evidence
+
+At `29aac8c2`, six primary and four generated follow-up browser checks
+passed. Both profiles exercised account changes during stage setup,
+restricted creation, signing back in without replay and list dismissal.
+Delayed-script sign-in tests also covered both profiles. The remaining
+sensitive form checks inspected source. Review estimated 8/10 due to
+stale child snapshots and entry collisions. Recheck after 161–162.
