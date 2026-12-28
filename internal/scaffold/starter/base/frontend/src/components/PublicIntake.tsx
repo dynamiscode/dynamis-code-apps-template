@@ -6,6 +6,7 @@ import { CardShell, StatePage } from '../lib/state-page'
 import { headingPageClass } from '../lib/table-classes'
 import { intakeOfferingHref, intakeOfferingPrice, type IntakeMode } from '../lib/intake-links'
 import { Checkbox } from './ui/checkbox'
+import { Radio, RadioGroup } from './ui/radio'
 import type { PublicIntakeStatus } from '../server/private-ui-types'
 
 export type { IntakeMode }
@@ -15,6 +16,10 @@ type FieldName = 'name' | 'phone' | 'email' | 'notes' | 'consent'
 const unavailableMessage = 'This form is unavailable. It may have been turned off or expired.'
 const genericErrorMessage = 'Unable to send your message. Please try again.'
 const fieldOrder: FieldName[] = ['name', 'phone', 'email', 'notes', 'consent']
+
+function offeringKey(item: Offering) {
+  return `${item.entryId}-${item.priceId}`
+}
 
 function readFragmentToken(): string {
   try {
@@ -99,13 +104,14 @@ export function PublicIntake({
         <p>Select an offering to ask about. Your request is not a purchase.</p>
         <ul>
           {offerings.map((item) => (
-            <li key={`${item.entryId}-${item.priceId}`} className="mt-6">
-              <h2 className="font-semibold">{item.name}</h2>
-              <p>{item.variant}: {intakeOfferingPrice(item.mode, item.amount, item.currency)}</p>
+            <li key={offeringKey(item)} className="wrap-anywhere border-b border-border p-3 odd:bg-muted">
+              <h2 className="font-semibold">
+                <a className="inline-flex min-h-11 items-center underline" href={intakeOfferingHref(mode, token, String(item.entryId), String(item.priceId))}>
+                  Ask about {item.name} — {item.variant}
+                </a>
+              </h2>
+              <p className="tabular-nums">{intakeOfferingPrice(item.mode, item.amount, item.currency)}</p>
               {item.eligibility ? <p>{item.eligibility}</p> : null}
-              <a className="underline" href={intakeOfferingHref(mode, token, String(item.entryId), String(item.priceId))}>
-                Ask about this
-              </a>
             </li>
           ))}
         </ul>
@@ -124,6 +130,7 @@ export function PublicIntake({
       consentText={status.consentText ?? ''}
       consentVersion={status.consentVersion ?? ''}
       selected={selected}
+      offerings={offerings}
       requestKey={status.requestKey}
     />
   )
@@ -134,17 +141,19 @@ function IntakeForm({
   consentText: initialConsentText,
   consentVersion: initialConsentVersion,
   selected: initialSelected,
+  offerings,
   requestKey,
 }: {
   token: string
   consentText: string
   consentVersion: string
   selected?: Offering
+  offerings: Offering[]
   requestKey: string
 }) {
   const [consentText, setConsentText] = useState(initialConsentText)
   const [consentVersion, setConsentVersion] = useState(initialConsentVersion)
-  const [selected] = useState(initialSelected)
+  const [selected, setSelected] = useState(initialSelected)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<IntakeFieldErrors>({})
   const [unavailable, setUnavailable] = useState(false)
@@ -177,6 +186,7 @@ function IntakeForm({
             setUnavailable(true)
             return
           case 'consent-changed': {
+            resetConsent.current()
             try {
               const latest = await loadPublicIntake({ data: { token } })
               if (!latest.available || !latest.consentVersion) {
@@ -185,7 +195,6 @@ function IntakeForm({
               }
               setConsentText(latest.consentText ?? '')
               setConsentVersion(latest.consentVersion)
-              resetConsent.current()
               setFormError('The consent statement changed. Review it and agree again.')
             } catch {
               setFormError(genericErrorMessage)
@@ -237,12 +246,42 @@ function IntakeForm({
   return (
     <CardShell headingId="intake-heading" title="Contact us">
       {selected ? (
-        <div>
+        <div className="wrap-anywhere">
           <h2 className="font-semibold">{selected.name}</h2>
           <p>{selected.variant}: {intakeOfferingPrice(selected.mode, selected.amount, selected.currency)}</p>
           {selected.eligibility ? <p>{selected.eligibility}</p> : null}
           <p>This request is not a purchase.</p>
         </div>
+      ) : null}
+      {offerings.length && !unavailable ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 underline">
+            {selected ? 'Change offering' : 'Choose an offering'}
+          </summary>
+          <RadioGroup
+            aria-label="Offering"
+            disabled={submitting}
+            value={selected ? offeringKey(selected) : 'general'}
+            onValueChange={(value) => {
+              setSelected(offerings.find((item) => offeringKey(item) === value))
+              resetConsent.current()
+            }}
+          >
+            {offerings.map((item) => (
+              <label key={offeringKey(item)} className="flex min-h-11 items-start gap-2 py-2">
+                <Radio value={offeringKey(item)} className="mt-1" />
+                <span className="min-w-0 wrap-anywhere">
+                  {item.name} — {item.variant}: {intakeOfferingPrice(item.mode, item.amount, item.currency)}
+                  {item.eligibility ? <span className="block">{item.eligibility}</span> : null}
+                </span>
+              </label>
+            ))}
+            <label className="flex min-h-11 items-center gap-2">
+              <Radio value="general" />
+              No offering
+            </label>
+          </RadioGroup>
+        </details>
       ) : null}
       {unavailable ? (
         <FocusAlert signal={unavailable} role="alert" variant="warning" className="mt-4">
@@ -336,6 +375,7 @@ function IntakeForm({
                 <Checkbox
                   id="consent"
                   name="consent"
+                  disabled={submitting}
                   required
                   checked={Boolean(field.state.value)}
                   onCheckedChange={(next) => field.handleChange(next === true)}

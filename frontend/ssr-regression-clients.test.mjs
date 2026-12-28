@@ -1528,6 +1528,8 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, dbPath) => {
       const fixture = JSON.parse(run(seedBinary, [dbPath, 'offering']))
       const [visitorContext, visitor] = await contextPage(390, 844)
+      const custom = 'Custom Program ' + 'Extended'.repeat(12)
+      withDb(dbPath, db => runSql(db, "UPDATE catalog_entries SET name = ? WHERE name = 'Custom Program'", custom))
       const [context, page] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
       try {
         await visitor.route('**/*', async route => {
@@ -1552,24 +1554,38 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
         assert.ok(requests.every(request => request.url.startsWith(origin)), 'external asset request on capability page')
         await assertNoOverflow(visitor, 'offering list overflowed narrow viewport')
+        const evidence = process.env.INTAKE_EVIDENCE
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-choices.png`), fullPage: true })
 
-        const ask = visitor.locator('li').filter({ hasText: 'Initial Consultation' }).getByRole('link', { name: 'Ask about this' })
+        await waitVisible(visitor, visitor.getByRole('link', { name: 'Ask about Initial Consultation — Standard' }))
+        const ask = visitor.getByRole('link', { name: `Ask about ${custom} — Flexible` })
         await ask.focus()
         await visitor.keyboard.press('Enter')
         await waitVisible(visitor, visitor.locator('#name'))
         await waitVisible(visitor, visitor.locator('#name'))
         const selectionText = await bodyText(visitor)
-        for (const expected of ['Initial Consultation', 'Standard: 125.00 USD', 'New clients', 'This request is not a purchase.']) {
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-form.png`), fullPage: true })
+        for (const expected of [custom, 'Flexible: Price on request', 'Assessment required', 'This request is not a purchase.']) {
           assert.ok(selectionText.includes(expected), `selected offering missing ${expected}`)
         }
         await visitor.locator('#name').fill('Browser Visitor')
         await visitor.locator('#email').fill('not-an-email')
         await visitor.locator('#notes').fill('Keep this draft')
         await visitor.locator('#consent').click()
+        await visitor.getByText('Change offering', { exact: true }).click()
+        await assertNoOverflow(visitor, 'offering picker overflowed narrow viewport')
+        if (evidence) await visitor.locator('details').screenshot({ path: join(evidence, `${app}-picker.png`) })
+        const standard = visitor.getByRole('radio', { name: /Initial Consultation.*Standard/ })
+        await standard.focus()
+        await visitor.keyboard.press('Space')
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
+        assert.equal(await visitor.locator('#consent').getAttribute('aria-checked'), 'false')
+        assert.equal(await visitor.locator('#email').inputValue(), 'not-an-email')
+        await visitor.locator('#consent').click()
         await visitor.locator('form button[type="submit"]').click()
         await waitVisible(visitor, visitor.locator('[role="alert"]:not([data-ui-sdk-announcer])').first())
         await wait(visitor, `document.querySelector('#name')?.value === 'Browser Visitor' && document.querySelector('#notes')?.value === 'Keep this draft'`, 'intake draft not preserved')
-        assert.ok((await bodyText(visitor)).includes('Initial Consultation'), 'selected offering was lost after validation failure')
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
         await visitor.locator('#email').fill('visitor@example.test')
         await visitor.locator('form button[type="submit"]').click()
         await wait(visitor, `document.body.innerText.includes('Thank you')`, 'intake submit failed')
@@ -1579,9 +1595,11 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         }
         const created = withDb(dbPath, db => ({
           client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text FROM clients WHERE email = ?`).get('visitor@example.test'),
+          snapshots: db.prepare('SELECT COUNT(*) AS count FROM intake_offering_requests').get().count,
           request: db.prepare(`SELECT offering_name, price_amount, price_currency, price_variant, price_eligibility, recorded_at FROM intake_offering_requests`).get(),
         }))
         assert.equal(created.client.display_name, 'Browser Visitor')
+        assert.equal(created.snapshots, 1)
         assert.equal(created.client.possible_duplicate, 0)
         assert.ok(created.client.intake_consented_at)
         assert.equal(created.client.intake_consent_text, fixture.consent)
@@ -1607,9 +1625,18 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         assert.equal(duplicate.flag, 1)
         assert.equal(duplicate.clients, 2)
         assert.equal(duplicate.snapshots, 2)
+        assert.ok(requests.every(request => !request.url.includes(fixture.intake)), 'fragment token reached a request URL')
 
         await go(visitor, `${origin}/intake/${fixture.intake}?entry=general`)
         await waitVisible(visitor, visitor.locator('#name'))
+        await waitHydrated(visitor)
+        await visitor.locator('#name').fill('General draft')
+        await visitor.getByText('Choose an offering', { exact: true }).click()
+        await visitor.getByRole('radio', { name: /Initial Consultation.*Standard/ }).click()
+        await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
+        await visitor.getByRole('radio', { name: 'No offering' }).click()
+        await waitVisible(visitor, visitor.getByText('Choose an offering', { exact: true }))
+        assert.equal(await visitor.locator('#name').inputValue(), 'General draft')
         await go(visitor, `${origin}/intake?entry=${fixture.draftEntry}&price=${fixture.draftPrice}#${fixture.intake}`)
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Offering unavailable' }))
         await go(visitor, `${origin}/intake?entry=${fixture.archivedEntry}&price=${fixture.archivedPrice}#${fixture.intake}`)
