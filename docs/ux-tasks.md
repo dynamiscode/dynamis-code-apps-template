@@ -237,3 +237,15 @@ switches and a failed list refresh still need browser evidence for task 38.
     detail navigation. Verify sign-in restores the selected queue.
 43. Fix the receipt fixture flagged by the secret scan without weakening the
     scanner. Independent. Run the receipt checks and `make secret-check`.
+
+## Template parity
+
+44. After 35 and 40, apply the same table behavior in the generated finance
+    starter. Its report routes have separate implementations. Retain the
+    starter's feature set, locale, links, totals and permission checks.
+    Run the generated-finance journeys at both widths. Verify minimal builds
+    do not gain a dependency on the finance module.
+45. After 44, check component parity when shared table logic changes.
+    Document how to choose between row details and a comparison matrix.
+    Include a reproducible narrow-screen fixture and criteria for amount,
+    currency, date, source, sorting, hidden columns and return destination.
