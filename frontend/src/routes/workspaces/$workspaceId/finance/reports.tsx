@@ -227,7 +227,7 @@ function ReportsPage() {
     if (!value) return null
     const ret = `reportReturn=${encodeURIComponent(returnPath)}`
     const byKey = columnIndexByKey
-    const link = (href: string, label: string) => <Link className="underline underline-offset-2" href={href}>{label}</Link>
+    const link = (href: string, label: string) => <Link className="underline underline-offset-2" href={href}>{label} #{value}</Link>
     const get = (key: string) => row[byKey.get(key) ?? -1] ?? ''
     if (data.report === 'payments' && columnIndex === byKey.get('sourceId')) return link(`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables/${encodeURIComponent(value)}?${ret}`, t('View receivable', 'Ver cuenta por cobrar'))
     if (data.report === 'upcoming-obligations' && columnIndex === byKey.get('sourceId')) {
@@ -299,7 +299,7 @@ function ReportsPage() {
             const cells = Object.fromEntries(data.columns.map((column, index) => {
               const value = row[index] ?? ''
               if (column.kind === 'identifier' && value) return [column.key, <>
-                {sourceLink(row, index) ?? (column.key === rowHeader && t('Source', 'Origen'))}
+                {sourceLink(row, index) ?? (column.key === rowHeader && `${t('Source', 'Origen')} #${value}`)}
                 <details>
                   <summary className="cursor-pointer whitespace-nowrap py-2">{t('Identifier', 'Identificador')}</summary>
                   <code className="select-all">{value}</code>

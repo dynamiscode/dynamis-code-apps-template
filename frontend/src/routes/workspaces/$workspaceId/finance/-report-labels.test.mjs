@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { reportLabel } from './-report-labels'
+import { reportLabel } from './-report-labels.ts'
 
 test('report columns distinguish account and origin from identifiers in both locales', () => {
   const columns = ['account', 'accountId', 'origin', 'sourceId', 'recordId', 'installmentId', 'movementId', 'entryId']

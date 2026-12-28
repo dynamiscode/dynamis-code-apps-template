@@ -3520,6 +3520,7 @@ for (const fixture of [
         const pageTwoRows = page.locator('table tbody tr')
         assert.equal(await pageTwoRows.count(), 5)
         const displayedSecond = await displayedRows(pageTwoRows)
+        const selectedBillID = displayedSecond[0][12]
         assert.deepEqual(supplierParsed.slice(51, 56), expectedCSVRows(displayedSecond, supplierKinds))
 
         await page.setViewportSize({ width: 360, height: 900 })
@@ -3529,9 +3530,10 @@ for (const fixture of [
           const compare = page.getByRole('button', { name: locale === 'es' ? /^Comparar en tabla/ : /^Compare in table/ })
           await compare.waitFor()
           const first = pageTwoRows.first()
-          await first.getByRole('link', { name: locale === 'es' ? 'Ver factura' : 'View bill' }).waitFor()
+          const action = locale === 'es' ? 'Ver factura' : 'View bill'
+          await first.getByRole('link', { name: `${action} #${selectedBillID}`, exact: true }).waitFor()
           await first.locator('summary').first().click()
-          assert.equal(await first.locator('code').first().innerText(), displayedSecond[0][12])
+          assert.equal(await first.locator('code').first().innerText(), selectedBillID)
           assert.ok(await page.locator('table').evaluate(table => table.parentElement.scrollWidth <= table.parentElement.clientWidth))
           await hydrated(page, '.responsive-table button')
           await compare.press('Enter')
@@ -3539,8 +3541,10 @@ for (const fixture of [
           await compare.press('Enter')
           await page.locator('table[data-stack=true]').waitFor()
         }
-        await pageTwoRows.first().getByRole('link', { name: 'View bill' }).click()
+        const billLink = page.getByRole('link', { name: `View bill #${selectedBillID}`, exact: true })
+        await billLink.click()
         await wait(page, `location.pathname.includes('/finance/payables/') && document.body.textContent.includes('Supplier bill')`, 'source bill navigation failed', 15000)
+        assert.equal(new URL(page.url()).pathname, `/workspaces/${workspace}/finance/payables/${selectedBillID}`)
         const backToReport = page.getByRole('link', { name: 'Back to report' }).first()
         await backToReport.waitFor({ state: 'visible', timeout: 15000 })
         assert.equal(await backToReport.count(), 1)
@@ -3553,6 +3557,7 @@ for (const fixture of [
         assert.equal(backHref.searchParams.get('page'), '2')
         await backToReport.click()
         await wait(page, `location.search.includes('page=2') && document.body.textContent.includes('Page 2 of 2') && document.querySelectorAll('table tbody tr').length === 5`, 'return to report lost filters or page', 15000)
+        await billLink.waitFor()
         assert.equal(await page.locator('input[name="from"]').inputValue(), '2021-01-01')
 
         await go(page, `${base}?report=supplier-bills&from=2030-01-01&to=2030-12-31`)
