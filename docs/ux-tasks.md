@@ -320,3 +320,14 @@ switches and a failed list refresh still need browser evidence for task 38.
 51. After 47, retain a regression for following a source anchor and tabbing
     to its first record in both languages. Computed padding alone does not
     prove that a user can see the focused record.
+
+## Report discovery
+
+52. After 36, align source discovery in Reports. Spanish identifier cells
+    show a named action and disclose the identifier. English links use the
+    identifier itself. Let readers in both locales identify the destination
+    and copy the exact identifier. Keep the CSV unchanged, preserve report
+    scope, pagination and source permissions, and hide Columns on no matches.
+53. After 50, distinguish two installments of the same loan. Use the exact
+    installment for focus. If it disappears, restore the heading rather than
+    selecting a different payment for that loan.
