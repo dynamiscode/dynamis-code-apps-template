@@ -1300,3 +1300,9 @@ Both reviewers rated tasks 163–164 at 10/10 for that path.
 166. After 165, drive the move with keyboard on desktop and narrow
      screens. Check long names, visible focus, dismissal, successful
      placement and recovery from failure. Inspect rendered evidence.
+167. After 9, expose receivable correction beside the summary. Name
+     cancellation only when allowed. Keep restricted actions absent.
+     Preserve history, exact amounts, review and failure recovery.
+168. After 167, check keyboard entry and narrow layout in both
+     languages. Verify payment and permission gates and exact review
+     of 90071992547409.93. Compare the generated experience.
