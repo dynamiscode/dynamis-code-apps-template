@@ -750,6 +750,7 @@ function HoursEditor(props: {
   return (
     <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
+        method="post"
         className="mt-4 flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {

@@ -437,7 +437,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
               unselected section's native constraints (e.g. SMTP port max)
               would block a Resend submission before it reaches the server;
               the server validates provider-specific fields in both modes. */}
-          <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
+          <form method="post" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving} noValidate><form.AppForm>
             <fieldset disabled={formDisabled}>
               <form.AppField name="provider">
                 {(field) => (

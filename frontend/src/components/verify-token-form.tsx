@@ -126,7 +126,7 @@ function VerifyTokenFormInner({ token, email, headingId, title, unavailableMessa
             </Alert>
           ) : null}
 
-          <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
+          <form method="post" className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting}>
           <form.AppForm>
             <form.AppField name="password" listeners={{ onChange: () => setPasswordError(null) }}>
               {() => (

@@ -35,7 +35,7 @@ function VerifyClientEmailPage() {
       {verified ? <p role="status" className="mt-4">Your email address was verified.</p> : <>
         <p>Enter the verification code sent to your email. Codes expire after 24 hours.</p>
         {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">{error}</p> : null}
-        <form className="mt-4 space-y-4" noValidate onSubmit={(event) => void onSubmit(event)}>
+        <form method="post" className="mt-4 space-y-4" noValidate onSubmit={(event) => void onSubmit(event)}>
           <div>
             <label htmlFor="code" className="block font-medium">Verification code</label>
             <input id="code" name="code" type="text" autoComplete="off" required maxLength={43} className="mt-1 w-full rounded-md border px-3 py-2" />

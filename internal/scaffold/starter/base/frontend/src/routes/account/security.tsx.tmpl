@@ -374,7 +374,7 @@ function SecurityPage() {
                 {status.recoveryCodesRemaining}
               </p>
 
-              <form className="mt-6" onSubmit={onPasskeyAdd} aria-busy={busy === 'passkey-start'}>
+              <form method="post" className="mt-6" onSubmit={onPasskeyAdd} aria-busy={busy === 'passkey-start'}>
                 <h3 className="font-semibold">{labels.addPasskey}</h3>
                 {!passkeySupported ? <p className="mt-1">{labels.passkeyUnavailable}</p> : null}
                 {passwordField('passkey-password')}
@@ -388,7 +388,7 @@ function SecurityPage() {
               </form>
 
               {!status.totpEnabled && !enrollment ? (
-                <form className="mt-6" onSubmit={onTOTPStart} aria-busy={busy === 'totp-start'}>
+                <form method="post" className="mt-6" onSubmit={onTOTPStart} aria-busy={busy === 'totp-start'}>
                   {passwordField('totp-password')}
                   <button type="submit" disabled={busy !== null} className={buttonVariants({ variant: 'default', className: 'mt-3 min-h-11' })}>
                     {labels.setupAuthenticator}
@@ -404,7 +404,7 @@ function SecurityPage() {
                   <p className="mt-2 break-all">
                     {labels.setupLink}: <code className="break-all">{enrollment.otpauthUrl}</code>
                   </p>
-                  <form className="mt-3" onSubmit={onTOTPComplete} aria-busy={busy === 'totp-complete'}>
+                  <form method="post" className="mt-3" onSubmit={onTOTPComplete} aria-busy={busy === 'totp-complete'}>
                     <label className="flex flex-col w-full" htmlFor="totp-enrollment-code">
                       <span className="text-sm pb-1 font-semibold">{labels.authenticatorCode}</span>
                       <ShadcnInput
@@ -438,7 +438,7 @@ function SecurityPage() {
               ) : null}
 
               {status.totpEnabled ? (
-                <form className="mt-6" onSubmit={onRemove('totp')} aria-busy={busy === 'totp-remove'}>
+                <form method="post" className="mt-6" onSubmit={onRemove('totp')} aria-busy={busy === 'totp-remove'}>
                   {passwordField('remove-totp-password')}
                   {confirmField('confirm-remove-totp', labels.confirmRemoveAuthenticator!)}
                   <button type="submit" disabled={busy !== null} className={buttonVariants({ variant: 'outline', className: 'mt-2 min-h-11' })}>
@@ -449,6 +449,7 @@ function SecurityPage() {
 
               {passkeys.map((passkey) => (
                 <form
+                  method="post"
                   key={passkey.id}
                   className="mt-6 border-t border-border pt-4"
                   onSubmit={onRemove('passkey', passkey.id)}

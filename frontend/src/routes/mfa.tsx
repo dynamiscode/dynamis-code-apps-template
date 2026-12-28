@@ -269,6 +269,7 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Enter the current code from your authenticator app.</p>
               <form
+                method="post"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -310,6 +311,7 @@ function MFAChallenge() {
               </h2>
               <p className="mt-1">Each recovery code works once. Use one if you cannot access your other method.</p>
               <form
+                method="post"
                 className="mt-2"
                 onSubmit={(event) => {
                   event.preventDefault()

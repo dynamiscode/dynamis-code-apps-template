@@ -158,7 +158,7 @@ function ResetForm() {
             </Alert>
           ) : null}
 
-          <form className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
+          <form method="post" className="mt-4" onSubmit={onSubmit} aria-busy={submitting}>
             <form.AppForm>
               <form.AppField
                 name="password"

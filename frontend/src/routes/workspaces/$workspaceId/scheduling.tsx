@@ -809,7 +809,7 @@ function MoveBookingForm(props: {
     },
   })
   return (
-    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="move" />
@@ -851,7 +851,7 @@ function LinkBookingForm(props: {
     },
   })
   return (
-    <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="flex flex-wrap items-end gap-3" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="engagement" />
@@ -910,7 +910,7 @@ function BookEntryForm(props: {
       </Button>
       <Dialog surface="panel" closeOnBackdropClick open={props.open} onClose={props.onCancel} title={`${labels.book}: ${props.resourceName}`} closeLabel={labels.cancel} size="sm" preventClose={props.disabled}>
         {props.children}
-        <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+        <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
           <form.AppForm>
             <input type="hidden" name="csrf" value={props.csrf} />
             <input type="hidden" name="intent" value="book" />
@@ -981,7 +981,7 @@ function RenameResourceForm(props: {
     },
   })
     return (
-    <form className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
+    <form method="post" className="mt-4 flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }}>
       <form.AppForm>
         <input type="hidden" name="csrf" value={props.csrf} />
         <input type="hidden" name="intent" value="edit" />
@@ -1037,6 +1037,7 @@ function HoursEditor(props: {
   return (
     <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
       <form
+        method="post"
         className="mt-4 flex flex-col gap-4"
         noValidate
         onSubmit={(event) => {

@@ -322,7 +322,7 @@ function ManagedLimitsContent({ workspaceId, targetId }: { workspaceId: number; 
               ))}
             </ul>
             <p role="alert">{labels.warning}</p>
-            <form onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4"><applyForm.AppForm>
+            <form method="post" onSubmit={(event) => { event.preventDefault(); void applyForm.handleSubmit() }} aria-busy={busy} className="flex flex-col gap-4"><applyForm.AppForm>
               <input type="hidden" name="revision" value={context.revision} />
               {names.map((name) => (
                 <input key={name} type="hidden" name={name} value={draft[name]} />
