@@ -49,8 +49,10 @@ try {
     if (!nodes.some((node) => node.role?.value === role && node.name?.value === name)) throw new Error(`login accessibility tree lacks ${role} named ${name}`)
   }
   await session.detach()
+  const loginSubmit = 'form:has(#email) button[type="submit"]'
+  await page.waitForSelector(`${loginSubmit}:enabled`, { timeout: 120000 })
   await page.focus('#email')
-  for (const selector of ['#password', 'button[aria-pressed]', 'form:has(#email) button[type="submit"]']) {
+  for (const selector of ['#password', 'button[aria-pressed]', loginSubmit]) {
     await page.keyboard.press('Tab')
     await page.waitForFunction((selector) => document.activeElement?.matches(selector), selector, { timeout: 5000 })
   }
