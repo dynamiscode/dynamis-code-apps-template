@@ -3124,8 +3124,8 @@ for (const app of ['root', 'generated-finance']) {
         const end = page.locator('input[name="end"]')
         await end.fill('2020-12-01')
         assert.match(await page.locator('section').filter({ hasText: 'Closing bank' }).first().innerText(), /Closing bank.*2020-11-01.*2020-11-30.*Closing balance.*9876543215230\.00 USD/s)
-        const ledger = await page.getByRole('link', { name: 'View ledger for this period' }).getAttribute('href')
-        assert.equal(new URL(ledger, origin).searchParams.get('to'), '2020-11-30')
+        const account = await page.locator('#opening-sources a').first().getAttribute('href')
+        assert.equal(new URL(account, origin).searchParams.get('closingEnd'), '2020-11-30')
         if (app === 'root') {
           const download = page.waitForEvent('download')
           await page.getByRole('button', { name: 'Export cash movements to Excel' }).click()
@@ -3140,7 +3140,10 @@ for (const app of ['root', 'generated-finance']) {
         for (const width of [360, 1440, 360]) {
           await page.setViewportSize({ width, height: 844 })
           if (width === 360) assert.equal(await compare.getAttribute('aria-pressed'), 'true')
-          if (width === 1440 && process.env.REPORT_EVIDENCE) await page.screenshot({ path: `${process.env.REPORT_EVIDENCE}/${app}-closing-1440.png`, fullPage: true })
+          if (width === 1440 && process.env.REPORT_EVIDENCE) {
+            await page.evaluate(() => window.scrollTo(0, 0))
+            await page.screenshot({ path: `${process.env.REPORT_EVIDENCE}/${app}-closing-1440.png`, fullPage: true })
+          }
           const amounts = page.getByRole('table', { name: 'Cash closing' }).locator('td.text-right')
           assert.equal(await amounts.last().innerText(), '9876543215230.00 USD')
           assert.equal(new Set(await amounts.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().right))).size, 1)
