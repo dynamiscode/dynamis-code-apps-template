@@ -1695,6 +1695,23 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         await wait(visitor, `document.querySelector('#name')?.value === 'Browser Visitor' && document.querySelector('#notes')?.value === 'Keep this draft'`, 'intake draft not preserved')
         await waitVisible(visitor, visitor.getByRole('heading', { name: 'Initial Consultation' }))
         await visitor.locator('#email').fill('visitor@example.test')
+        await visitor.locator('#phone').fill('+12025550123')
+        const revised = 'I agree to be contacted about this consultation by phone or email.'
+        await waitVisible(visitor, visitor.getByText(fixture.consent, { exact: true }))
+        withDb(dbPath, db => runSql(db, 'UPDATE public_intake_links SET consent_text = ? WHERE consent_text = ?', revised, fixture.consent))
+        await visitor.locator('form button[type="submit"]').click()
+        await waitVisible(visitor, visitor.getByText('The consent statement changed. Review it and agree again.'))
+        const consent = visitor.getByRole('checkbox', { name: revised })
+        await waitVisible(visitor, consent)
+        assert.equal(await consent.isChecked(), false)
+        assert.equal(await visitor.locator('#name').inputValue(), 'Browser Visitor')
+        assert.equal(await visitor.locator('#phone').inputValue(), '+12025550123')
+        assert.equal(await visitor.locator('#email').inputValue(), 'visitor@example.test')
+        assert.equal(await visitor.locator('#notes').inputValue(), 'Keep this draft')
+        assert.equal(withDb(dbPath, db => db.prepare('SELECT COUNT(*) AS count FROM clients').get().count), 0)
+        await assertNoOverflow(visitor, 'revised consent overflowed narrow viewport')
+        if (evidence) await visitor.screenshot({ path: join(evidence, `${app}-consent.png`), fullPage: true })
+        await consent.press('Space')
         await visitor.locator('form button[type="submit"]').click()
         await wait(visitor, `document.body.innerText.includes('Thank you')`, 'intake submit failed')
         const successText = await bodyText(visitor)
@@ -1702,7 +1719,8 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
           assert.ok(!successText.includes(hidden), `confirmation disclosed ${hidden}`)
         }
         const created = withDb(dbPath, db => ({
-          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text FROM clients WHERE email = ?`).get('visitor@example.test'),
+          client: db.prepare(`SELECT display_name, email, possible_duplicate, intake_consented_at, intake_consent_text, intake_consent_version FROM clients WHERE email = ?`).get('visitor@example.test'),
+          clients: db.prepare('SELECT COUNT(*) AS count FROM clients').get().count,
           snapshots: db.prepare('SELECT COUNT(*) AS count FROM intake_offering_requests').get().count,
           request: db.prepare(`SELECT offering_name, price_amount, price_currency, price_variant, price_eligibility, recorded_at FROM intake_offering_requests`).get(),
         }))
@@ -1710,7 +1728,9 @@ test('SSR public offering intake journey', { timeout: 900_000 }, async () => {
         assert.equal(created.snapshots, 1)
         assert.equal(created.client.possible_duplicate, 0)
         assert.ok(created.client.intake_consented_at)
-        assert.equal(created.client.intake_consent_text, fixture.consent)
+        assert.equal(created.clients, 1)
+        assert.equal(created.client.intake_consent_text, revised)
+        assert.equal(created.client.intake_consent_version, createHash('sha256').update(revised).digest('hex'))
         assert.equal(created.request.offering_name, 'Initial Consultation')
         assert.equal(created.request.price_amount, '125.00')
         assert.equal(created.request.price_currency, 'USD')
