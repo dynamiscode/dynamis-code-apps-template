@@ -760,7 +760,8 @@ function TransactionList() {
   const scope = shell?.user.id ? transactionScope(createWorkspaceId, shell.user.id) : ''
   const [frozen, setFrozen] = useState<FrozenCreate>()
   const [checking, setChecking] = useState(false)
-  const [checked, setChecked] = useState(false)
+  const [checkedId, setCheckedId] = useState('')
+  const checked = pending === checkedId
   const [checkError, setCheckError] = useState('')
   const storageError = es ? 'No se pudo guardar la solicitud en este navegador. No se envió.' : 'Could not store the request in this browser. Nothing was sent.'
   const createForm = useAppForm({
@@ -821,7 +822,7 @@ function TransactionList() {
     const sync = (event: StorageEvent) => {
       if (event.key !== scope || event.storageArea !== localStorage) return
       setPending(pendingCreate(scope))
-      setChecked(false)
+      setCheckedId('')
       setCheckError('')
     }
     window.addEventListener('storage', sync)
@@ -832,20 +833,23 @@ function TransactionList() {
     if (localStorage.getItem(scope) === id) localStorage.removeItem(scope)
     sessionStorage.removeItem(scope)
     setFrozen(undefined)
-    setPending('')
-    setChecked(false)
+    setPending(pendingCreate(scope))
+    setCheckedId('')
     setCheckError('')
+  }
+
+  function finishCreate(id: string) {
+    clearPending(id)
+    if (!frozen && !createForm.state.isSubmitting) return
+    createForm.reset(defaultCreateDraft)
+    setCreateError(null)
+    closeCreate()
   }
 
   async function confirmCreate(id: string) {
     showNotice(labels.saved)
     try {
-      clearPending(id)
-      if (frozen || createForm.state.isSubmitting) {
-        createForm.reset(defaultCreateDraft)
-        setCreateError(null)
-        closeCreate()
-      }
+      finishCreate(id)
       await queryClient.invalidateQueries(
         { queryKey: ['workspace-transactions', { workspaceId: createWorkspaceId }] },
         { throwOnError: true },
@@ -891,24 +895,28 @@ function TransactionList() {
     await confirmCreate(draft.requestId)
   }
 
-  async function recoverCreate(replay: boolean) {
+  async function recoverCreate(action: 'check' | 'retry' | 'stop') {
     if (!pending || createBusy || !txnsForForm?.canCreate) return
     setChecking(true)
-    setChecked(false)
+    setCheckedId('')
     setCheckError('')
     try {
-      if (replay && checked && frozen?.requestId === pending && localStorage.getItem(scope) === pending) {
+      const current = checked && pendingCreate(scope) === pending
+      if (action === 'retry' && current && frozen?.requestId === pending) {
         await sendCreate(frozen, true)
         return
       }
       const result = await checkWorkspaceTransaction({
-        data: { workspaceId: createWorkspaceId, requestId: pending, csrf: createCsrf },
+        data: { workspaceId: createWorkspaceId, requestId: pending, csrf: createCsrf, cancelIfUncommitted: action === 'stop' && current },
       })
       if (result.status === 401) return goToLogin(createBasePath)
       if (result.problem) setCheckError(problemText(result.problem))
-      else if (!result.result?.ok) throw new Error()
+      else if (!result.result?.ok || (result.result.committed && result.result.canceled)) throw new Error()
       else if (result.result.committed) await confirmCreate(pending)
-      else setChecked(true)
+      else if (result.result.canceled) {
+        finishCreate(pending)
+        showNotice(es ? 'Solicitud detenida. No se registró el movimiento.' : 'Request stopped. No entry was recorded.')
+      } else setCheckedId(pending)
     } catch {
       setCheckError(es ? 'No se pudo comprobar. Inténtalo de nuevo.' : 'Could not check status. Try again.')
     } finally {
@@ -1191,12 +1199,19 @@ function TransactionList() {
     <div ref={createErrorRef} tabIndex={-1} className="grid gap-2">
       <p role="status">{submitting ? (es ? 'Registrando…' : 'Recording…') : checking ? (es ? 'Comprobando…' : 'Checking…') :
         checkError || (checked ? (es ? 'Aún no hay confirmación. Puede seguir en curso.' : 'No receipt yet. The entry may still be processing.') : unknown)}</p>
-      <button type="button" className={buttonVariants({ variant: 'outline' })} disabled={createBusy} onClick={() => void recoverCreate(false)}>
+      <button type="button" className={buttonVariants({ variant: 'outline' })} disabled={createBusy} onClick={() => void recoverCreate('check')}>
         {es ? 'Comprobar estado' : 'Check status'}
       </button>
-      {checked && frozen && <button type="button" className={buttonVariants()} disabled={createBusy} onClick={() => void recoverCreate(true)}>
+      {checked && frozen && <button type="button" className={buttonVariants()} disabled={createBusy} onClick={() => void recoverCreate('retry')}>
         {es ? 'Reintentar el mismo movimiento' : 'Retry same entry'}
       </button>}
+      {checked && <details>
+        <summary className="min-h-11 cursor-pointer py-2 underline">{es ? 'Detener solicitud pendiente' : 'Stop pending request'}</summary>
+        <p>{es ? 'Si el movimiento ya se registró, se conservará. Si sigue pendiente, no podrá registrarse con esta solicitud desde ninguna pestaña.' : 'An entry already recorded will stay recorded. If still pending, this request can never create an entry from any tab.'}</p>
+        <button type="button" className={buttonVariants({ variant: 'destructive', className: 'mt-2 min-h-11' })} disabled={createBusy} onClick={() => void recoverCreate('stop')}>
+          {es ? 'Confirmar detención' : 'Confirm stop'}
+        </button>
+      </details>}
     </div>
   ) : verificationPath && (txns.canRead && !createOnly ? (
     <a href={verificationPath} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline">

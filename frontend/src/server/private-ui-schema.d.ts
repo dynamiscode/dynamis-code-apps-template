@@ -6714,8 +6714,16 @@ export interface components {
             checkOnly: true;
             requestId: components["schemas"]["TransactionRequestID"];
         };
+        /** @description Permanently block creation for this request ID unless already committed. Never voids an entry. */
+        CancelTransactionRequest: {
+            /** @constant */
+            cancelIfUncommitted: true;
+            requestId: components["schemas"]["TransactionRequestID"];
+        };
         CheckTransactionResult: {
-            /** @description False means unknown. A request may still be in flight. */
+            /** @description True when creation is permanently blocked for this request ID. */
+            canceled: boolean;
+            /** @description True when recorded. Both flags false means unknown, possible only for a check. */
             committed: boolean;
             /** @constant */
             ok: true;
@@ -22694,11 +22702,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateTransactionRequest"] | components["schemas"]["CheckTransactionRequest"];
+                "application/json": components["schemas"]["CreateTransactionRequest"] | components["schemas"]["CheckTransactionRequest"] | components["schemas"]["CancelTransactionRequest"];
             };
         };
         responses: {
-            /** @description Transaction recorded or replayed (entry null without read access), or receipt checked */
+            /** @description Transaction recorded or replayed (entry null without read access), or receipt checked or resolved */
             201: {
                 headers: {
                     [name: string]: unknown;

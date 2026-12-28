@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getCookies, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server'
 import type {
+  CancelTransactionRequest,
   CheckTransactionRequest,
   CheckTransactionResult,
   CreateTransactionRequest,
@@ -98,7 +99,7 @@ export type WorkspaceTransactionActionOutcome = {
 
 async function postTransactionAction<T = TransactionActionResult>(
   path: string,
-  body: CreateTransactionRequest | CheckTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
+  body: CreateTransactionRequest | CheckTransactionRequest | CancelTransactionRequest | VoidTransactionRequest | UpdateTransactionFieldRequest,
   csrf: string,
 ) {
   setResponseHeader('Cache-Control', 'private, no-store')
@@ -124,10 +125,14 @@ export const createWorkspaceTransaction = createServerFn({ method: 'POST' })
   )
 
 export const checkWorkspaceTransaction = createServerFn({ method: 'POST' })
-  .validator((input: { workspaceId: number; requestId: string; csrf: string }) => input)
+  .validator((input: { workspaceId: number; requestId: string; cancelIfUncommitted?: boolean; csrf: string }) => input)
   .handler(async ({ data }) =>
     postTransactionAction<CheckTransactionResult>(
-      transactionsBase(data.workspaceId), { checkOnly: true, requestId: data.requestId }, data.csrf,
+      transactionsBase(data.workspaceId),
+      data.cancelIfUncommitted === true
+        ? { cancelIfUncommitted: true, requestId: data.requestId }
+        : { checkOnly: true, requestId: data.requestId },
+      data.csrf,
     ),
   )
 
