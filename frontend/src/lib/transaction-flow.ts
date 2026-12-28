@@ -1,4 +1,33 @@
+import { z } from 'zod'
 import type { TransactionEntry, TransactionsContext } from '../server/private-ui-types'
+
+export function transactionScope(workspaceId: number, userId: number) {
+  return `transaction-create:${workspaceId}:${userId}`
+}
+
+export function pendingCreate(scope: string) {
+  const id = localStorage.getItem(scope)
+  return id && id === id.toLowerCase() && z.uuidv4().safeParse(id).success ? id : ''
+}
+
+const frozenCreate = z.strictObject({
+  requestId: z.uuidv4(), amountLocale: z.string(),
+  description: z.string(), direction: z.enum(['in', 'out']), amount: z.string(),
+  amountMode: z.enum(['decimal', 'minor']), currency: z.string(), paymentMethod: z.string(),
+  occurredOn: z.string(), clientId: z.string(), categoryId: z.string(), note: z.string(),
+  replacesEntryId: z.string(), refundOfEntryId: z.string(),
+})
+export type FrozenCreate = z.infer<typeof frozenCreate>
+
+export function restoreCreate(requestId: string, raw: string | null) {
+  if (!raw) return
+  try {
+    const parsed = frozenCreate.safeParse(JSON.parse(raw))
+    if (parsed.success && parsed.data.requestId === requestId) return parsed.data
+  } catch {
+    // A damaged draft still permits a receipt check.
+  }
+}
 
 export function decimalAmount(minor: string, decimals: number, locale: string) {
   const digits = minor.padStart(decimals + 1, '0')

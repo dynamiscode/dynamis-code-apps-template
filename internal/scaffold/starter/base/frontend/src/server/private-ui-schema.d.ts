@@ -6709,6 +6709,18 @@ export interface components {
             name: string;
             userId?: string | null;
         };
+        CheckTransactionRequest: {
+            /** @constant */
+            checkOnly: true;
+            requestId: components["schemas"]["TransactionRequestID"];
+        };
+        CheckTransactionResult: {
+            /** @description False means unknown. A request may still be in flight. */
+            committed: boolean;
+            /** @constant */
+            ok: true;
+        };
+        TransactionRequestID: string;
         CreateTransactionRequest: {
             amount: string;
             amountLocale?: string;
@@ -6725,6 +6737,7 @@ export interface components {
             paymentMethod: string;
             refundOfEntryId?: string;
             replacesEntryId?: string;
+            requestId?: components["schemas"]["TransactionRequestID"];
         };
         CreateWorkspaceAPITokenRequest: {
             /** Format: date */
@@ -22681,23 +22694,24 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateTransactionRequest"];
+                "application/json": components["schemas"]["CreateTransactionRequest"] | components["schemas"]["CheckTransactionRequest"];
             };
         };
         responses: {
-            /** @description Transaction recorded (entry is null when the creator cannot read it back) */
+            /** @description Transaction recorded or replayed (entry null without read access), or receipt checked */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TransactionActionResult"];
+                    "application/json": components["schemas"]["TransactionActionResult"] | components["schemas"]["CheckTransactionResult"];
                 };
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };

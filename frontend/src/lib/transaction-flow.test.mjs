@@ -1,5 +1,20 @@
 import { expect, test } from 'bun:test'
-import { decimalAmount, refundBalance, uncertainWrite } from './transaction-flow'
+import { decimalAmount, refundBalance, restoreCreate, transactionScope, uncertainWrite } from './transaction-flow'
+
+test('interrupted creates are scoped to one actor, workspace and exact draft', () => {
+  expect(transactionScope(1, 2)).not.toBe(transactionScope(2, 2))
+  expect(transactionScope(1, 2)).not.toBe(transactionScope(1, 3))
+  const draft = {
+    requestId: crypto.randomUUID(), amountLocale: 'es', amountMode: 'decimal', amount: '3,50',
+    description: 'Return', direction: 'out', currency: 'USD', paymentMethod: 'cash',
+    occurredOn: '2026-01-02', note: '', clientId: '', categoryId: '', refundOfEntryId: 'abc', replacesEntryId: '',
+  }
+  expect(restoreCreate(draft.requestId, JSON.stringify(draft))).toEqual(draft)
+  expect(restoreCreate(crypto.randomUUID(), JSON.stringify(draft))).toBeUndefined()
+  for (const raw of [null, '{', '{}', JSON.stringify({ ...draft, checkOnly: true })]) {
+    expect(restoreCreate(draft.requestId, raw)).toBeUndefined()
+  }
+})
 
 test('minor amounts retain precision in local notation', () => {
   expect(decimalAmount('5', 0, 'es')).toBe('5')
