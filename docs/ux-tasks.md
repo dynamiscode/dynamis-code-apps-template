@@ -1266,6 +1266,9 @@ linked to the restricted engagement list.
 162. After 161, sign back in from a filtered list panel. Restore the
      same authorized panel and list filters. Keep list search separate
      from client search. Never reopen the panel for another account.
+163. After 162, block session storage and expire the session before
+     the creation panel loads. Provide a direct sign-in path back to
+     the filtered list. Only promise panel recovery when available.
 
 ### Sign-in evidence
 
@@ -1274,4 +1277,9 @@ passed. Both profiles exercised account changes during stage setup,
 restricted creation, signing back in without replay and list dismissal.
 Delayed-script sign-in tests also covered both profiles. The remaining
 sensitive form checks inspected source. Review estimated 8/10 due to
-stale child snapshots and entry collisions. Recheck after 161–162.
+stale child snapshots and entry collisions.
+
+At `4859a54f`, both reviewers cleared those findings after 161–162.
+The spec reviewer estimated 9/10 and identified the retry loop in 163.
+Generated browser checks covered nested creation and filtered return.
+These estimates cover the reviewed flow only.
