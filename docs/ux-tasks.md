@@ -1370,3 +1370,17 @@ defects or prove that the two implementations should always match.
      Verify a missing draft cannot inherit the previous scope's values.
      Preserve drafts for the original scope. Test missing storage,
      re-entry, submit and discard without moving secrets into storage.
+178. After 160, discover sensitive fields in new forms across app,
+     base and capability overlays. Check native POST without a manual
+     path registration. Preserve the explicit checks for forms whose
+     sensitive fields are supplied by children.
+
+### Causes and earlier checks
+
+| Evidence | Why the earlier fix missed it | Check before adding another route |
+| --- | --- | --- |
+| Board fixes `c897d6f3`, `78cfafae` | The caller owned height and button wrapping. A different confirmation did not inherit either. | Exercise the shared defaults with long translations, Tab and a 240×180 viewport. |
+| Navigation changes `bac4a3aa`, `2d036786`, starter repair `80533498` | The parity gate did not compare those navigation sources. | Run the mirror check for missing and changed copies, then test generated behavior where sources differ. |
+| Login `9cb703c4`, keyboard check `ddb779c5` | Driver readiness depended on React metadata or DOM presence. Neither guarantees the submit button is usable. | Wait for the enabled submit within the sign-in form. Check unrelated buttons cannot satisfy readiness. |
+| Draft recovery `29aac8c2`, `15f4fbd6`, mounted-form regression `38e4d64a` | Separate storage keys did not clear in-memory fields when an editor stayed mounted. | Switch keys in the same form instance and verify the next key never receives old values. |
+| Native form changes `368a37da`, `c3085999` | A list of known paths needed a follow-up for overlays. | Exercise a new sensitive form without listing its path and verify search forms remain usable. |
