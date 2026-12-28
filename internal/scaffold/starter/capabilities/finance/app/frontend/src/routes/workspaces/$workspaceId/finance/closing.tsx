@@ -1,5 +1,5 @@
 import { NATIVE_FIELD_CLASS } from '../../../../lib/app-form'
-import { ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
+import { REPORT_FILTERS, ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
@@ -58,8 +58,16 @@ function ClosingPage() {
   ]
   return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-bold">{t('Cash closing', 'Cierre de caja')}</h1>
+    {data && <section>
+      <h2 className="text-xl font-semibold">{data.account.name} · {data.account.currency}</h2>
+      <p><time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time></p>
+      {visibleColumns.some(column => column.key === 'amount') && <p className="mt-2">
+        {t('Closing balance', 'Saldo de cierre')}
+        <strong className="block text-xl tabular-nums">{exactAmount(data.closing.amountMinor, data.decimals, locale)} {data.account.currency}</strong>
+      </p>}
+    </section>}
     {accounts.status !== 'ok' ? <p role="alert">{accounts.status === 'unresolved' ? t('Account balances require reconciliation before closing is available. Ask an authorized user to review the affected collections.', 'Los saldos de las cuentas requieren conciliación antes de poder ver el cierre. Pide a una persona autorizada que revise los cobros afectados.') : t('Accounts are unavailable or you do not have access. Refresh to try again.', 'Las cuentas no están disponibles o no tienes acceso. Actualiza para reintentar.')}</p> : <>
-      {accounts.data.accounts.length === 0 ? <p>{t('No accounts are available. Create an account to view a closing.', 'No hay cuentas disponibles. Crea una cuenta para ver un cierre.')} <a href={`${base}/accounts`}>{t('View accounts', 'Ver cuentas')}</a></p> : <form method="get" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] [&_label]:min-w-0">
+      {accounts.data.accounts.length === 0 ? <p>{t('No accounts are available. Create an account to view a closing.', 'No hay cuentas disponibles. Crea una cuenta para ver un cierre.')} <a href={`${base}/accounts`}>{t('View accounts', 'Ver cuentas')}</a></p> : <form method="get" className={REPORT_FILTERS}>
         <label>{t('Account', 'Cuenta')} <select className={NATIVE_FIELD_CLASS} name="accountId" defaultValue={accountId} required aria-describedby={report?.status === 'invalid' ? 'closing-error' : undefined}><option value="">{t('Select an account', 'Selecciona una cuenta')}</option>{accounts.data.accounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currency}){account.archived ? ` — ${t('Archived', 'Archivada')}` : ''}</option>)}</select></label>
         <ReportDates key={JSON.stringify([period, start, end, data?.end])} period={period} start={start} end={end || data?.end || ''} error={report?.status === 'invalid' ? 'closing-error' : undefined} />
         <button className={buttonVariants()} type="submit">{t('Show closing', 'Mostrar cierre')}</button>
@@ -71,8 +79,6 @@ function ClosingPage() {
     {report?.status === 'unresolved' && <p role="alert">{t('Historical closing requires reconciliation or resolution of missing correction dates by an authorized user.', 'El cierre histórico requiere conciliación o que una persona autorizada resuelva las fechas de corrección faltantes.')}</p>}
     {report?.status === 'unavailable' && <p role="alert">{t('Cash closing is unavailable. Refresh to try again.', 'El cierre de caja no está disponible. Actualiza para reintentar.')}</p>}
     {data && <>
-      <h2 className="text-xl font-semibold">{data.account.name} · {data.account.currency}</h2>
-      <p><time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time></p>
       <p><a href={`${base}/comparison?${new URLSearchParams({ period, start: data.start, end: data.end, currency: data.account.currency, closingAccount: accountId, closingPeriod: period, closingStart: start, closingEnd: data.end })}`}>{t('Compare recognized results and cash flow', 'Comparar resultados reconocidos y flujo de efectivo')}</a></p>
       <details className="text-sm">
         <summary className="cursor-pointer underline">{t('How to read this closing', 'Cómo leer el cierre')}</summary>

@@ -1,5 +1,5 @@
 import { NATIVE_FIELD_CLASS } from '../../../../lib/app-form'
-import { ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
+import { REPORT_FILTERS, ReportDates, ReportTable } from '../../../../components/FinanceReportTable'
 import { sourceKindLabel } from '../../../../lib/finance-source'
 import { useEffect, useState } from 'react'
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
@@ -135,8 +135,17 @@ function ComparisonPage() {
   const hasData = data?.status === 'available' && data.currencies.some(group => recognizedRows.some(row => group.recognized[row.key].sources.length > 0) || cashRows.some(row => group.cashFlow[row.key].sources.length > 0))
   return <div className="min-w-0 space-y-4 [overflow-wrap:anywhere]">
     <h1 className="text-2xl font-bold">{t('Recognized results and cash flow', 'Resultados reconocidos y flujo de efectivo')}</h1>
+    {data?.status === 'available' && <>
+      <p>{t('Period', 'Período')}: <time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time>{data.currency && ' · ' + data.currency}</p>
+      {!hasData && <p role="status">{t('No recognized results or cash movement for this period and currency.', 'No hay resultados reconocidos ni movimiento de efectivo para este período y moneda.')}</p>}
+      {hasData && visibleColumns.some(column => column.key === 'amount') && data.currencies.map(group =>
+        <dl key={group.currency} className="grid gap-2 sm:grid-cols-2">
+          <div><dt>{t('Operating result', 'Resultado operativo')}</dt><dd className="text-xl font-bold tabular-nums">{exactAmount(group.recognized.operatingResult.amountMinor, group.decimals, locale)} {group.currency}</dd></div>
+          <div><dt>{t('Net cash flow', 'Flujo neto de efectivo')}</dt><dd className="text-xl font-bold tabular-nums">{exactAmount(group.cashFlow.net.amountMinor, group.decimals, locale)} {group.currency}</dd></div>
+        </dl>)}
+    </>}
     {closingContext ? <p><Link href={`${base}/closing?${closingContext}`}>{t('Back to cash closing', 'Volver al cierre de caja')}</Link></p> : <p><Link href={`${base}/closing?${new URLSearchParams({ period, start, end: data?.end ?? end })}`}>{t('Cash closing', 'Cierre de caja')}</Link></p>}
-    <form method="get" className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] [&_label]:min-w-0">
+    <form method="get" className={REPORT_FILTERS}>
       {closingContext && <><input type="hidden" name="closingAccount" value={search.closingAccount ?? ''} /><input type="hidden" name="closingPeriod" value={search.closingPeriod ?? 'day'} /><input type="hidden" name="closingStart" value={search.closingStart ?? ''} /><input type="hidden" name="closingEnd" value={search.closingEnd ?? ''} /></>}
       <ReportDates key={JSON.stringify([period, start, end, data?.end])} period={period} start={start} end={end || data?.end || ''} error={result.status === 'invalid' ? 'comparison-error' : undefined} />
       <label>{t('Currency', 'Moneda')} <select className={NATIVE_FIELD_CLASS} name="currency" defaultValue={currency}><option value="">{t('All currencies', 'Todas las monedas')}</option>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select></label>
@@ -154,8 +163,7 @@ function ComparisonPage() {
     {data && data.status === 'restricted' && <p role="alert">{t('Access limited. Recognized results and cash flow are hidden because complete access to every source record cannot be confirmed.', 'Acceso limitado. Los resultados reconocidos y el flujo de efectivo están ocultos porque no se puede confirmar el acceso completo a cada registro de origen.')}</p>}
     {data && data.status === 'unresolved' && <p role="alert">{t('Historical comparison requires reconciliation or resolution of missing source dates by an authorized user. Totals are withheld.', 'La comparación histórica requiere conciliación o que una persona autorizada resuelva las fechas de origen faltantes. Los totales se ocultan.')}</p>}
     {data && data.status === 'available' && <>
-      <p>{t('Period', 'Período')}: <time dateTime={data.start}>{data.start}</time> – <time dateTime={data.end}>{data.end}</time> ({t('inclusive, workspace-local dates', 'fechas locales del espacio, inclusivas')}){data.currency ? ` · ${data.currency}` : ''}. {t('Results may be stale after later changes; refresh to update.', 'Los resultados pueden quedar desactualizados tras cambios posteriores; actualiza para verlos.')}</p>
-      {!hasData && <p role="status">{t('No recognized results or cash movement for this period and currency.', 'No hay resultados reconocidos ni movimiento de efectivo para este período y moneda.')}</p>}
+      <p className="text-sm">{t('Dates are inclusive and local to the workspace.', 'Las fechas son inclusivas y locales al espacio.')} {t('Results may be stale after later changes; refresh to update.', 'Los resultados pueden quedar desactualizados tras cambios posteriores; actualiza para verlos.')}</p>
       {hasData && columns ? (
         <div className="flex flex-wrap items-center gap-2">
           <ServerColumnSelector

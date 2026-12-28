@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { useLocale } from '../lib/locale'
 import { ResponsiveRow, ResponsiveTable } from './ResponsiveTable'
 
+export const REPORT_FILTERS = 'grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5 [&_label]:min-w-0'
+
 export function ReportDates({ period, start, end, error }: {
   period: string
   start: string

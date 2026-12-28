@@ -3070,6 +3070,18 @@ for (const app of ['root', 'generated-finance']) {
         await go(page, page.url())
         await page.setViewportSize({ width: 360, height: 844 })
         await assertNoOverflow(page, 'closing overflows on narrow screens')
+        if (process.env.REPORT_EVIDENCE) await page.screenshot({ path: `${process.env.REPORT_EVIDENCE}/${app}-closing-360.png`, fullPage: true })
+        const end = page.locator('input[name="end"]')
+        await end.fill('2020-12-01')
+        assert.match(await page.locator('section').filter({ hasText: 'Closing bank' }).first().innerText(), /Closing bank.*2020-11-01.*2020-11-30.*Closing balance.*9876543215230\.00 USD/s)
+        const ledger = await page.getByRole('link', { name: 'View ledger for this period' }).getAttribute('href')
+        assert.equal(new URL(ledger, origin).searchParams.get('to'), '2020-11-30')
+        if (app === 'root') {
+          const download = page.waitForEvent('download')
+          await page.getByRole('button', { name: 'Export cash movements to Excel' }).click()
+          assert.equal((await download).suggestedFilename(), 'cierre-2020-11-30.xlsx')
+        }
+        await end.fill('2020-11-30')
         assert.equal(await page.locator('a[href="#receipts-sources"], #receipts-sources, a[href="#payments-sources"], #payments-sources, a[href="#transfers-sources"], #transfers-sources').count(), 0)
         assert.match(await page.locator('#opening-sources time[datetime]').first().innerText(), / UTC$/)
         const compare = page.getByRole('button', { name: 'Compare in table: Cash closing' })
@@ -3078,6 +3090,7 @@ for (const app of ['root', 'generated-finance']) {
         for (const width of [360, 1440, 360]) {
           await page.setViewportSize({ width, height: 844 })
           if (width === 360) assert.equal(await compare.getAttribute('aria-pressed'), 'true')
+          if (width === 1440 && process.env.REPORT_EVIDENCE) await page.screenshot({ path: `${process.env.REPORT_EVIDENCE}/${app}-closing-1440.png`, fullPage: true })
           const amounts = page.getByRole('table', { name: 'Cash closing' }).locator('td.text-right')
           assert.equal(await amounts.last().innerText(), '9876543215230.00 USD')
           assert.equal(new Set(await amounts.evaluateAll(cells => cells.map(cell => cell.getBoundingClientRect().right))).size, 1)
@@ -3856,8 +3869,14 @@ for (const app of ['root', 'generated-finance']) {
         assert.match(text, /-100\.00\s+USD/, 'cash outflow missing')
         assert.match(text, /-100\.00\s+USD/, 'net cash flow missing')
 
-        await page.setViewportSize({ width: 360, height: 844 })
-        await assertNoOverflow(page, 'comparison overflows on narrow screens')
+        for (const width of [1440, 360]) {
+          await page.setViewportSize({ width, height: 844 })
+          await assertNoOverflow(page, 'comparison overflows')
+          if (process.env.REPORT_EVIDENCE) await page.screenshot({ path: `${process.env.REPORT_EVIDENCE}/${app}-comparison-${width}.png`, fullPage: true })
+        }
+        await page.locator('input[name="end"]').fill('2020-02-29')
+        assert.match(await page.locator('dl').filter({ hasText: 'Operating result' }).innerText(), /Operating result.*-550\.00 USD.*Net cash flow.*-100\.00 USD/s)
+        assert.match(await page.locator('p').filter({ hasText: 'Period: 2020-01-01' }).innerText(), /2020-01-31/)
         const source = page.locator('a[href="#recognized-USD-fixedExpenses-sources"]')
         await source.focus()
         await page.keyboard.press('Enter')
