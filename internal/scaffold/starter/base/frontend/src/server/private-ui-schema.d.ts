@@ -10069,6 +10069,7 @@ export interface components {
         WorkspaceNextBooking: {
             endLabel: string;
             engagementLabel?: string;
+            id: string;
             resourceName: string;
             startInput: string;
             title: string;

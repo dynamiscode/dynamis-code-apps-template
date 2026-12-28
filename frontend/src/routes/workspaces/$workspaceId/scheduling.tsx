@@ -607,8 +607,15 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                       ) : (
                         <ul className="flex flex-col gap-4">
                           {resource.bookings.map((booking) => (
-                            <li key={booking.id} id={`booking-${booking.id}`} className="flex flex-col gap-2 scroll-mt-4 p-3 odd:bg-muted">
+                            <li
+                              key={booking.id}
+                              id={`booking-${booking.id}`}
+                              tabIndex={-1}
+                              aria-current={search.booking === booking.id ? 'true' : undefined}
+                              className="flex flex-col gap-2 scroll-mt-24 p-3 odd:bg-muted aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
+                            >
                               <p className="break-words">
+                                {search.booking === booking.id ? <span className="block font-medium">{resource.name}</span> : null}
                                 <span className="block text-sm tabular-nums text-muted-foreground">{booking.startLabel}–{booking.endLabel}</span>
                             <strong className="font-semibold">{booking.entryName}</strong>{' '} {booking.status === 'group' ? `(${labels.groupConfirmed}: ${booking.confirmed ?? 0}; ${labels.groupCapacity}: ${booking.capacity ?? 0}; ${(booking.confirmed ?? 0) >= (booking.capacity ?? 0) ? labels.groupFull : labels.groupRemaining + ': ' + ((booking.capacity ?? 0) - (booking.confirmed ?? 0))}; ${zone})` : `(${booking.status})`}
                               </p>

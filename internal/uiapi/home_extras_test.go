@@ -52,6 +52,7 @@ type homeExtrasBody struct {
 		Decimals *int   `json:"decimals"`
 	} `json:"moneyMonth"`
 	NextBooking *struct {
+		ID              string `json:"id"`
 		Title           string `json:"title"`
 		StartInput      string `json:"startInput"`
 		EndLabel        string `json:"endLabel"`
@@ -291,7 +292,7 @@ func TestWorkspaceHomeExtrasPopulatedMultiCurrencyAndBooking(t *testing.T) {
 	if body.MoneyMonth == nil || body.MoneyMonth.Currency != "EUR" || body.MoneyMonth.NetMinor != 400 || body.MoneyMonth.Decimals == nil || *body.MoneyMonth.Decimals != 2 {
 		t.Fatalf("single non-default currency moneyMonth = %+v", body.MoneyMonth)
 	}
-	if body.NextBooking == nil || body.NextBooking.Title != "Consult" || body.NextBooking.StartInput != "2099-01-01T10:00" ||
+	if body.NextBooking == nil || body.NextBooking.ID == "" || body.NextBooking.Title != "Consult" || body.NextBooking.StartInput != "2099-01-01T10:00" ||
 		body.NextBooking.EndLabel != "11:00" || body.NextBooking.ResourceName != "Room" {
 		t.Fatalf("nextBooking = %+v", body.NextBooking)
 	}
