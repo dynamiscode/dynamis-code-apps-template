@@ -1090,3 +1090,31 @@ blocking findings require another pass.
   repository configuration. All 18 hook and workflow tests passed after
   isolation. A dry run from a disposable linked worktree kept both parent
   configuration and index byte-identical. The draft branch dry run passed.
+- 135, `5350651c`. After a committed acceptance lost its response, the
+  customer saw a focused explanation in English at 360px and Spanish at
+  1280px. Main and generated browser journeys passed. A starter without
+  bookings offered Home and staff help.
+- 137, `83fbe0c4`. Both locales rendered a read-only retry and Home.
+  Login kept the workspace only. Independent source review scored 135
+  and 137 at 10/10. Browser outage and zoom checks remain open.
+
+## Settings discovery
+
+138. No dependencies. Make all seven AI settings destinations discoverable
+     on narrow screens. Keep direct links, keyboard access, validation
+     counts and drafts. Verify the last section in both languages, including
+     a direct entry and return. Apply the same behavior to generated apps.
+     Trigger validation from another section. The focused control must
+     be visible and actionable in the selected section.
+139. No dependencies. Protect independent AI settings drafts. Save one
+     section while another has edits. Exercise Back, Stay, Discard,
+     reload, pending requests and provider changes. Keep unsaved changes
+     local to their workspace and never submit another section implicitly.
+140. After 138 and 139, review both changes together. Record which forms
+     own each save and test navigation with mixed edits. Add rules for
+     future multi-section settings changes to the interaction contract.
+
+The initial source audit at `83fbe0c4` estimated 5/10 for editing a
+grant and returning. The last tab could be offscreen, validation targeted
+the old Connection section and the leave guard ignored child editors.
+This estimate is provisional until browser verification.
