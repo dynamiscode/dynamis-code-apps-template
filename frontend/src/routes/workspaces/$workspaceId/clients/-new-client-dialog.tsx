@@ -141,17 +141,7 @@ export function NewClientDialog({ open, onClose, workspaceId, csrf, onCreated, r
 
   // P25: preserve the typed entry across a session-expiry re-login.
   const values = useSelector(form.store, (state) => state.values)
-  const draftRestored = useFormDraft({
-    storageKey: draftKey,
-    values,
-    apply: (draft) => {
-      form.reset()
-      for (const name of ['displayName', 'email', 'phone', 'notes'] as const) {
-        const value = draft[name]
-        if (value) form.setFieldValue(name, value)
-      }
-    },
-  })
+  const draftRestored = useFormDraft({ storageKey: draftKey, values, form })
   // Cancel abandons the entry (draft dropped, fields reset); Esc/backdrop
   // close keeps it stored so it can be resumed, including after re-login.
   const cancelDialog = () => { if (draftKey) clearStringDraft(draftKey); form.reset(); setAdvancedOverride(null); onClose() }

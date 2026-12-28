@@ -34,18 +34,24 @@ export function clearStringDraft(key: string): void {
 // Restores any stored draft once per storageKey (returns true when a
 // non-empty draft was applied), then mirrors later value changes back
 // to storage, removing the draft once every field is empty again.
-export function useFormDraft({ storageKey, values, apply }: {
+export function useFormDraft<Field extends string>({ storageKey, values, form }: {
   storageKey: string | null
-  values: Record<string, string>
-  apply: (draft: Record<string, string>) => void
+  values: Record<Field, string>
+  form: { reset(): void; setFieldValue(name: Field, value: string): void }
 }): boolean {
   const [restored, setRestored] = useState(false)
   const [readyKey, setReadyKey] = useState<string | null>(null)
   const restore = useEffectEvent((key: string | null) => {
     const draft = key ? readStringDraft(key) : null
-    const next = Object.fromEntries(Object.keys(values).map(name => [name, draft?.[name] ?? '']))
-    apply(next)
-    setRestored(Object.values(next).some(Boolean))
+    form.reset()
+    let applied = false
+    for (const name in values) {
+      const value = draft?.[name]
+      if (!value) continue
+      form.setFieldValue(name, value)
+      applied = true
+    }
+    setRestored(applied)
   })
 
   // Replace every field before paint, including when the next scope has no storage.

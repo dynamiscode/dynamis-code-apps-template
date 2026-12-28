@@ -170,17 +170,7 @@ function NewClientContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numb
 
   // P25: preserve the typed entry across a session-expiry re-login.
   const values = useSelector(form.store, (state) => state.values)
-  const draftRestored = useFormDraft({
-    storageKey: draftKey,
-    values,
-    apply: (draft) => {
-      form.reset()
-      for (const name of ['displayName', 'email', 'phone', 'notes'] as const) {
-        const value = draft[name]
-        if (value) form.setFieldValue(name, value)
-      }
-    },
-  })
+  const draftRestored = useFormDraft({ storageKey: draftKey, values, form })
 
   // FORM-15: dirty derives from field meta. isDefaultValue (not persistent
   // isDirty) keeps the old semantics: reverting every field to '' is clean.

@@ -23,14 +23,10 @@ test('mounted forms isolate drafts across scope changes and unavailable storage'
               onSubmit: () => clearStringDraft(storageKey),
             })
             const values = useSelector(form.store, state => state.values)
-            function apply(next) {
-              form.reset()
-              for (const [name, value] of Object.entries(next)) {
-                if (value) form.setFieldValue(name, value)
-              }
-            }
-            const restored = useFormDraft({ storageKey, values, apply })
-            window.edit = next => flushSync(() => apply(next))
+            const restored = useFormDraft({ storageKey, values, form })
+            window.edit = next => flushSync(() => {
+              for (const [name, value] of Object.entries(next)) form.setFieldValue(name, value)
+            })
             window.submit = () => form.handleSubmit()
             window.discard = () => { clearStringDraft(storageKey); form.reset() }
             window.snapshot = { values, restored }
