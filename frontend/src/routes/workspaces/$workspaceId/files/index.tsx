@@ -38,7 +38,7 @@ import { formatNumber } from '../../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../lib/status-screen'
 import { throwSignedOut, throwRedirectQuery, goToLogin } from '../../../../lib/auth-redirects'
-import { buildHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
+import { buildHref, clearedListHref, buildParams as buildSearchParams, type SearchParamsSerializer } from '../../../../lib/search-params'
 import { SortHeaderCell } from '../../../../lib/sort-header'
 import { PaginationFooter } from '../../../../lib/pagination-footer'
 import { HiddenInputs } from '../../../../lib/search-hidden-inputs'
@@ -492,6 +492,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           : labels.stopped
     : null
   const uploadOpen = uploadOverride ?? Boolean(error || recovery || busy)
+  const clearHref = clearedListHref(pagePath, buildParams(search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 }))
   const hasFilters = Boolean(search.q || search.mime || search.min_size !== undefined || search.max_size !== undefined)
   const filterCount = [search.mime, search.min_size, search.max_size].filter((value) => value !== undefined && value !== '').length
   const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'mime', 'min_size', 'max_size', 'sort', 'match', 'page', 'limit'])
@@ -781,7 +782,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 void navigate({ search: parsed })
               }}
             />
-            {hasFilters ? <a className="underline min-h-11 content-center" href={`${hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}${buildParams(search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 }).toString() ? '&' : '?'}all=1`}>{labels.clearFilters}</a> : null}
+            {hasFilters ? <a className="underline min-h-11 content-center" href={clearHref}>{labels.clearFilters}</a> : null}
           </div>
 
           {context.files.length === 0 ? (
@@ -791,14 +792,17 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               </EmptyState>
             ) : hasFilters ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={hrefFor(pagePath, search, { q: undefined, mime: undefined, min_size: undefined, max_size: undefined, match: undefined, page: 1 })}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
+                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearHref}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
               </EmptyState>
             ) : (
               <div className="flex flex-col items-center gap-4 px-4 text-center">
                 <h3 className={headingSectionClass}>{labels.emptyTitle}</h3>
                 <p>{labels.emptyDescription}</p>
                 {context.canUpload ? (
-                  <a className={buttonVariants({ className: 'min-h-11' })} href="#file-upload-heading">{labels.upload}</a>
+                  <Button type="button" className="min-h-11" disabled={busy} onClick={() => {
+                    setUploadOverride(true)
+                    requestAnimationFrame(() => document.getElementById('file-upload')?.focus())
+                  }}>{labels.upload}</Button>
                 ) : null}
               </div>
             )

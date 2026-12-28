@@ -406,6 +406,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const members = context?.members ?? []
   const entries = context?.entries ?? []
   const engagements = context?.engagements ?? []
+  const engagementUrls = new Map(engagements.map((option) => [option.id, option.clientUrl]))
   const resources = context?.resources ?? []
   const zone = context?.timeZone ?? ''
   const base = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
@@ -628,13 +629,12 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                 </Collapsible>
                               ) : null}
                               {booking.engagementId && booking.engagementLabel ? (
-                                <p>
-                                  <a
-                                    className="text-primary underline underline-offset-4 hover:text-primary/80 break-words"
-                                    href={engagements.find((o) => o.id === booking.engagementId)?.clientUrl ?? '#'}
-                                  >
-                                    {booking.engagementLabel}
-                                  </a>
+                                <p className="break-words">
+                                  {engagementUrls.get(booking.engagementId) ? (
+                                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={engagementUrls.get(booking.engagementId)}>
+                                      {booking.engagementLabel}
+                                    </a>
+                                  ) : booking.engagementLabel}
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
