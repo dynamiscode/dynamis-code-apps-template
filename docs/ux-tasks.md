@@ -71,6 +71,16 @@ These cases refine tasks 7 and 10–12. Include them in release qualification.
 | 30 | Separate confirmation from refresh | None | Failed list refresh after confirmed success offers reload without repeating the mutation. Retain edit and void attempts through pending dismissal. Detect a changed revision before permitting another change. |
 | 31 | Prove interrupted write behavior | 28, 29, 30 | Simulate response loss after commit, unavailable network, explicit replay, restricted access and actor or workspace changes. Check the database for duplicate effects. Exercise a correction and a normal entry. |
 
+32. Resolve a request whose originating tab has closed. Depends on 28.
+    Absence of a receipt can mean a request is still in flight. An explicit
+    decision must atomically prevent a delayed create or report the entry
+    already recorded. Never reverse a recorded transaction. Verify both
+    arrival orders and an interrupted response to that decision.
+33. Offer that decision from recovery. Depends on 29 and 32. Explain that
+    a recorded entry stays recorded. Restore normal creation only on a
+    definitive response. Verify from another tab without revealing the draft.
+    Include both cases in release qualification.
+
 ## Qualification
 
 Use the [interaction contract](interaction-design.md) for each journey. Record
@@ -149,3 +159,15 @@ dimensions to pass. Never average away a failure.
   failed before the change and passed at 375 × 812 afterward. The user
   returned to the workspace from the invitation-specific denial. An unknown
   workspace showed no return link. Check the English desktop flow next.
+- Task 30, `6f2d8bd6`. The mobile detail test reproduced lost input. Escape,
+  reopening, response loss and an external revision change passed after the
+  fix. This protects detail remounts inside the same list. Reload, void and
+  restricted access need separate checks.
+- Task 28, `ea9f767b`. SQLite checks covered replay, conflicting payloads,
+  refunds, scope and rollback. PostgreSQL 16 caught a write lock during a
+  read-only lookup. After the fix, three runs of the receipt tests and the
+  transaction package passed with an isolated PostgreSQL cluster.
+- Task 21, `429ae309`. The generated starter previously asked for consent
+  before a role change. Minimal and full starter WebMCP smoke passed after
+  aligning confirmation behavior. A separate minimal starter typecheck
+  reported 15 errors including unrelated navigation and assistant code.
