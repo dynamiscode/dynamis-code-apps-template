@@ -986,3 +986,22 @@ blocking findings require another pass.
 - On `7912d70d`, scaffold smoke and the four managed invitation, audit
   and delivery tests passed. On `e8630c0f`, TypeScript and four interrupted
   creation and transfer journeys passed.
+
+## Customer journeys
+
+- 124, `430e78de`. Main and generated Finance passed the missing supplier
+  check. The browser blocked the request before save, checked zero matches,
+  opened Suppliers in a new tab, created the missing record and selected
+  it in the original bill with the document and amount intact.
+125. After 9, in My bookings distinguish reservations from available
+     sessions and visually separate check-in, move and cancellation.
+     Replace raw timestamps and status codes with localized readable
+     labels. Preserve exact times and time zone. Keep check-in usable
+     at 320px. Verify two similar sessions, full capacity, confirmation,
+     return, keyboard focus and the existing courtesy journey.
+126. After 9, distinguish repeated offering links in public intake by
+     offering and variant. Allow changing the selected offering before
+     submission without losing contact details or carrying consent to
+     another version. Verify both entry modes, unavailable offerings,
+     long names, validation and one final submission. Never send a
+     fragment token in the URL or include it in screenshots.
