@@ -254,6 +254,36 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
+test('SSR allowance search preserves drafts and review', { timeout: 300_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const data = JSON.parse(run(seedBinary, [db, 'remaining']))
+    const [context, page] = await contextPage()
+    page.setDefaultTimeout(15000)
+    try {
+      await signIn(page, origin)
+      run(seedBinary, [db, 'mfa'])
+      await page.goto(`${origin}/admin/workspace-allowances`)
+      await waitForInteractiveShell(page)
+      const search = page.getByRole('searchbox', { name: 'Search by email or user ID' })
+      const memberLimit = page.locator(`#allowance-${data.member}`)
+      await memberLimit.fill('17')
+      await search.fill(`#${data.owner}`)
+      await memberLimit.waitFor({ state: 'detached' })
+      await page.locator(`#allowance-${data.owner}`).fill('0')
+      await page.getByRole('button', { name: `Save: ${owner}` }).click()
+      await page.locator('#allowance-review-confirm').waitFor()
+      await search.fill('missing@example.invalid')
+      await page.getByText(/No matching accounts/).waitFor()
+      await page.getByRole('alert').getByText(`${owner} #${data.owner}`).waitFor()
+      await search.fill(' MEMBER@ ')
+      assert.equal(await memberLimit.inputValue(), '17')
+      await page.getByRole('button', { name: 'Clear account search' }).click()
+      assert.equal(await search.inputValue(), '')
+      assert.equal(await page.locator(`#allowance-${data.owner}`).inputValue(), '0')
+    } finally { await context.close() }
+  }, true)
+})
+
 test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()

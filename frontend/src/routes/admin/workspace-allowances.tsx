@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button'
 import { Alert } from '../../components/ui/alert'
 import { FocusAlert, useFocusOnSignal } from '../../lib/focus-alert'
 import { Checkbox } from '../../components/ui/checkbox'
+import { Input, InputClear, InputGroup } from '../../components/ui/input'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../../lib/app-form'
 import { RoutePending } from '../../lib/route-boundaries'
@@ -44,6 +45,8 @@ const LABELS = createLabels({
     attestButton: 'Record attestation', attesting: 'Recording…', attestedDone: 'Creator evidence recorded.',
     attestUnable: 'Unable to record this attestation. Please try again.',
     empty: 'No accounts are available.',
+    search: 'Search by email or user ID', clear: 'Clear account search',
+    matches: 'Matching accounts', noMatches: 'No matching accounts. Try another email or user ID.',
 }, {
     eyebrow: 'Administración', title: 'Límites de espacios de trabajo',
     description: 'Define cuántos espacios puede crear cada cuenta. Deja el límite en blanco para ilimitado.',
@@ -70,6 +73,8 @@ const LABELS = createLabels({
     attestButton: 'Registrar atestación', attesting: 'Registrando…', attestedDone: 'Evidencia del creador registrada.',
     attestUnable: 'No se pudo registrar esta atestación. Inténtalo de nuevo.',
     empty: 'No hay cuentas disponibles.',
+    search: 'Buscar por correo o ID de usuario', clear: 'Borrar búsqueda de cuentas',
+    matches: 'Cuentas encontradas', noMatches: 'No hay coincidencias. Prueba con otro correo o ID de usuario.',
   })
 
 
@@ -99,6 +104,7 @@ function WorkspaceAllowancesPage() {
   const [attestError, setAttestError] = useState<string | null>(null)
   const [attestDone, setAttestDone] = useState(false)
   const [drafts, setDrafts] = useState<Record<number, string>>({})
+  const [search, setSearch] = useState('')
   const [review, setReview] = useState<(WorkspaceAllowanceResult & { requestedLimit: number | null }) | null>(null)
   const [reviewConfirm, setReviewConfirm] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
@@ -106,6 +112,10 @@ function WorkspaceAllowancesPage() {
   const reviewRef = useRef<HTMLDivElement>(null)
 
   const accounts: WorkspaceCreatorAccount[] = data.status === 'ok' ? data.accounts : []
+  const query = search.trim().toLowerCase()
+  const matches = query ? accounts.filter(({ email, userId }) =>
+    email.toLowerCase().includes(query) || `#${userId}`.includes(query),
+  ) : accounts
   const incomplete = data.status === 'ok' ? data.incomplete : false
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
@@ -276,7 +286,7 @@ function WorkspaceAllowancesPage() {
             <h2 className={headingSectionClass}>{labels.reviewTitle}</h2>
             <p className="mt-1">{labels.reviewBody}</p>
             <ReviewDetails rows={[
-              [labels.account, review.account.email],
+              [labels.account, `${review.account.email} #${review.account.userId}`],
               [labels.currentCount, review.account.count],
               [labels.currentLimit, review.account.limit ?? labels.unlimited],
               [labels.proposedLimit, review.requestedLimit ?? labels.unlimited],
@@ -294,11 +304,21 @@ function WorkspaceAllowancesPage() {
         </div>
       ) : null}
 
-      {accounts.length === 0 ? (
-        <p>{labels.empty}</p>
-      ) : (
+      {accounts.length === 0 ? <p>{labels.empty}</p> : (
+        <div className="grid gap-2">
+          <label className="font-semibold" htmlFor="account-search">{labels.search}</label>
+          <InputGroup>
+            <Input id="account-search" type="search" autoComplete="off" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <InputClear aria-label={labels.clear} />
+          </InputGroup>
+          <p role="status" className="text-sm text-muted-foreground">
+            {matches.length ? `${labels.matches}: ${matches.length} / ${accounts.length}` : labels.noMatches}
+          </p>
+        </div>
+      )}
+      {matches.length > 0 && (
         <ul className="divide-y divide-border border-y border-border">
-          {accounts.map((raw) => {
+          {matches.map((raw) => {
             const account = review && review.account.userId === raw.userId ? review.account : raw
             return (
               <li key={account.userId} className="flex min-w-0 flex-col p-4 odd:bg-muted">
