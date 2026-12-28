@@ -761,8 +761,8 @@ function TransactionList() {
   const scope = shell?.user.id ? transactionScope(createWorkspaceId, shell.user.id) : ''
   const [frozen, setFrozen] = useState<FrozenCreate>()
   const [checking, setChecking] = useState(false)
-  const [checkedId, setCheckedId] = useState('')
-  const checked = pending === checkedId
+  const [receiptCheck, setReceiptCheck] = useState<{ id: string; shared: boolean }>()
+  const checked = pending === receiptCheck?.id
   const [checkError, setCheckError] = useState('')
   const storageError = es ? 'No se pudo guardar la solicitud en este navegador. No se envió.' : 'Could not store the request in this browser. Nothing was sent.'
   const createForm = useAppForm({
@@ -784,7 +784,12 @@ function TransactionList() {
           const requestId = crypto.randomUUID()
           const snapshot = { ...value, requestId, amountLocale: txnsForForm?.locale ?? locale }
           sessionStorage.setItem(scope, JSON.stringify(snapshot))
-          localStorage.setItem(scope, requestId)
+          try {
+            localStorage.setItem(scope, requestId)
+          } catch (error) {
+            sessionStorage.removeItem(scope)
+            throw error
+          }
           if (pendingCreate(scope) === requestId) draft = snapshot
           else setPending(pendingCreate(scope))
         }
@@ -819,15 +824,15 @@ function TransactionList() {
   }, [scope, txnsForForm?.canCreate])
 
   useEffect(() => {
-    if (!scope || !txnsForForm?.canCreate || frozen) return
+    if (!scope || !txnsForForm?.canCreate) return
     const sync = (event: StorageEvent) => {
       if (event.key !== scope || event.storageArea !== localStorage) return
       try {
-        setPending(pendingCreate(scope))
+        if (!frozen) setPending(pendingCreate(scope))
       } catch {
         setStorageBlocked(true)
       }
-      setCheckedId('')
+      setReceiptCheck(undefined)
       setCheckError('')
     }
     window.addEventListener('storage', sync)
@@ -839,7 +844,7 @@ function TransactionList() {
     sessionStorage.removeItem(scope)
     setFrozen(undefined)
     setPending(pendingCreate(scope))
-    setCheckedId('')
+    setReceiptCheck(undefined)
     setCheckError('')
   }
 
@@ -905,7 +910,7 @@ function TransactionList() {
   async function recoverCreate(action: 'check' | 'retry' | 'stop') {
     if (!pending || createBusy || !txnsForForm?.canCreate) return
     setChecking(true)
-    setCheckedId('')
+    setReceiptCheck(undefined)
     setCheckError('')
     try {
       const current = checked && pendingCreate(scope) === pending
@@ -914,7 +919,7 @@ function TransactionList() {
         return
       }
       const result = await checkWorkspaceTransaction({
-        data: { workspaceId: createWorkspaceId, requestId: pending, csrf: createCsrf, cancelIfUncommitted: action === 'stop' && current },
+        data: { workspaceId: createWorkspaceId, requestId: pending, csrf: createCsrf, cancelIfUncommitted: action === 'stop' && checked && (current || frozen?.requestId === pending) },
       })
       if (result.status === 401) return goToLogin(createBasePath)
       if (result.problem) setCheckError(problemText(result.problem))
@@ -923,7 +928,7 @@ function TransactionList() {
       else if (result.result.canceled) {
         finishCreate(pending)
         showNotice(es ? 'Solicitud detenida. No se registró el movimiento.' : 'Request stopped. No entry was recorded.')
-      } else setCheckedId(pending)
+      } else setReceiptCheck({ id: pending, shared: pendingCreate(scope) === pending })
     } catch {
       setCheckError(es ? 'No se pudo comprobar. Inténtalo de nuevo.' : 'Could not check status. Try again.')
     } finally {
@@ -1211,7 +1216,7 @@ function TransactionList() {
       <button type="button" className={buttonVariants({ variant: 'outline' })} disabled={createBusy} onClick={() => void recoverCreate('check')}>
         {es ? 'Comprobar estado' : 'Check status'}
       </button>
-      {checked && frozen && <button type="button" className={buttonVariants()} disabled={createBusy} onClick={() => void recoverCreate('retry')}>
+      {checked && receiptCheck?.shared && frozen?.requestId === pending && <button type="button" className={buttonVariants()} disabled={createBusy} onClick={() => void recoverCreate('retry')}>
         {es ? 'Reintentar el mismo movimiento' : 'Retry same entry'}
       </button>}
       {checked && <details>
