@@ -272,9 +272,6 @@ export function StageEditor({
   const dragRef = useRef<DragRecord | null>(null)
   const dragging = dragView !== null
 
-  const latestRef = useRef({ stages: activeStages, labels, onMove })
-  latestRef.current = { stages: activeStages, labels, onMove }
-
   const pendingAddRef = useRef<Set<string> | null>(null)
   const pendingRemoveRef = useRef<{ id: string; neighborId: string | null; kind: StageKind } | null>(null)
   const pendingFocusRef = useRef<{ id: string; part: 'name' | 'handle' } | null>(null)
@@ -361,14 +358,12 @@ export function StageEditor({
     }
     setDragView(null)
     if (canceled) {
-      setAnnouncement(latestRef.current.labels.canceled)
+      setAnnouncement(labels.canceled)
       return
     }
     const changed = !sameStageOrder(drag.startStages, drag.preview)
     if (!changed || !drag.target) return
-    const source = drag.startStages.find((stage) => stage.id === drag.stageId)
-    latestRef.current.onMove(drag.target)
-    setAnnouncement(moveAnnouncement(latestRef.current.labels, drag.target, stageDisplayName(source, latestRef.current.labels), drag.preview))
+    commitMove(drag.target)
   }
 
   useEffect(() => {
@@ -453,8 +448,10 @@ export function StageEditor({
     const next = applyStageMove(activeStages, move)
     if (sameStageOrder(activeStages, next)) return
     if (focus) pendingFocusRef.current = focus
-    const source = activeStages.find((stage) => stage.id === move.stageId)
     onMove(move)
+    // Settings announces success only after confirmation and persistence.
+    if (mode !== 'setup') return
+    const source = activeStages.find((stage) => stage.id === move.stageId)
     setAnnouncement(moveAnnouncement(labels, move, stageDisplayName(source, labels), next))
   }
 

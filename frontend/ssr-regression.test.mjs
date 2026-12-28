@@ -91,12 +91,12 @@ test('SSR stage moves return focus and archived history stays reachable during s
     const url = `${origin}/workspaces/${workspace}/settings/engagement-stages`
     const db = new DatabaseSync(file)
     try {
-      db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1)").run(workspace)
+      db.prepare("INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'First', 'open', 1), (?, 'Other', 'open', 2)").run(workspace, workspace)
       for (const [locale, width] of [['en', 1280], ['es', 360]]) {
         db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, owner)
         const es = locale === 'es'
         const name = es ? 'ValidaciónDeRequisitosAdministrativosYDocumentaciónDelCliente' : 'First'
-        db.prepare('UPDATE engagement_stages SET name=? WHERE workspace_id=?').run(name, workspace)
+        db.prepare("UPDATE engagement_stages SET name=?, kind='open' WHERE workspace_id=? AND name!='Other'").run(name, workspace)
         const [context, page] = await contextPage(width, 800)
         try {
           await signIn(page, origin)
@@ -111,9 +111,18 @@ test('SSR stage moves return focus and archived history stays reachable during s
           await dialog.locator('button:focus').filter({ hasText: es ? 'Cancelar' : 'Cancel' }).waitFor()
           await assertNoOverflow(page, 'move confirmation')
           await assertStageFits(dialog, name)
+          const status = page.locator('[data-stage-editor-mode="manage"] [role="status"]')
+          assert.equal(await status.textContent(), '')
           if (process.env.STAGE_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.STAGE_EVIDENCE_DIR}/eng-move-${locale}.png` })
           await page.keyboard.press('Escape')
           await page.locator(`[data-stage-row]:has(input[value="${name}"]) :focus`).waitFor()
+          assert.equal(await status.textContent(), '')
+          await trigger.press('Enter')
+          await page.getByRole('menuitem', { name: es ? 'Mover a Ganada' : 'Move to Won' }).press('Enter')
+          await dialog.getByRole('checkbox').check()
+          await dialog.getByRole('button', { name: es ? 'Mover etapa' : 'Move stage' }).click()
+          await page.getByRole('status').filter({ hasText: es ? 'Etapas de gestión guardadas.' : 'Engagement stages saved.' }).waitFor()
+          assert.equal(db.prepare('SELECT kind FROM engagement_stages WHERE workspace_id=? AND name=?').get(workspace, name).kind, 'won')
           db.prepare('UPDATE engagement_stages SET archived_at=CURRENT_TIMESTAMP WHERE workspace_id=?').run(workspace)
           await page.goto(url)
           await waitForInteractiveShell(page)
