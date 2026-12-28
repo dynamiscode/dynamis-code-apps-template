@@ -53,15 +53,8 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
   const [flows, setFlows] = useState<Array<{ id: string; flow: StockFlow; saleId?: string; completed?: boolean }>>([])
   const [activeId, setActiveId] = useState('')
   const origin = useRef<HTMLElement | null>(null)
-  function openFlow(flow: StockFlow, saleId?: string) {
-    origin.current = document.activeElement as HTMLElement
-    const existing = flows.find(item => item.flow === flow && item.saleId === saleId && !item.completed)
-    const next = existing ?? { id: newKey(), flow, saleId }
-    setFlows([...flows.filter(item => !item.completed && item !== existing), next])
-    setActiveId(next.id)
-  }
   function closeFlow(discard = false) {
-    setFlows(current => current.filter(item => !item.completed && !(discard && item.id === activeId)))
+    setFlows(current => current.filter(item => item.id !== activeId || !(discard || item.completed)))
     setActiveId('')
     origin.current?.focus()
   }
@@ -91,9 +84,15 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
   }
   function launcher(flow: StockFlow, label: string, resume: string, saleId?: string) {
     if (!stock || archived || !allowed[flow]) return null
-    const paused = flows.some(item => item.flow === flow && item.saleId === saleId && item.id !== activeId && !item.completed)
+    const existing = flows.find(item => item.flow === flow && item.saleId === saleId)
+    const action = existing?.completed ? `${es ? 'Ver resultado' : 'View result'} · ${label}` : existing && existing.id !== activeId ? resume : label
     return <button type="button" value={`${flow}-start`} className={buttonVariants({ variant: 'secondary', className: 'mt-3 min-h-11 h-auto max-w-full whitespace-normal' })}
-      onClick={() => openFlow(flow, saleId)}>{paused ? resume : label}</button>
+      onClick={event => {
+        origin.current = event.currentTarget
+        const next = existing ?? { id: newKey(), flow, saleId }
+        if (!existing) setFlows(current => [...current, next])
+        setActiveId(next.id)
+      }}>{action}</button>
   }
 
   async function refresh() {
@@ -269,7 +268,7 @@ function ItemStock({ view, entryId, entryName, archived, csrf, locale, basePath 
           {sale.costAmounts ? <p>{es ? 'Costo FIFO' : 'FIFO cost'}: {(sale.costAmounts ?? []).length ? sale.costAmounts.map(cost => <span key={cost.currency}>{money(cost.amountMinor, cost.currencyDecimals ?? sale.currencyDecimals)} {cost.currency} </span>) : '—'}</p> : null}
           {sale.costAmounts && sale.marginMinor !== undefined ? <p>{es ? 'Margen bruto' : 'Gross margin'}: {sale.marginMinor === null ? (es ? 'No disponible entre monedas' : 'Unavailable across currencies') : `${money(sale.marginMinor, sale.currencyDecimals)} ${sale.currency}`}</p> : null}
           {receipt ? <p>{receipt.correctionOf ? (es ? 'Reversión de recibo' : 'Receipt reversal') : (es ? 'Recibo' : 'Receipt')}: {money(receipt.amountMinor, receipt.currencyDecimals)} {receipt.currency} · {receipt.accountName} · {receipt.paymentMethod} · <a href={`${financePath}/accounts/${encodeURIComponent(receipt.accountId)}#movement-${encodeURIComponent(receipt.movementId)}`}>{es ? 'Ver movimiento de cuenta' : 'View account movement'}</a></p> : sale.hasReceipt ? <p>{es ? 'Detalles del recibo restringidos' : 'Receipt details restricted'}</p> : null}
-          {!sale.correctionOf && !corrected ? launcher('sale-correction', es ? 'Cancelar venta' : 'Cancel sale', es ? 'Retomar cancelación' : 'Resume cancellation', sale.id) : null}
+          {!sale.correctionOf && (!corrected || flows.some(item => item.saleId === sale.id && item.completed)) ? launcher('sale-correction', es ? 'Cancelar venta' : 'Cancel sale', es ? 'Retomar cancelación' : 'Resume cancellation', sale.id) : null}
         </li>
       })}</ul> : <p>{es ? 'Aún no hay ventas.' : 'No sales yet.'}</p>}
     </section> : null}
