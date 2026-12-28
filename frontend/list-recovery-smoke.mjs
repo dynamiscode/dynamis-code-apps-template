@@ -7,6 +7,9 @@ assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
 assert.match(id, /^[1-9]\d*$/)
 const base = origin + '/workspaces/' + id
 const { browser, page } = await launch()
+function waitForHydration(selector) {
+  return page.waitForFunction(selector => Object.keys(document.querySelector(selector) ?? {}).some(key => key.startsWith('__reactProps$')), selector)
+}
 try {
   await page.goto(origin + '/login')
   await signIn(page, 'owner@table.invalid', 'table-fixture-password')
@@ -30,6 +33,7 @@ try {
         await entry.waitFor()
         assert.equal(page.url(), expected)
         if (list === 'clients') {
+          await waitForHydration('#client-search')
           await entry.click()
           const back = page.getByRole('link', { name: 'Back to clients' })
           await back.waitFor()
@@ -45,7 +49,7 @@ try {
     const columns = page.getByRole('button', { name: 'Columns' })
     const notes = page.getByRole('checkbox', { name: /Select fixture-notes/ })
     const report = page.getByRole('checkbox', { name: /Select fixture-report/ })
-    await page.waitForFunction(() => Object.keys(document.querySelector('#file-q') ?? {}).some(key => key.startsWith('__reactProps$')))
+    await waitForHydration('#file-q')
     assert.equal(await columns.isVisible(), width >= 768)
     await notes.click()
     await notes.click()
