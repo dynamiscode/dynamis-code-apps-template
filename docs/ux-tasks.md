@@ -522,3 +522,12 @@ switches and a failed list refresh still need browser evidence for task 38.
 - Independent review of changes through `78127658` and the mobile Accounts
   capture rated usability 8/10, clarity 8/10 and recovery 6/10. Task 75
   covers the highest-risk finding. These are provisional reviewer judgments.
+- Task 71, `57898a33`. The main and generated purchase journeys switched
+  payment modes after review and verified a $15 bill and a $3.69 debit.
+  The mobile capture showed the item, unit cost precision and only the
+  applicable payment inputs. Restricted setup links and Spanish remain open.
+- Task 75, `bcb3f871`. Delaying a sale response until after Close reproduced
+  the missing receipt. Both sale journeys now reopen it via View result.
+  Independent review of the patches, captures and test results rated the
+  purchase and result changes 8/10 usability, 9/10 clarity and 8/10 recovery.
+  The rating applies only while mounted. Check a delayed purchase separately.
