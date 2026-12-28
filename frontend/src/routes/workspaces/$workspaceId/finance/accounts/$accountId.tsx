@@ -105,7 +105,18 @@ function AccountContent() {
     await router.invalidate()
     void navigate({ to: '/workspaces/$workspaceId/finance/accounts/$accountId', params: { workspaceId, accountId }, search: { ...search, saved: '1' } })
   }
-  const destinationPath = transferResult?.destinationAccountId ? `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(transferResult.destinationAccountId)}` : ''
+  function movementLink(targetAccount: string, movementId: string, label: string, source = false) {
+    const path = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(targetAccount)}`
+    const hash = `#movement-${encodeURIComponent(movementId)}`
+    const query = source ? '?movementSaved=1' : ''
+    const className = 'underline underline-offset-2'
+    if (targetAccount === accountId && !movements.some(row => row.id === movementId)) {
+      if (refreshing) return <span role="status">{es ? 'Actualizando movimientos…' : 'Refreshing movements…'}</span>
+      // A hash-only change cannot fetch a row still missing after refresh.
+      return <a className={className} href={`${path}${query}${source ? '&' : '?'}movement=${encodeURIComponent(movementId)}${hash}`}>{label}</a>
+    }
+    return <Link className={className} href={`${path}${query}${hash}`}>{label}</Link>
+  }
   return <div className="space-y-6"><Link href={back}>{es ? 'Volver a cuentas' : 'Back to accounts'}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/><ComparisonReturn workspaceId={workspaceId} search={search} locale={locale}/>{search.positionAsOf && <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/position?${new URLSearchParams({ asOf: search.positionAsOf })}`}>{es ? 'Volver a situación financiera' : 'Back to financial position'}</Link></p>}
     <header className="space-y-1 [overflow-wrap:anywhere]">
       <h1 className="text-2xl font-bold">{account.name}</h1>
@@ -122,12 +133,18 @@ function AccountContent() {
     {transferTrigger && <TransferPanel key={`transfer-${panelKey}`} workspaceId={Number(workspaceId)} accountId={transferTrigger.sourceAccountId ?? accountId} moneyLocale={result.data.locale} returnHref={returnHref} csrf={csrf} trigger={transferTrigger} onRecorded={async (saved, review) => {
       if (!saved.result) return
       setTransferTrigger(null)
-      setTransferResult(null)
-      // Same-account hash navigation needs the new row before the link is actionable.
-      await router.invalidate({ sync: true })
       setTransferResult({ sourceAccountId: review.source.id, id: saved.result.id, sourceMovementId: saved.result.sourceMovementId, destinationMovementId: saved.result.destinationMovementId, correction: review.correction, destinationAccountId: review.destination.id })
+      setRefreshing(true)
+      try {
+        await router.invalidate({ sync: true })
+      } finally {
+        setRefreshing(false)
+      }
     }} onCancel={() => setTransferTrigger(null)} />}
-    {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1"><li><Link className="underline underline-offset-2" href={`/workspaces/${workspaceId}/finance/accounts/${encodeURIComponent(transferResult.sourceAccountId)}?movementSaved=1#movement-${encodeURIComponent(transferResult.sourceMovementId)}`}>View source movement</Link></li><li><Link className="underline underline-offset-2" href={`${destinationPath}#movement-${encodeURIComponent(transferResult.destinationMovementId)}`}>View destination movement</Link></li></ul></section>}
+    {transferResult && <section aria-live="polite" className="max-w-xl space-y-2"><h2 className="text-xl font-semibold">{transferResult.correction ? 'Transfer corrected' : 'Transfer recorded'}</h2><p role="status">{transferResult.correction ? 'The compensating transfer was recorded.' : 'The transfer was recorded.'}</p><p>Transfer: {transferResult.id}</p><ul className="space-y-1">
+      <li>{movementLink(transferResult.sourceAccountId, transferResult.sourceMovementId, 'View source movement', true)}</li>
+      <li>{movementLink(transferResult.destinationAccountId, transferResult.destinationMovementId, 'View destination movement')}</li>
+    </ul></section>}
     <p>{account.archived ? (es ? 'Archivada' : 'Archived') : (es ? 'Activa' : 'Active')}</p>
     <dl><dt>{es ? 'Saldo inicial' : 'Opening balance'}</dt><dd>{account.openingAmount}</dd><dt>{es ? 'Fecha efectiva' : 'Effective date'}</dt><dd>{account.openingOn}</dd></dl>
     <FinanceEvidence workspaceId={workspaceId} locale={locale} reference={account.openingReference} />

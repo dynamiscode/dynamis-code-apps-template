@@ -1367,8 +1367,22 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('input[name="reason"]').fill('Incorrect transfer')
         await page.locator('button[name="transferAction"][value="review"]').click()
         await wait(page, `document.body.textContent.includes('Incorrect transfer') && document.body.textContent.includes('Transfer bank')`, 'correction review missing')
-        await page.locator('button[name="transferAction"][value="confirm"]').click()
-        await wait(page, `document.body.textContent.includes('Transfer corrected')`, 'correction not confirmed')
+        const refresh = Promise.withResolvers()
+        if (app === 'root') await page.route('**/*', async route => {
+          const request = route.request()
+          if (request.method() === 'GET' && request.resourceType() === 'fetch') await refresh.promise
+          await route.continue()
+        })
+        try {
+          await page.locator('button[name="transferAction"][value="confirm"]').click()
+          await wait(page, `document.body.textContent.includes('Transfer corrected')`, 'correction not confirmed')
+          if (app === 'root') {
+            await page.getByText('Refreshing movements…', { exact: true }).waitFor()
+            await page.getByRole('link', { name: 'View destination movement', exact: true }).waitFor()
+          }
+        } finally {
+          refresh.resolve()
+        }
         await page.getByRole('link', { name: 'View source movement', exact: true }).click()
         await hydrated(page, '#movements')
         await complete(page, 'transfer styles not ready')
