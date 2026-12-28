@@ -117,6 +117,10 @@ For a new list or a change to an existing list, trace one real record at
 - Check the actual generated route. A shared-looking template may expose
   different actions, columns or data. Keep dependencies within the enabled
   capability set and cover the smallest supported profile.
+- Keep wrapping, viewport limits and keyboard access in the shared
+  confirmation component. Test it without route styles using a long
+  translated name and a short viewport. Tab in both directions. Each
+  focused action must be visible without manual scrolling.
 
 ## Forms with sensitive fields
 
@@ -125,6 +129,10 @@ Never send credentials, verification codes or other sensitive fields by GET.
 A submit handler cannot prevent native submission before hydration. Preserve
 existing native POST actions. If sign-in requires JavaScript, keep its submit
 button disabled until the handler is ready.
+
+Interactive sign-in tests wait for the visible, enabled submit button
+in the email form. React internals cannot tell a user when to proceed.
+Keep the pre-hydration test separate so it can submit before readiness.
 
 Check the rendered form with scripts delayed or blocked, including Enter.
 After hydration, verify retry and return to the intended page. Use synthetic
@@ -152,6 +160,11 @@ Apply these checks to new forms and fixes in both the app and its starter.
 - Test with the response dropped after commit. Close, reopen, lose access,
   restore access and verify the actual record and every related effect once.
   State whether drafts survive route changes, reload and workspace switches.
+- Change the draft owner while the editor remains mounted. Replace every
+  field before the next owner can see or store it. Start with a fully
+  populated draft and switch to empty, partial and unavailable storage.
+  Return to the first owner and verify its original values. Test discard
+  and save separately.
 
 ## Settings with multiple editors
 

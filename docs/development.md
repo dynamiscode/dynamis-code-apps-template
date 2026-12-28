@@ -191,6 +191,13 @@ client fixture copies match their root sources, and that
 `cd frontend && npm ci`; `make test-unit` also runs it. Regenerate with
 `cd frontend && npm run generate:private-ui-types` or `go generate ./api`.
 
+For a UX file copied verbatim into the base starter, add its path
+relative to `frontend/src` to `scripts/starter-ux-mirrors.txt`. Run
+`node scripts/check-generated-parity.mjs` before browser checks. If
+either copy is missing or differs, inspect the change in both profiles.
+Do not overwrite intentional SDK or capability differences. For
+templates and adapters, exercise the same user journey in each profile.
+
 ```sh
 make scaffold-preflight-quick
 make scaffold-frontend-check
