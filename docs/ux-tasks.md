@@ -1118,3 +1118,9 @@ The initial source audit at `83fbe0c4` estimated 5/10 for editing a
 grant and returning. The last tab could be offscreen, validation targeted
 the old Connection section and the leave guard ignored child editors.
 This estimate is provisional until browser verification.
+
+141. After 138, reduce the space before section navigation. At 360px
+     the Spanish heading and status use about 440px before the first tab.
+     Keep access, blockers and the difference between saved and active
+     settings visible. Make technical details reachable by keyboard.
+     Compare both languages and include the result in review 140.
