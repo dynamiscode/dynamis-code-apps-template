@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { loadWorkspaceClients } from '../server/clients'
 import { receivableClient } from '../server/finance-receivables'
@@ -13,6 +13,17 @@ export function ReceivableClient({workspaceId, locale, clientId, engagementId, c
   const t=(en:string,es:string)=>locale==='es'?es:en
   const [q,setQuery]=useState('')
   const [page,setPage]=useState(1)
+  const search = useRef<HTMLInputElement>(null)
+  const focusAfterClear = useRef(false)
+  function clear() {
+    focusAfterClear.current = true
+    change('', '')
+  }
+  useEffect(() => {
+    if (!focusAfterClear.current) return
+    focusAfterClear.current = false
+    search.current?.focus()
+  }, [clientId, engagementId])
   const clients=useQuery({
     queryKey:['receivable-clients',workspaceId,q,page],
     enabled:!clientId,
@@ -36,7 +47,7 @@ export function ReceivableClient({workspaceId, locale, clientId, engagementId, c
     <input type="hidden" name="engagementId" value={engagementId}/>
     {clientId ? <>
       <strong>{client?.displayName ?? (selected.isPending?t('Loading…','Cargando…'):t('Name unavailable','Nombre no disponible'))} · {clientId.replace(/^key:/,'')}</strong>
-      <button id="client" type="button" className="ml-2 underline" onClick={()=>change('','')}>{t('Change or clear','Cambiar o quitar')}</button>
+      <button id="client" type="button" className="ml-2 underline" onClick={clear}>{t('Change or clear','Cambiar o quitar')}</button>
       <label className="block">{t('Engagement (optional)','Gestión (opcional)')}
         <select id="engagement" className={NATIVE_FIELD_CLASS} value={engagementId} onChange={event=>change(clientId,event.target.value)}>
           <option value="">{t('None','Ninguna')}</option>
@@ -45,8 +56,8 @@ export function ReceivableClient({workspaceId, locale, clientId, engagementId, c
         </select>
       </label>
     </> : <>
-      {engagementId&&<p>{t('Engagement','Gestión')} · {engagementId.replace(/^key:/,'')} <button type="button" className="underline" onClick={()=>change('','')}>{t('Clear','Quitar')}</button></p>}
-      <label>{t('Search by name','Buscar por nombre')}<Input type="search" value={q} onChange={event=>{setQuery(event.target.value);setPage(1)}} onKeyDown={event=>{if(event.key==='Enter')event.preventDefault()}}/></label>
+      {engagementId&&<p>{t('Engagement','Gestión')} · {engagementId.replace(/^key:/,'')} <button type="button" className="underline" onClick={clear}>{t('Clear','Quitar')}</button></p>}
+      <label>{t('Search by name','Buscar por nombre')}<Input ref={search} type="search" value={q} onChange={event=>{setQuery(event.target.value);setPage(1)}} onKeyDown={event=>{if(event.key==='Enter')event.preventDefault()}}/></label>
       {clients.isPending?<p role="status">{t('Loading…','Cargando…')}</p>:!list?<p role="alert">{t('Clients unavailable','Clientes no disponibles')}</p>:<>
         {!list.clients.length&&<p role="status">{t('No matches','Sin coincidencias')}</p>}
         <ul className="max-h-40 overflow-auto">{list.clients.map(c=><li key={c.id}>
