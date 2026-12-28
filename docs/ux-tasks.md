@@ -704,3 +704,12 @@ switches and a failed list refresh still need browser evidence for task 38.
     access, disable duplicate submissions, restore focus after dismissal
     and show only permitted WebMCP actions. Verify Spanish and restricted
     roles in the main and generated apps using local test mail only.
+94. After 54, both transfer journeys on `c30e39c8` timed out waiting
+    for the former direct child of Movements to scroll. Reproduce at 320px.
+    Verify the corrected movement anchor and history, readable source,
+    amount and actions without panning, a keyboard-accessible comparison
+    region and no page overflow. Verify restricted access separately.
+95. After 89, replace a file selection with another set, open version
+    history and return via the named link and browser Back. Preserve
+    workspace, visible selection, filters and focus. Do not reselect
+    unavailable files or transfer context between workspaces.
