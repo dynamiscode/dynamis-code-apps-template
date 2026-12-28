@@ -374,7 +374,7 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
     try {
       await go(ownerPage, detailURL)
       await wait(ownerPage, `document.body.innerText.includes('Not tracked')`, 'untracked inventory state missing')
-      let writes = 0
+      const writes = []
       let failRead = false
       const lockedFields = []
       await ownerPage.route(`${origin}/**`, async route => {
@@ -384,8 +384,14 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
             lockedFields.push(await ownerPage.locator('section[aria-labelledby="catalog-stock-title"] form :disabled:not(button)').count())
           }
           if (request.method() === 'POST' && request.postData()?.includes('operationKey')) {
-            writes++
-            failRead = true
+            const body = request.postData()
+            writes.push(createHash('sha256').update(body).digest('hex'))
+            if (writes.length % 3 === 1) {
+              const response = await route.fetch()
+              assert.ok(response.ok())
+              return route.abort()
+            }
+            failRead = writes.length % 3 === 0
           } else if (request.method() === 'GET' && failRead) {
             failRead = false
             return route.abort()
@@ -393,7 +399,19 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
         }
         return route.fallback()
       })
-      async function retryRead() {
+      async function recoverWrite() {
+        const stock = ownerPage.locator('section[aria-labelledby="catalog-stock-title"]')
+        const retry = stock.getByRole('button', { name: 'Retry same request' })
+        await retry.waitFor()
+        await stock.locator('summary').click()
+        await stock.locator('summary').click()
+        const role = value => withDb(dbPath, db => runSql(db, 'UPDATE workspace_members SET role=? WHERE workspace_id=? AND user_id=(SELECT id FROM users WHERE email=?)', value, workspace, owner))
+        role('member')
+        await retry.click()
+        await stock.getByText('Permission denied. The original result is still unknown.').waitFor()
+        role('owner')
+        assert.equal(await stock.locator('input:enabled, button:enabled:has-text("Cancel")').count(), 0)
+        await retry.click()
         await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('may be out of date')`, 'missing saved status or stale count warning')
         await ownerPage.getByRole('button', { name: 'Refresh stock' }).click()
       }
@@ -405,7 +423,7 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.locator(`input[name="effectiveOn"]`).fill('2026-01-02')
       await ownerPage.locator(`button:has-text("Enable tracking")`).focus()
       await ownerPage.keyboard.press('Enter')
-      await retryRead()
+      await recoverWrite()
       await wait(ownerPage, `document.body.innerText.includes('Stock saved.') && document.body.innerText.includes('Available quantity: 5 pieces')`, 'opening stock was not saved')
       await ownerPage.locator(`section:has(#catalog-stock-title) summary`).focus()
       await ownerPage.keyboard.press('Enter')
@@ -422,11 +440,12 @@ test('SSR inventory native journey', { timeout: 900_000 }, async () => {
       await ownerPage.locator(`button:has-text("Review again")`).click()
       await wait(ownerPage, `document.body.innerText.includes('Resulting stock') && document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'adjustment review did not show result')
       await ownerPage.locator(`button:has-text("Confirm adjustment")`).click()
-      await retryRead()
+      await recoverWrite()
       await wait(ownerPage, `document.body.innerText.includes('Available quantity: 2 pieces') && document.body.innerText.includes('Low stock') && document.body.innerText.includes('Damaged stock')`, 'confirmed inventory adjustment missing')
       await assertNoOverflow(ownerPage, 'inventory detail overflowed at 390px')
-      assert.equal(writes, 2)
-      assert.deepEqual(lockedFields, [4, 3, 3, 0])
+      assert.deepEqual(writes, [writes[0], writes[0], writes[0], writes[3], writes[3], writes[3]])
+      assert.deepEqual(lockedFields, [4, 4, 4, 3, 3, 0, 0, 0])
+      assert.deepEqual(withDb(dbPath, db => db.prepare('SELECT quantity FROM inventory_movements WHERE workspace_id=? ORDER BY id').all(workspace).map(row => row.quantity)), [5, -3])
       await go(readerPage, detailURL)
       await wait(readerPage, `document.body.innerText.includes('2 pieces') && document.body.innerText.includes('Damaged stock')`, 'read-only user cannot see stock history')
       const readerText = await bodyText(readerPage)
