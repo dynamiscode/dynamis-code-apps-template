@@ -234,11 +234,16 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       if (daysUntilMonday === 0) daysUntilMonday = 7
       const startA = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday, 9, 0, 0)
       let bookingA, bookingB
-      for (const start of [startA, startA + 3_600_000]) {
+      for (const start of [startA, startA + 3_600_000, startA + 7_200_000]) {
         const booking = insertId(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id`, workspace, resourceID, entryID, timestampWithNanoseconds(new Date(start)), timestampWithNanoseconds(new Date(start + 3_600_000)))
         runSql(db, `INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)`, booking, workspace)
         if (bookingA === undefined) bookingA = booking
-        else bookingB = booking
+        else if (bookingB === undefined) bookingB = booking
+        else {
+          const other = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Other customer', 'other@example.com', 1, ?, ?) RETURNING id`, workspace, ownerID, timestampWithNanoseconds(now), timestampWithNanoseconds(now))
+          runSql(db, 'UPDATE scheduling_group_sessions SET capacity = 1 WHERE booking_id = ?', booking)
+          runSql(db, `INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')`, workspace, booking, other)
+        }
       }
       const customerEmail = 'courtesy-browser@example.com'
       const nowStamp = timestampWithNanoseconds(now)
@@ -272,6 +277,28 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await customerPage.getByRole('button', { name: 'Confirm Reserve a place', exact: true }).click()
       await wait(customerPage, `document.body.innerText.includes('Reserved') && document.body.innerText.includes('View source session')`, 'customer reservation missing')
       await assertNoOverflow(customerPage, 'customer bookings overflowed at 390px')
+      await customerPage.setViewportSize({ width: 320, height: 800 })
+      const reserved = customerPage.getByRole('region', { name: 'Your reservations' })
+      const upcoming = customerPage.getByRole('region', { name: 'Available sessions' })
+      assert.match(await reserved.innerText(), /Status: Confirmed/)
+      await reserved.locator('summary').press('Enter')
+      assert.equal(await reserved.getByRole('radio').count(), 1)
+      assert.equal(await upcoming.getByRole('button').count(), 1)
+      await upcoming.getByText('Full', { exact: true }).waitFor({ timeout: 5000 })
+      await reserved.getByRole('button', { name: 'Show check-in code' }).click()
+      await waitVisible(customerPage, 'textarea[readonly]')
+      await assertNoOverflow(customerPage, 'check-in overflowed at 320px')
+      assert.doesNotMatch(await reserved.innerText(), /\d{4}-\d\d-\d\dT/)
+      await reserved.getByRole('radio').press('Space')
+      await reserved.getByRole('button', { name: 'Review change' }).press('Enter')
+      await waitVisible(customerPage, '#review-heading')
+      await waitHydrated(customerPage)
+      const review = customerPage.getByRole('region', { name: 'Review session change' })
+      assert.match(await review.innerText(), /9:00:00 AM[\s\S]*11:00:00 AM/)
+      await wait(customerPage, "document.activeElement.matches('[aria-labelledby=review-heading]')", 'review did not receive focus')
+      await review.getByRole('link', { name: 'Back to sessions' }).press('Enter')
+      await wait(customerPage, `document.activeElement.id === 'session-${encodeKey('scheduling_booking', bookingA)}'`, 'session did not regain focus')
+      await customerPage.setViewportSize({ width: 390, height: 844 })
       await go(ownerPage, clientPath)
       await waitVisible(ownerPage, '#courtesy-heading')
       await wait(ownerPage, `document.body.innerText.includes('Reserved') && !!document.querySelector('a[href*="groupSession="]')`, 'staff reserved state or source link missing')
@@ -281,7 +308,7 @@ test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
       await waitHydrated(customerPage)
       assert.match(await customerPage.getByRole('region', { name: 'Review cancellation' }).innerText(), /Synthetic session/)
       await customerPage.getByRole('button', { name: 'Confirm Cancel reservation', exact: true }).click()
-      await wait(customerPage, `document.body.innerText.includes('Available') && document.querySelector('[role="status"]')?.innerText.includes('Status: cancelled')`, 'cancellation did not release courtesy')
+      await wait(customerPage, `document.body.innerText.includes('Available') && document.querySelector('[role="status"]')?.innerText.includes('Status: Cancelled')`, 'cancellation did not release courtesy')
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} input[name="courtesy"]`).click()
       await customerPage.locator(`#session-${encodeKey('scheduling_booking', bookingA)} button:has-text("Reserve a place")`).click()
       await customerPage.getByRole('heading', { name: 'Review reservation', exact: true }).waitFor()

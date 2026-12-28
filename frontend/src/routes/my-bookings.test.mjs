@@ -3,7 +3,7 @@ import { parseSearchWith } from '@tanstack/router-core'
 
 mock.module('@tanstack/react-router', () => ({ createFileRoute: () => (options) => options, useNavigate: () => () => {} }))
 mock.module('../server/customer-bookings', () => ({ fetchCustomerCheckInCode: () => {}, mutateCustomerBooking: () => {}, loadCustomerBookings: () => {} }))
-mock.module('../lib/locale', () => ({ useLabels: () => ({}), formatDateTimeMedium: () => '', useLocale: () => 'en' }))
+mock.module('../lib/locale', () => ({ useLabels: () => ({}), intlLocale: () => 'en-US', useLocale: () => 'en' }))
 
 const { Route } = await import('./my-bookings')
 
