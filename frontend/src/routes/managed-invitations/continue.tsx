@@ -3,6 +3,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Alert } from '../../components/ui/alert'
 import { Button, buttonVariants } from '../../components/ui/button'
+import { Dialog } from '../../components/ui/dialog'
 import { SelectField, useAppForm } from '../../lib/app-form'
 import {
   acceptManagedInvitationContinuation,
@@ -183,7 +184,7 @@ function ManagedInvitationContinuationPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const declineRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const submittingRef = useRef(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const csrfValue = data.status === 'ok' ? data.csrf : null
@@ -261,6 +262,17 @@ function ManagedInvitationContinuationPage() {
     }
   }
 
+  function closeDecline() {
+    setError(null)
+    setConfirming(false)
+  }
+
+  const failure = error ? (
+    <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
+      <span>{error}</span>
+    </Alert>
+  ) : null
+
   return (
     <CardShell headingId="managed-heading" title={labels.title}>
           <p className="mt-2">
@@ -272,11 +284,7 @@ function ManagedInvitationContinuationPage() {
           {offer.controls ? <PresetSummary offer={offer} labels={labels} /> : null}
           {!offer.modeEnabled ? <p className="mt-2">{labels.singleMode}</p> : null}
 
-          {error ? (
-            <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-4 outline-none">
-              <span>{error}</span>
-            </Alert>
-          ) : null}
+          {!confirming && failure}
 
           {offer.modeEnabled && csrf ? (
             <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={submitting && !confirming}><form.AppForm>
@@ -308,27 +316,28 @@ function ManagedInvitationContinuationPage() {
             </form.AppForm></form>
           ) : null}
           <div className="mt-4 border-t pt-4">
-            <p id="decline-question" role="status" className="break-words">
-              {confirming ? labels.confirmDecline.replace('{workspace}', () => offer.managingWorkspaceName || labels.manager) : ''}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button ref={declineRef} type="button" variant="outline" size="touch" disabled={submitting || !csrf}
-                onClick={() => {
-                  setError(null)
-                  setConfirming(!confirming)
-                  declineRef.current?.focus()
-                }}>
-                {confirming ? labels.cancel : labels.decline}
-              </Button>
-              {confirming ? (
-                <Button type="button" variant="destructive" size="touch" aria-describedby="decline-question"
-                  disabled={submitting || !csrf} onClick={onDecline}>
+            <Button type="button" variant="outline" size="touch" disabled={submitting || !csrf}
+              onClick={() => { setError(null); setConfirming(true) }}>
+              {labels.decline}
+            </Button>
+            <Dialog open={confirming} onClose={closeDecline} title={labels.decline} closeLabel={labels.cancel}
+              aria-describedby="decline-question" initialFocusRef={cancelRef} preventClose={submitting}>
+              <p id="decline-question" className="break-words">
+                {labels.confirmDecline.replace('{workspace}', () => offer.managingWorkspaceName || labels.manager)}
+              </p>
+              {confirming && failure}
+              <div className="flex flex-wrap gap-2">
+                <Button ref={cancelRef} type="button" variant="outline" size="touch" disabled={submitting} onClick={closeDecline}>
+                  {labels.cancel}
+                </Button>
+                <Button type="button" variant="destructive" size="touch" disabled={submitting || !csrf} onClick={onDecline}>
                   {submitting ? labels.declining : labels.decline}
                 </Button>
-              ) : null}
-            </div>
+              </div>
+              <span className="sr-only" role="status">{submitting ? labels.declining : ''}</span>
+            </Dialog>
           </div>
-          <span className="sr-only" role="status">{submitting ? (confirming ? labels.declining : labels.creating) : ''}</span>
+          <span className="sr-only" role="status">{submitting && !confirming ? labels.creating : ''}</span>
     </CardShell>
   )
 }

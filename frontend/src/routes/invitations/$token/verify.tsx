@@ -1,7 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { VerifyTokenForm } from '../../../components/verify-token-form'
-import { loadInvitationContinuation } from '../../../server/invitation-continuation'
 import { completeInvitationProof, invitationProofOptions } from '../../../server/invitation-proof'
 import { RoutePending } from '../../../lib/route-boundaries'
 
@@ -14,11 +13,7 @@ const failedMessage =
 export const Route = createFileRoute('/invitations/$token/verify')({
   // QUERY-17: critical page data, awaited via queryClient.query; a failed
   // load propagates to the error boundary as before.
-  loader: async ({ params, context }) => {
-    const proof = await context.queryClient.query(invitationProofOptions(params.token))
-    const continuation = proof.valid ? await loadInvitationContinuation().catch(() => null) : null
-    return { ...proof, canResume: continuation?.status === 'signed-out' || continuation?.status === 'ok' }
-  },
+  loader: ({ params, context }) => context.queryClient.query(invitationProofOptions(params.token)),
   pendingComponent: RoutePending,
   head: () => ({ meta: [{ title: 'Workspace invitation' }] }),
   component: InvitationProofPage,
@@ -55,14 +50,8 @@ function InvitationProofPage() {
       }}
       footer={
         <p className="mt-4">
-          Already have an account?{' '}
-          {loaderData.canResume ? (
-            <Link className="underline" to="/login" search={{ return_to: '/invitations/continue' }}>
-              Sign in to review the invitation
-            </Link>
-          ) : (
-            <>Open the original invitation email in this browser and choose “Sign in to review the invitation”.</>
-          )}
+          Already have an account? Reopen the link in the original invitation email
+          and choose “Sign in to review the invitation”.
         </p>
       }
     />

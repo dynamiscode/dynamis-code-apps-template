@@ -137,16 +137,16 @@ function UnauthenticatedNextSteps({ email }: { email: string }) {
     submittingRef.current = true
     setSubmitting(action)
     try {
-      const handoff = await beginInvitationContinuation({ data: { token } })
-      if (handoff.outcome === 'token_invalid') {
-        setUnavailable(true)
-        return
-      }
-      if (handoff.outcome === 'error') {
-        setFormError(handoff.detail ?? 'Unable to continue. Please try again.')
-        return
-      }
       if (action === 'login') {
+        const handoff = await beginInvitationContinuation({ data: { token } })
+        if (handoff.outcome === 'token_invalid') {
+          setUnavailable(true)
+          return
+        }
+        if (handoff.outcome === 'error') {
+          setFormError(handoff.detail ?? 'Unable to continue. Please try again.')
+          return
+        }
         window.location.assign(loginReturnTo('/invitations/continue'))
         return
       }
