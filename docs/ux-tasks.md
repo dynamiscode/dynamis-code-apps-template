@@ -269,3 +269,19 @@ switches and a failed list refresh still need browser evidence for task 38.
 - Task 43, `419f4728`. The synthetic request ID triggered a generic API key
   finding. Naming it for its actual purpose cleared the scan. Three receipt
   tests passed. Two PostgreSQL cases skipped in this run.
+- Task 46, `0ee646a6`. In the English 375px owner fixture, Financial
+  Position showed seven column selectors for three tables. The revised
+  view shows three. Both scoped root browser journeys passed.
+
+## Activity controls
+
+47. The 375px Position capture puts Record alone on a second sticky row
+    while the first row contains four destinations. Keep the three frequent
+    links together and pair the directory with Record when they cannot all fit.
+    Verify long active labels, open menus, focus, Escape and touch at 320,
+    375 and desktop widths in English and Spanish. Preserve role filtering
+    and the exact current destination. Independent of report data.
+48. After 47, check navigation at 200% zoom and in landscape. Opening a
+    source anchor must keep its heading below the sticky controls. Compare
+    the available content height with menus open and closed. Verify keyboard
+    users can leave the menu and reach the first record.
