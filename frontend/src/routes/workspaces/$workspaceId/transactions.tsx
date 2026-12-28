@@ -697,6 +697,7 @@ function TransactionList() {
   const shell = Route.useRouteContext().shell
   const [refreshMessage, setRefreshMessage] = useState('')
   const [selecting, setSelecting] = useState(false)
+  const selectButton = useRef<HTMLButtonElement>(null)
   const [option, setOption] = useState<'categoryId' | 'paymentMethod'>()
   const [optionBusy, setOptionBusy] = useState(false)
   const [verificationPath, setVerificationPath] = useState('')
@@ -1658,12 +1659,16 @@ function TransactionList() {
            ) : (
              <>
               {pageSelected === 0 ? (
-                <button type="button" className="min-h-11 underline" onClick={() => setSelecting(!selecting)}>
+                <button ref={selectButton} type="button" className="min-h-11 underline" onClick={() => setSelecting(!selecting)}>
                   {selecting ? (es ? 'Cancelar selección' : 'Cancel selection') : (es ? 'Seleccionar' : 'Select')}
                 </button>
               ) : (
                 <div className="text-sm wrap-anywhere">
-                  <RecordSelectionBar count={pageSelected} onClear={() => { setSelectedIds({}); setSelecting(false) }} />
+                  <RecordSelectionBar count={pageSelected} onClear={() => {
+                    setSelectedIds({})
+                    setSelecting(false)
+                    requestAnimationFrame(() => selectButton.current?.focus())
+                  }} />
                   {selectionTotals(selectedEntries, txns).map(total => (
                     <p key={total.currency} className="py-1 tabular-nums">
                       <strong>{total.currency}</strong> · {total.net === undefined
