@@ -501,3 +501,24 @@ switches and a failed list refresh still need browser evidence for task 38.
     values and expected revision bound to the original key until verified.
     Distinguish a definitive rejection from a denied verification attempt.
     Verify one stock effect after repeated retries and after dismissal.
+75. After 61, dismiss the panel before confirmation arrives. Reopen the
+    result from the item and follow its financial links. Starting a fresh
+    operation must require acknowledging that result first. Verify a second
+    panel cannot clear the first panel's result.
+
+## Review of Inventory and Accounts
+
+- Task 54, `25af7de5` and `78127658`. At 360px the initial responsive
+  version exposed internal source codes, repeated the support reference
+  and labelled empty actions. The second pass moved balance below the
+  title, reused Comparison labels and removed empty mobile labels. Main and
+  generated Finance passed account smoke checks at 360px and 1280px with
+  the main Go fixture. Check Spanish, denied actions and correction writes
+  separately. Movement identifiers still need clearer descriptions.
+- Tasks 62 and 69, `50233bf0`. Both apps reproduced a committed purchase
+  with a lost response. Reopening and retrying after denial reused the same
+  request. Stock, payable and expense changed once. All five Inventory
+  browser journeys passed, along with TypeScript, secret and fast checks.
+- Independent review of changes through `78127658` and the mobile Accounts
+  capture rated usability 8/10, clarity 8/10 and recovery 6/10. Task 75
+  covers the highest-risk finding. These are provisional reviewer judgments.
