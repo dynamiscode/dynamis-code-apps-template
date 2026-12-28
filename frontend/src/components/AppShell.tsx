@@ -47,6 +47,8 @@ const LABELS = createLabels({
     board: 'Board', result: 'Result', webhook: 'Webhook', verify: 'Verification', bookings: 'My bookings', recoverable: 'Recoverable workspaces',
     skip: 'Skip to content', menu: 'Menu', closeMenu: 'Close menu', workspaceNav: 'Workspace navigation',
     accountNav: 'Account navigation', account: 'Account', workspace: 'Workspace', home: 'Home',
+    card: 'Card', debt: 'Debt', receivable: 'Receivable', payable: 'Supplier bill', supplier: 'Supplier',
+    expectedExpenses: 'Expected expenses', expectedExpense: 'Expected expense', settlement: 'Bank settlement', movement: 'Movement',
     overview: 'Overview', work: 'Work', business: 'Business', configure: 'Configure',
     members: 'Members & invitations', settings: 'Settings', audit: 'Audit history', export: 'Export',
     notifications: 'Notifications', language: 'Language settings', security: 'Security', sessions: 'Sessions',
@@ -63,6 +65,8 @@ const LABELS = createLabels({
     board: 'Tablero', result: 'Resultado', webhook: 'Webhook', verify: 'Verificación', bookings: 'Mis reservas', recoverable: 'Espacios recuperables',
     skip: 'Saltar al contenido', menu: 'Menú', closeMenu: 'Cerrar menú', workspaceNav: 'Navegación del espacio de trabajo',
     accountNav: 'Navegación de la cuenta', account: 'Cuenta', workspace: 'Espacio de trabajo', home: 'Inicio',
+    card: 'Tarjeta', debt: 'Deuda', receivable: 'Cuenta por cobrar', payable: 'Factura del proveedor', supplier: 'Proveedor',
+    expectedExpenses: 'Gastos previstos', expectedExpense: 'Gasto previsto', settlement: 'Liquidación bancaria', movement: 'Movimiento',
     overview: 'Resumen', work: 'Trabajo', business: 'Negocios', configure: 'Configuración',
     members: 'Miembros e invitaciones', settings: 'Configuración', audit: 'Historial de auditoría', export: 'Exportar',
     notifications: 'Notificaciones', language: 'Configuración de idioma', security: 'Seguridad', sessions: 'Sesiones',
@@ -77,6 +81,9 @@ const LABELS = createLabels({
 const SEGMENT_LABEL: Record<string, string> = {
   ...Object.fromEntries(Object.keys(LABELS.en).filter((key) => /^[a-z]+$/.test(key)).map((key) => [key, key])),
   finance: 'money',
+  accounts: 'financeAccounts', position: 'financialPosition', closing: 'cashClosing', 'expected-expenses': 'expectedExpenses',
+  $accountId: 'account', $cardId: 'card', $debtId: 'debt', $expenseId: 'expectedExpense',
+  $payableId: 'payable', $receivableId: 'receivable', $settlementId: 'settlement', $supplierId: 'supplier',
   $clientId: 'client', $engagementId: 'engagement', $fileId: 'file', $caseId: 'reviewCase', $roleId: 'role',
   $targetId: 'workspace', $webhookId: 'webhook', $token: 'verify', actions: 'actionQueue', 'my-bookings': 'bookings',
   'workspace-allowances': 'allowances', 'customer-grants': 'grants',
@@ -159,6 +166,16 @@ function Breadcrumbs({ shell, labels, pathname, sections }: {
   const recordName = () => {
     if (!leaf || leaf.status !== 'success') return
     switch (leaf.routeId) {
+      case '/workspaces/$workspaceId/finance/accounts/$accountId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.account.name
+      case '/workspaces/$workspaceId/finance/cards/$cardId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.card.name
+      case '/workspaces/$workspaceId/finance/debts/$debtId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.debt.counterparty
+      case '/workspaces/$workspaceId/finance/expected-expenses/$expenseId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.expectedExpense.concept
+      case '/workspaces/$workspaceId/finance/suppliers/$supplierId':
+        return leaf.loaderData?.status === 'ok' && leaf.loaderData.data.supplier.name
       case '/workspaces/$workspaceId/clients/$clientId':
       case '/workspaces/$workspaceId/clients/$clientId_/follow-ups':
         return leaf.loaderData?.status === 'ok' && leaf.loaderData.context.client.displayName
