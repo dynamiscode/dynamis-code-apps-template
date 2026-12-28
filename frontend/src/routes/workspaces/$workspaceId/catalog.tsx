@@ -624,6 +624,7 @@ function CatalogPage() {
 }
 
 function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
+  const actorId = Route.useRouteContext().shell?.user.id
   const params = Route.useParams()
   const search = Route.useSearch()
   const { stock, columns: loaderColumns } = Route.useLoaderData()
@@ -1382,7 +1383,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
             />
           ) : null}
 
-          <CatalogStock view={stock} entryId={detailEntry.id} entryName={detailEntry.name} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} />
+          <CatalogStock actorId={actorId} view={stock} entryId={detailEntry.id} entryName={detailEntry.name} archived={detailEntry.archived} csrf={csrf} locale={locale} basePath={buildHref(basePath, search, {}, (merged, query) => { if (merged.includeArchived) query.set('includeArchived', merged.includeArchived); if (merged.sort) query.set('sort', merged.sort); if (merged.direction) query.set('direction', merged.direction) })} />
 
           <h3 className={`mt-6 ${headingSectionClass}`}>{labels.prices}</h3>
           {canPriceCreate && !detailEntry.archived && !addingPrice ? (
