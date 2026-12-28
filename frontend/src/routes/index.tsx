@@ -152,7 +152,7 @@ function WorkspaceSelection() {
                 <span className="pb-1 font-semibold">{labels.workspaceName}</span>
                 <Input
                   id="workspace-name" name="name" type="text" required maxLength={120}
-                  autoFocus={shell.workspaces.length === 0} value={field.state.value}
+                  value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
                   onBlur={field.handleBlur}
                   className="min-h-11 w-full"
@@ -205,6 +205,12 @@ function WorkspaceSelection() {
 
   return (
     <CardShell headingId="workspace-empty-heading" title={labels.noWorkspace} sectionClassName="rounded-lg border border-input bg-background shadow-card" innerClassName="p-6 sm:p-8">
+          <nav aria-label={locale === 'es' ? 'Acceso de cliente' : 'Customer access'} className="my-4 flex flex-col items-start border-b border-border pb-3">
+            <h2 className="font-semibold">{locale === 'es' ? 'Acceso de cliente' : 'Customer access'}</h2>
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/my-bookings">{locale === 'es' ? 'Mis reservas' : 'My bookings'}</a>
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/customer-grants">{locale === 'es' ? 'Introducir código de invitación' : 'Enter invitation code'}</a>
+          </nav>
+          <h2 className="font-semibold">{locale === 'es' ? 'Espacios de trabajo del personal' : 'Staff workspaces'}</h2>
           <p className="mt-1">{canCreate ? labels.noWorkspaceBody : labels.noWorkspaceNoCreate}</p>
           <p className="mt-1">
             <Link className="underline underline-offset-4" to="/workspaces/recoverable">{labels.recoverDeleted}</Link>

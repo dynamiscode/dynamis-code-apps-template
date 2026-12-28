@@ -17,6 +17,8 @@ function CustomerGrantPage() {
   const [error, setError] = useState<string | null>(null)
   const [review, setReview] = useState<{ workspaceName: string; clientName: string; email: string; code: string } | null>(null)
   const [accepted, setAccepted] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { headingRef.current?.focus() }, [review, accepted])
   const errorRef = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   async function onReview(event: FormEvent<HTMLFormElement>) {
@@ -51,13 +53,15 @@ function CustomerGrantPage() {
   }
   return <main className="mx-auto w-full max-w-xl px-4 py-8">
     <h1 className="text-2xl font-bold">{es ? 'Acceso de cliente' : 'Customer access'}</h1>
-    <p className="mt-3">{es ? 'Inicia sesión y verifica el correo invitado. Luego introduce el código que te entregó el equipo.' : 'Sign in and verify the invited email address. Then enter the code provided by staff.'}</p>
-    {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 outline-none">{error}</p> : null}
+    {!review && !accepted && <p className="mt-3">{es ? 'Inicia sesión y verifica el correo invitado. Luego introduce el código que te entregó el equipo.' : 'Sign in and verify the invited email address. Then enter the code provided by staff.'}</p>}
+    {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-4 text-destructive">{error}</p> : null}
     {accepted ? <div className="mt-6 space-y-3" role="status">
-      <p>{es ? 'Acceso de cliente aceptado. Solo puedes acceder a tu ficha.' : 'Customer access accepted. Access is limited to your linked client record.'}</p>
-      <p><a href="/">{es ? 'Inicio' : 'Home'}</a></p>
+      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold">{es ? 'Acceso de cliente aceptado' : 'Customer access accepted'}</h2>
+      <p>{es ? 'Solo puedes acceder a tu ficha.' : 'Access is limited to your linked client record.'}</p>
+      <p><a className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 font-semibold text-primary-foreground" href="/my-bookings">{es ? 'Mis reservas' : 'My bookings'}</a></p>
+      <p><a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/">{es ? 'Inicio' : 'Home'}</a></p>
     </div> : review ? <section className="mt-6 space-y-4" aria-labelledby="customer-grant-review-heading">
-      <h2 id="customer-grant-review-heading" className="text-xl font-semibold">{es ? 'Revisar acceso de cliente' : 'Review customer access'}</h2>
+      <h2 ref={headingRef} tabIndex={-1} id="customer-grant-review-heading" className="text-xl font-semibold">{es ? 'Revisar acceso de cliente' : 'Review customer access'}</h2>
       <p>{es ? 'Revisa estos datos antes de aceptar.' : 'Review the details before accepting.'}</p>
       <dl className="grid gap-2 border-y border-border py-4 wrap-anywhere sm:grid-cols-2 [&_dt]:text-muted-foreground [&_dd]:font-semibold"><dt>{es ? 'Espacio de trabajo' : 'Workspace'}</dt><dd>{review.workspaceName}</dd><dt>{es ? 'Cliente' : 'Client'}</dt><dd>{review.clientName}</dd><dt>{es ? 'Correo verificado' : 'Verified email'}</dt><dd>{review.email}</dd></dl>
       <p>{es ? 'Solo tendrás acceso a tu ficha de cliente. La invitación no concede permisos del personal.' : 'Access is limited to your linked client record. This invitation grants no staff permissions.'}</p>
@@ -65,9 +69,9 @@ function CustomerGrantPage() {
         <button type="button" disabled={busy} onClick={() => void onAccept()} className="min-h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground">{busy ? (es ? 'Guardando…' : 'Saving…') : (es ? 'Aceptar acceso de cliente' : 'Accept customer access')}</button>
         <button type="button" disabled={busy} onClick={() => { setReview(null); setError(null) }} className="min-h-11 underline underline-offset-4">{es ? 'Cancelar' : 'Cancel'}</button>
       </div>
-    </section> : signedIn ? <form className="mt-6 flex flex-col items-start gap-3" noValidate onSubmit={(event) => void onReview(event)}>
+    </section> : signedIn ? <form method="post" className="mt-6 flex flex-col items-start gap-3" noValidate onSubmit={(event) => void onReview(event)}>
       <label htmlFor="invitation-code">{es ? 'Código de invitación' : 'Invitation code'}</label>
-      <input id="invitation-code" name="code" autoComplete="off" required className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
+      <input id="invitation-code" autoFocus readOnly={busy} name="code" autoCapitalize="none" spellCheck={false} autoComplete="off" required className="min-h-11 w-full rounded-md border border-input bg-background px-3" />
       <button type="submit" disabled={busy} className="min-h-11 rounded-md bg-primary px-4 font-semibold text-primary-foreground">{busy ? (es ? 'Revisando…' : 'Reviewing…') : (es ? 'Revisar invitación' : 'Review invitation')}</button>
     </form> : <p className="mt-6"><a className="underline" href="/login?return_to=%2Fcustomer-grants">{es ? 'Inicia sesión para continuar' : 'Sign in to continue'}</a></p>}
   </main>

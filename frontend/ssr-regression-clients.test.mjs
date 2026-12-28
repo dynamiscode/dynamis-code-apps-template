@@ -221,6 +221,77 @@ test('staff reservation review focuses its heading and supports keyboard confirm
   }, true)
 })
 
+test('SSR customer invitation and booking discovery', { timeout: 900_000 }, async () => {
+  const app = process.env.DCS435_APP || 'root'
+  const grantsOnly = app !== 'root'
+  await appFixture(app, false, async (origin, dbPath) => {
+    for (const [locale, width] of [['en', 360], ['es', 1280]]) {
+      const email = `customer-${locale}@example.com`
+      const code = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
+      const workspace = withDb(dbPath, db => {
+        const { id, workspace } = db.prepare('SELECT u.id, wm.workspace_id AS workspace FROM users u JOIN workspace_members wm ON wm.user_id = u.id WHERE u.email = ?').get(owner)
+        const now = timestampWithNanoseconds(new Date())
+        const expires = timestampWithNanoseconds(new Date(Date.now() + 86_400_000))
+        runSql(db, 'INSERT INTO users (email, password_hash, email_verified_at, created_at, locale) SELECT ?, password_hash, ?, ?, ? FROM users WHERE email = ?', email, now, now, locale, owner)
+        const client = insertId(db, "INSERT INTO clients (workspace_id, created_by_user_id, display_name, email, version, created_at, updated_at) VALUES (?, ?, 'Invited client', ?, 1, ?, ?) RETURNING id", workspace, id, email, now, now)
+        runSql(db, "INSERT INTO customer_grants (token_hash, workspace_id, client_id, email, attested_by, evidence, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'In person', ?, ?)", createHash('sha256').update(code).digest('hex'), workspace, client, email, id, now, expires)
+        if (!grantsOnly) {
+          const resource = insertId(db, "INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, 'Room') RETURNING id", workspace)
+          const entry = insertId(db, "INSERT INTO catalog_entries (workspace_id, name, duration_minutes) VALUES (?, 'Customer class', 60) RETURNING id", workspace)
+          const booking = insertId(db, "INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status) VALUES (?, ?, ?, ?, ?, 'group') RETURNING id", workspace, resource, entry, expires, timestampWithNanoseconds(new Date(Date.now() + 90_000_000)))
+          runSql(db, 'INSERT INTO scheduling_group_sessions (booking_id, workspace_id, capacity) VALUES (?, ?, 2)', booking, workspace)
+          runSql(db, "INSERT INTO scheduling_group_reservations (workspace_id, booking_id, client_id, status) VALUES (?, ?, ?, 'confirmed')", workspace, booking, client)
+        }
+        return workspace
+      })
+      const [context, page] = await openTab(origin, email, { width })
+      try {
+        let leaked = false
+        page.on('request', request => { if (request.url().includes(code)) leaked = true })
+        const bookings = page.locator('a[href="/my-bookings"]')
+        await waitVisible(page, '#workspace-empty-heading')
+        assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
+        await page.getByRole('link', { name: locale === 'es' ? 'Introducir código de invitación' : 'Enter invitation code' }).click()
+        const input = page.locator('#invitation-code')
+        await input.waitFor({ timeout: 60000 })
+        await waitHydrated(page)
+        await input.fill('invalid')
+        await input.press('Enter')
+        await waitVisible(page, '[role="alert"]:focus')
+        for (const cancel of [true, false]) {
+          await input.fill(code)
+          await input.press('Enter')
+          await waitVisible(page, '#customer-grant-review-heading:focus')
+          assert.ok(!(await bodyText(page)).includes(code))
+          await assertNoOverflow(page, 'customer review overflow')
+          if (cancel) {
+            await page.getByRole('button', { name: /^Cancel(ar)?$/ }).click()
+            await waitVisible(page, '#invitation-code:focus')
+            assert.ok(!(await input.inputValue()))
+          }
+        }
+        await page.getByRole('button', { name: /Accept customer access|Aceptar acceso de cliente/ }).click()
+        await waitVisible(page, '[role="status"] h2:focus')
+        assert.equal(await bookings.count(), grantsOnly ? 0 : 1)
+        if (!grantsOnly) {
+          await bookings.click()
+          await page.getByRole('listitem').filter({ hasText: 'Customer class' }).filter({ hasText: 'confirmed' }).waitFor({ timeout: 60000 })
+        }
+        assert.ok(!leaked)
+        const staff = await page.goto(`${origin}/workspaces/${workspace}/clients`)
+        if (grantsOnly) {
+          await page.getByRole('heading', { name: /Clients are not available|Los clientes no están disponibles/ }).waitFor()
+        } else {
+          assert.equal(staff.status(), 404)
+        }
+        assert.ok(!(await bodyText(page)).includes('Invited client'))
+      } finally {
+        await context.close()
+      }
+    }
+  }, false, { capabilities: 'Core,Identity,Agent,Clients,CustomerGrants' })
+})
+
 test('SSR group courtesy journey', { timeout: 900_000 }, async () => {
   await appFixture(process.env.DCS435_APP || 'root', false, async (origin, dbPath) => {
     const { workspace, clientID, bookingA, bookingB, customerEmail } = withDb(dbPath, db => {
