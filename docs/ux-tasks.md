@@ -285,3 +285,21 @@ switches and a failed list refresh still need browser evidence for task 38.
     source anchor must keep its heading below the sticky controls. Compare
     the available content height with menus open and closed. Verify keyboard
     users can leave the menu and reach the first record.
+
+## Payment and navigation evidence
+
+- Task 42, `76e11ccd`. At 320px the English owner could return from a bill
+  to the filtered Pending queue after signing in and after paying. The paid
+  bill disappeared. Direct and malformed origins retained the standalone
+  destination. Card and loan links returned to All and filtered views.
+- Task 44, `2f9123e0`. Four generated finance journeys passed in isolation.
+  The minimal Core and Identity build had no table dependency. Integration
+  exposed a root-only live queue test running against a historical-only
+  starter. Verify both targets together after correcting fixture scope.
+- Tasks 47 and 48, `8b4ac896`. The 375px owner view paired Record with the
+  directory without increasing the 105px bar. English and Spanish headings
+  cleared the sticky bar by 8px at 320, 375, 640 and 667px. Escape restored
+  focus and Tab reached the first record. At 667 × 320 the Spanish view left
+  170px below the closed bar and 8px below the open, scrollable menu.
+  The 640 × 400 DPR 2 check does not establish native 200% zoom behavior.
+  Keep native zoom and physical touch verification open.
