@@ -31,7 +31,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableStickyEdgesClass, useTableDensity} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
@@ -583,7 +583,7 @@ const transactionsTableFeatures = tableFeatures({
 })
 // Bounds for the drag handler (via ColumnDef min/maxSize) and for the
 // keyboard separator's aria-valuemin/valuemax — same numbers, one place.
-const COLUMN_MIN_WIDTH = 40
+const COLUMN_MIN_WIDTH = 96
 const COLUMN_MAX_WIDTH = 600
 type TransactionsTableFeatures = typeof transactionsTableFeatures
 
@@ -1694,7 +1694,7 @@ function TransactionList() {
                 }))}>
                 <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>
             <div className="mt-3 max-w-full overflow-x-auto border-y border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" role="region" aria-label={labels.entries} aria-describedby="transactions-table-scroll" tabIndex={0}>
-              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), 140) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableStickyEdgesClass}`}>
+              <table style={{ minWidth: flatHeaders.reduce((width, header) => width + header.getSize(), selecting ? 48 : 0) }} className={`table-fixed w-full text-left text-sm table-density-cells [&_tr:not(:last-child)]:border-b [&_tr]:border-border ${stickyTableHeadClass} ${tableDensityClass(density)} ${tableSelectableRowsClass(selecting)}`}>
                  <caption className="sr-only">{labels.entries}</caption>
                  <colgroup>
                    {selecting && <col style={{ width: 48 }} />}
@@ -1727,13 +1727,13 @@ function TransactionList() {
                         key={header.id}
                         scope="col"
                         aria-sort={SORTABLE_TRANSACTION_KEYS.includes(header.column.id) && search.sort === header.column.id ? (search.order === 'asc' ? 'ascending' : 'descending') : undefined}
-                        className={cn(header.column.getIsPinned() === 'start' ? 'relative md:sticky md:left-12 md:z-20 bg-surface' : 'relative', header.column.id === 'amount' && 'text-right tabular-nums')}
+                        className={cn('relative [overflow-wrap:anywhere]', header.column.getIsPinned() === 'start' && (selecting ? 'md:left-12 md:z-20!' : 'md:left-0 md:z-20!'), header.column.id === 'amount' && 'text-right tabular-nums')}
                         style={{ width: header.getSize() }}
                       >
                         {header.column.id === 'description' ? (
                           <table.FlexRender header={header} />
                         ) : (
-                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className={`inline-flex min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}>
+                          <Link to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }} search={sortLink(header.column.id)} aria-label={`${String(header.column.columnDef.header ?? header.column.id)} ${labels.sortBy}`} className={`inline-flex max-w-full min-h-8 items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${tableCellHitClass}`}>
                             <table.FlexRender header={header} />
                             {search.sort === header.column.id ? (
                               search.order === 'asc' ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />
@@ -1795,13 +1795,13 @@ function TransactionList() {
                       </Link>
                     )
                     return (
-                       <tr key={entry.id} className="odd:bg-muted/50">
+                       <tr key={entry.id} className="odd:bg-muted">
                          {selecting && <td>{entrySelection(entry)}</td>}
                          {[...row.getStartVisibleCells(), ...row.getCenterVisibleCells(), ...row.getEndVisibleCells()].map((cell) => cell.column.id === 'description' ? (
                            <th
                              key={cell.id}
                              scope="row"
-                             className={cn('relative', cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', '[overflow-wrap:anywhere]')}
+                             className={cn('relative', cell.column.getIsPinned() === 'start' && 'md:sticky md:z-10 bg-inherit', selecting ? 'md:left-12' : 'md:left-0', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
                              <table.FlexRender cell={cell} />
@@ -1809,7 +1809,7 @@ function TransactionList() {
                          ) : (
                            <td
                              key={cell.id}
-                             className={cn(cell.column.getIsPinned() === 'start' && 'md:sticky md:left-12 md:z-10 bg-inherit', cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
+                             className={cn(cell.column.id === 'amount' && 'text-right tabular-nums', '[overflow-wrap:anywhere]')}
                              style={{ width: cell.column.getSize() }}
                            >
                              {cell.column.id === 'description' ? link : <table.FlexRender cell={cell} />}

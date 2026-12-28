@@ -89,9 +89,9 @@ const stickyFirstColumnClass =
 // First column is selection, last column is actions; middle columns scroll between them.
 export const tableSelectionActionsClass =
   `min-w-max [&_thead_th:first-child]:w-px [&_tbody_td:first-child]:w-px [&_thead_th:last-child]:w-px [&_tbody_td:last-child]:w-px [&_thead_th:nth-child(2)]:pl-1 [&_tbody_td:nth-child(2)]:pl-1 [&_tbody_th:nth-child(2)]:pl-1 [&_thead_th:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_td:not(:first-child):not(:last-child)]:whitespace-nowrap [&_tbody_th:not(:first-child):not(:last-child)]:whitespace-nowrap ${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} ${stickyIdentifierAfterSelectionClass}`
-// Fixed-layout tables (colgroup widths own column sizing) only need pinned edges.
-export const tableStickyEdgesClass =
-  `${tableRowStateClass} ${stickySelectionColumnClass} ${stickyActionsColumnClass} [&_tbody_th]:font-normal [&_tbody_th]:text-left`
+// Fixed-layout tables own identifier positioning and may omit selection.
+export const tableSelectableRowsClass = (selecting: boolean) =>
+  `${tableRowStateClass} ${selecting ? stickySelectionColumnClass : ''} [&_tbody_th]:font-normal [&_tbody_th]:text-left`
 // Tables without a selection column still pin their identifier and actions columns.
 export const tableStickyActionsClass =
   `${tableRowStateClass} ${stickyActionsColumnClass} ${stickyFirstColumnClass}`
