@@ -545,6 +545,11 @@ func TestMCPCustomFieldsAndValuesUseSharedService(t *testing.T) {
 	})); !deleted.Deleted {
 		t.Fatalf("option delete = %+v", deleted)
 	}
+	optionKey := clients.ParseOptionIDOrZero(string(option.ID))
+	var count int
+	if err := state.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE event_type = 'mcp.tool.called' AND action = 'client_field_options_delete' AND target_type = 'client_field_option' AND target_key = ?`, optionKey).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("option deletion audit count = %d, error = %v", count, err)
+	}
 }
 
 // TestMCPClientListFiltersSortsAndPages covers filter, sort, and the archived

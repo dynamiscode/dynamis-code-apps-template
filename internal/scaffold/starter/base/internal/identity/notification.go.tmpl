@@ -181,6 +181,7 @@ func (s *Service) setNotificationPreference(
 		return ErrForbidden
 	}
 	now := s.now().UTC()
+	notificationType = strings.TrimSpace(notificationType)
 	var query string
 	args := []any{userID, notificationType, enabled, timestamp(now)}
 	if workspaceID == 0 {
@@ -249,7 +250,7 @@ func (s *Service) GetNotificationPreferences(
 		preference.Scope = "user"
 		preferences = append(preferences, preference)
 	}
-	if err := rows.Close(); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if workspaceID == 0 {

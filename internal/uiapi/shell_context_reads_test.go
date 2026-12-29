@@ -198,21 +198,18 @@ func TestShellContextCanCreateWorkspaceAllowanceAndUnknownAttribution(t *testing
 	if !shellContext(t, handler, session, "/shell-context").CanCreateWorkspace {
 		t.Fatal("creator denied below allowance")
 	}
-	if _, err := db.Exec(`DELETE FROM workspace_creation_allowances WHERE user_id = ?`, owner.UserID); err != nil {
-		t.Fatal(err)
-	}
 	var unknown identity.WorkspaceID
 	if err := db.QueryRow(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`, "Unattributed", time.Now().UTC().Format(time.RFC3339Nano)).Scan(&unknown); err != nil {
 		t.Fatal(err)
 	}
 	if shellContext(t, handler, session, "/shell-context").CanCreateWorkspace {
-		t.Fatal("creator allowed with incomplete creator attribution")
+		t.Fatal("capped creator allowed with incomplete creator attribution")
 	}
-	if _, err := db.Exec(`DELETE FROM workspaces WHERE id = ?`, unknown); err != nil {
+	if _, err := db.Exec(`DELETE FROM workspace_creation_allowances WHERE user_id = ?`, owner.UserID); err != nil {
 		t.Fatal(err)
 	}
 	if !shellContext(t, handler, session, "/shell-context").CanCreateWorkspace {
-		t.Fatal("creator denied after attribution restored")
+		t.Fatal("uncapped creator denied with incomplete creator attribution")
 	}
 }
 

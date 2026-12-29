@@ -190,7 +190,9 @@ func (h *handler) useCaseTool(descriptor *usecases.Descriptor, tool *mcp.Tool, n
 		}
 		request.Params.Arguments = args
 		result, err := next(ctx, request)
-		setRecordTarget(record, tool.Name, args, result)
+		if tool.Name != "transactions_create" || err == nil {
+			setRecordTarget(record, tool.Name, args, result)
+		}
 		if concealed, ok := h.concealedWrite(ctx, tool.Name, actor, result, err); ok {
 			record.err = nil
 			return concealed, nil
@@ -284,15 +286,26 @@ func setRecordTarget(record *callRecord, tool string, args json.RawMessage, resu
 	}
 	var argMap map[string]any
 	_ = json.Unmarshal(args, &argMap)
-	candidate := idString(argMap, "clientId", "entryId", "categoryId")
-	if candidate == "" {
-		candidate = idString(argMap, "fieldId", "id")
+	var candidate string
+	switch tool {
+	case "client_field_options_delete":
+		candidate = idString(argMap, "optionId")
+	case "transactions_create":
+		if result == nil || result.IsError {
+			return
+		}
+	default:
+		candidate = idString(argMap, "clientId", "entryId", "categoryId", "fieldId", "id")
 	}
-	if candidate == "" && result != nil && result.StructuredContent != nil {
+	if tool != "client_field_options_delete" && candidate == "" && result != nil && result.StructuredContent != nil {
 		raw, _ := json.Marshal(result.StructuredContent)
 		var outMap map[string]any
 		if json.Unmarshal(raw, &outMap) == nil {
-			candidate = idString(outMap, "id", "clientId", "fieldId", "entryId", "categoryId", "optionId")
+			if tool == "transactions_create" {
+				candidate = idString(outMap, "id")
+			} else {
+				candidate = idString(outMap, "id", "clientId", "fieldId", "entryId", "categoryId", "optionId")
+			}
 		}
 	}
 	if candidate == "" {

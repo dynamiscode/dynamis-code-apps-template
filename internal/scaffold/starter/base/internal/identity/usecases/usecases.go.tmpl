@@ -509,8 +509,11 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 				page = 1
 			}
 			if limit > 0 {
-				from := min((page-1)*limit, len(filtered))
-				filtered = filtered[from:min(from+limit, len(filtered))]
+				from := total
+				if page-1 <= total/limit {
+					from = (page - 1) * limit
+				}
+				filtered = filtered[from : from+min(limit, total-from)]
 			}
 			items := make([]map[string]any, 0, len(filtered))
 			if ex.Surface == usecases.SurfaceAPI {
