@@ -12,11 +12,11 @@ before(setupHarness)
 after(teardownHarness)
 
 test('SSR account saves recover from partial notifications and a bodyless language error', { timeout: 900_000 }, async (t) => {
-  let backend
+  let backendPort
   let notificationWrites = 0
   let rejectLanguage = true
   const proxy = createServer((request, response) => {
-    const url = new URL(request.url, backend)
+    const url = new URL(request.url, 'http://127.0.0.1')
     const partialFailure = request.method === 'PATCH' && url.pathname === '/_internal/ui/v1/account/notification-preferences' && ++notificationWrites === 2
     const languageFailure = request.method === 'PATCH' && url.pathname === '/_internal/ui/v1/account/locale' && rejectLanguage
     if (partialFailure || languageFailure) {
@@ -24,7 +24,13 @@ test('SSR account saves recover from partial notifications and a bodyless langua
       response.writeHead(503).end()
       return
     }
-    const upstream = httpRequest(url, { method: request.method, headers: request.headers }, result => {
+    const upstream = httpRequest({
+      hostname: '127.0.0.1',
+      port: backendPort,
+      path: url.pathname + url.search,
+      method: request.method,
+      headers: request.headers,
+    }, result => {
       response.writeHead(result.statusCode, result.headers)
       result.pipe(response)
     })
@@ -84,7 +90,7 @@ test('SSR account saves recover from partial notifications and a bodyless langua
         await context.close()
       }
     }, false, { wrapBackend: target => {
-      backend = target
+      backendPort = Number(new URL(target).port)
       return `http://127.0.0.1:${proxy.address().port}`
     } })
   } finally {
