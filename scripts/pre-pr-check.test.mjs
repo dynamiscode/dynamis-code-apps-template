@@ -64,7 +64,6 @@ test("--full preserves the heavy pre-pr checks and skips duplicate frontend-buil
     "lint",
     "test-unit",
     "race",
-    "test-go",
     "deps-check",
     "workflow-check",
     "generate-check",
@@ -78,7 +77,7 @@ test("--full preserves the heavy pre-pr checks and skips duplicate frontend-buil
   result = run({ FAIL: "lint" });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Failed checks: lint/);
-  assert.match(readFileSync(calls, "utf8"), /^frontend-build$/m);
+  assert.match(readFileSync(calls, "utf8"), /^test-unit$/m);
 
   writeFileSync(calls, "");
   result = spawnSync("sh", [script, "--unknown"], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS: calls } });

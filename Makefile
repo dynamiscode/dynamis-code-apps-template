@@ -224,7 +224,7 @@ ci-local: frontend-deps lint test-unit race deps-check generate-check build secr
 # plus the heavy pre-pr set.
 fast-check: generated-parity ci-policy-check lint fast-tests test-go build deps-check
 
-full-check: frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke
+full-check: frontend-deps lint test-unit race deps-check workflow-check generate-check build secret-check scaffold-smoke
 	@if [ -n "$${PR_BODY_FILE:-}" ]; then node scripts/check-current-pr-ux-review.mjs --local --body-file "$$PR_BODY_FILE"; fi
 
 .PHONY: change-check pre-pr
@@ -234,4 +234,4 @@ change-check:
 pre-pr:
 	sh scripts/pre-pr-check.sh
 
-verify: frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build scaffold-smoke
+verify: frontend-deps lint test-unit race deps-check workflow-check generate-check build scaffold-smoke

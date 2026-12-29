@@ -159,7 +159,7 @@ jobs:
           test "$(make -n race)" = 'go test -race -timeout 30m ./...'
           verify=$(make -n verify)
           # scaffold-smoke runs in its own path-filtered job.
-          remaining=$(make -n frontend-deps lint test-unit test-go deps-check workflow-check generate-check build; make -n scaffold-smoke)
+          remaining=$(make -n frontend-deps lint test-unit deps-check workflow-check generate-check build; make -n scaffold-smoke)
           diff -u <(printf '%s\n' "$verify" | sed '/^go test -race -timeout 30m \.\/\.\.\.$/d') <(printf '%s\n' "$remaining")
       - run: make deps-check workflow-check generate-check
 
