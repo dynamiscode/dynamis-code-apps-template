@@ -117,7 +117,7 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && npm ci
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
+        run: cd frontend && npx playwright install chromium
       # The race shards run every package; plain go test would repeat the suite.
       - run: make test-unit
 
@@ -216,7 +216,7 @@ jobs:
           set -euo pipefail
           npm ci
           npm run build-storybook
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           setsid npm run storybook > /tmp/storybook.log 2>&1 &
           server=$!
           cleanup() {
@@ -487,7 +487,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
+        run: cd frontend && npx playwright install chromium
       - name: Build browser smoke binaries
         run: |
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
@@ -564,7 +564,7 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
+        run: cd frontend && npx playwright install chromium
       - name: Run pattern browser regression shard
         if: matrix.pattern != ''
         env:
