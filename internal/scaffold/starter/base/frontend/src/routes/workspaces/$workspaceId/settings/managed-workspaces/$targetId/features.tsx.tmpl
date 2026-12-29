@@ -120,24 +120,29 @@ function ManagedFeaturesPage() {
     setPendingFeature(name)
     setError(null)
     setNotice(null)
-    const outcome = await setManagedFeatureRestriction({
-      data: { workspaceId, targetId, feature: name, restricted, revision, csrf },
-    })
-    setPendingFeature(null)
-    if (outcome.context) {
-      setContext(outcome.context)
-      setNotice(labels.saved)
-      return
-    }
-    // Resync from Go so the next attempt uses current revisions and state.
-    const fresh = await loadManagedFeatures({ data: { workspaceId, targetId } })
-    if (fresh.status === 'ok') setContext(fresh.context)
-    if (outcome.problem?.code === 'managed-feature-stale') {
-      setError(labels.stale)
-    } else if (outcome.problem?.code === 'managed-feature-unavailable') {
+    try {
+      const outcome = await setManagedFeatureRestriction({
+        data: { workspaceId, targetId, feature: name, restricted, revision, csrf },
+      })
+      if (outcome.context) {
+        setContext(outcome.context)
+        setNotice(labels.saved)
+        return
+      }
+      // Resync from Go so the next attempt uses current revisions and state.
+      const fresh = await loadManagedFeatures({ data: { workspaceId, targetId } })
+      if (fresh.status === 'ok') setContext(fresh.context)
+      if (outcome.problem?.code === 'managed-feature-stale') {
+        setError(labels.stale)
+      } else if (outcome.problem?.code === 'managed-feature-unavailable') {
+        setError(labels.failed)
+      } else {
+        setError(outcome.problem?.detail ?? labels.failed)
+      }
+    } catch {
       setError(labels.failed)
-    } else {
-      setError(outcome.problem?.detail ?? labels.failed)
+    } finally {
+      setPendingFeature(null)
     }
   }
 

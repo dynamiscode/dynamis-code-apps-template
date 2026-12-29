@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
+import type { Element, Root } from 'hast'
 import { canAttemptVisual } from './notes-source'
 import RichNotesEditor from './rich-notes-editor'
 import { useAppForm } from '../lib/app-form'
@@ -24,8 +25,33 @@ export type EngagementNotesLabels = {
   source: string
 }
 
+function rehypeNotesUnderline() {
+  function visit(parent: Element) {
+    const { children } = parent
+    const openings: number[] = []
+    for (let index = 0; index < children.length; index++) {
+      const node = children[index]
+      if (node.type === 'element') visit(node)
+      if (node.type !== 'raw') continue
+      // Convert paired, attribute-free markers only; leave other raw HTML escaped.
+      if (/^<u\s*>$/i.test(node.value)) {
+        openings.push(index)
+      } else if (/^<\/u\s*>$/i.test(node.value)) {
+        const start = openings.pop()
+        if (start === undefined) continue
+        const underline: Element = { type: 'element', tagName: 'u', properties: {}, children: children.slice(start + 1, index) }
+        children.splice(start, index - start + 1, underline)
+        index = start
+      }
+    }
+  }
+  return (root: Root) => {
+    for (const child of root.children) if (child.type === 'element') visit(child)
+  }
+}
+
 export function EngagementNotesDisplay({ notes }: { notes: string }) {
-  return <div className="break-words [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_.hljs-keyword]:text-primary [&_.hljs-built_in]:text-primary [&_.hljs-title]:text-primary [&_.hljs-string]:text-secondary [&_.hljs-regexp]:text-secondary [&_.hljs-comment]:text-foreground/60 [&_.hljs-comment]:italic"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>{notes}</Markdown></div>
+  return <div className="break-words [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-muted [&_pre]:p-3 [&_.hljs-keyword]:text-primary [&_.hljs-built_in]:text-primary [&_.hljs-title]:text-primary [&_.hljs-string]:text-secondary [&_.hljs-regexp]:text-secondary [&_.hljs-comment]:text-foreground/60 [&_.hljs-comment]:italic"><Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeNotesUnderline, rehypeHighlight]}>{notes}</Markdown></div>
 }
 
 export function EngagementNotesInput({ initial, label, labels }: { initial: string; label: string; labels: EngagementNotesLabels }) {
