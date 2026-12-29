@@ -56,8 +56,8 @@ func (s *Service) checkWorkspaceCreatorAllowance(ctx context.Context, tx *sql.Tx
 
 // WorkspaceCreationAvailable reports whether CreateWorkspace would admit this
 // user right now: not single-workspace mode, no unmet MFA gate for the owner
-// role, creator attribution complete, and allowance (when one exists) not
-// reached. The mutation rechecks every gate race-safely in its transaction.
+// role, and, for finite allowances, complete creator attribution and a count
+// below the limit. The mutation rechecks every gate in its transaction.
 func (s *Service) WorkspaceCreationAvailable(ctx context.Context, userID UserID, authLevel AuthLevel) (bool, error) {
 	if userID == 0 || s.singleWorkspace.Load() {
 		return false, nil
@@ -81,13 +81,7 @@ func (s *Service) WorkspaceCreationAvailable(ctx context.Context, userID UserID,
 	`, userID, userID).Scan(&unknown, &limit, &count); err != nil {
 		return false, err
 	}
-	if unknown != 0 {
-		return false, nil
-	}
-	if !limit.Valid {
-		return true, nil
-	}
-	return count < limit.Int64, nil
+	return !limit.Valid || (unknown == 0 && count < limit.Int64), nil
 }
 
 func (s *Service) recordWorkspaceCreator(ctx context.Context, tx *sql.Tx, workspaceID WorkspaceID, userID UserID) error {

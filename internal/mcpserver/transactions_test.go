@@ -246,11 +246,16 @@ func TestTransactionsToolsCreateAndList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	expenseKey, err := transactions.ParseEntryID(string(decodeOutput[transactionsEntryOutput](t, expense).ID))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, target := range []struct {
 		action string
 		kind   string
 		key    int64
 	}{
+		{"transactions_create", "transactions_entry", int64(expenseKey)},
 		{"transactions_category_create", "transactions_category", int64(categoryKey)},
 		{"transactions_create", "transactions_entry", int64(entryKey)},
 	} {

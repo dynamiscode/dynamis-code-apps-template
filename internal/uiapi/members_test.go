@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -156,6 +157,10 @@ func TestWorkspaceMembersListSearchSortPageAndDenied(t *testing.T) {
 	}
 	if ctx.Total != 2 || len(ctx.Members) != 0 {
 		t.Fatalf("paged result = %+v", ctx)
+	}
+	rec = f.request(http.MethodGet, f.path(fmt.Sprintf("?limit=2&page=%d", math.MaxInt)), "", f.secret, "")
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &ctx) != nil || ctx.Members == nil || len(ctx.Members) != 0 || ctx.Total != 3 {
+		t.Fatalf("far page = %d %s", rec.Code, rec.Body.String())
 	}
 	// invalid sort / role
 	for _, q := range []string{"?sort=bogus", "?role=bogus", "?limit=101", "?page=0"} {

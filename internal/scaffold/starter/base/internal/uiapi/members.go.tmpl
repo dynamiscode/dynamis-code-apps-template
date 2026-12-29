@@ -162,11 +162,15 @@ func (h *Handler) workspaceMembers(w http.ResponseWriter, r *http.Request) {
 		filtered = append(filtered, member)
 	}
 	filtered = identity.SortMembers(filtered, sort)
-	result.Total = len(filtered)
+	total := len(filtered)
+	result.Total = total
 	result.Page, result.Limit = page, limit
 	if limit > 0 {
-		from := min((page-1)*limit, len(filtered))
-		filtered = filtered[from:min(from+limit, len(filtered))]
+		from := total
+		if page-1 <= total/limit {
+			from = (page - 1) * limit
+		}
+		filtered = filtered[from : from+min(limit, total-from)]
 	}
 	var roleNames map[identity.WorkspaceRoleID]string
 	if principal.Permissions[identity.RolesAssign] {

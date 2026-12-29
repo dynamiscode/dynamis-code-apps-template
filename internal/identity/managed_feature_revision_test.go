@@ -68,10 +68,19 @@ func testManagedFeatureRevision(t *testing.T, s *Service, db *sql.DB) {
 	if err := set(firstFeature, true, first); err != nil {
 		t.Fatal(err)
 	}
+	if got := revision(firstFeature); got != first+1 {
+		t.Fatalf("CAS revision = %d, want %d", got, first+1)
+	}
 	if err := set(firstFeature, false, first); !errors.Is(err, ErrManagedFeatureStale) {
 		t.Fatalf("stale browser write: %v", err)
 	}
 	old := revision(firstFeature)
+	if err := s.SetManagedFeatureRestriction(ctx, actor, child, firstFeature, true, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := revision(firstFeature); got != old+1 {
+		t.Fatalf("unchanged direct restriction revision = %d, want %d", got, old+1)
+	}
 	if err := s.SetManagedFeatureRestriction(ctx, actor, child, firstFeature, false, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +89,35 @@ func testManagedFeatureRevision(t *testing.T, s *Service, db *sql.DB) {
 	}
 	if err := set(firstFeature, false, old); !errors.Is(err, ErrManagedFeatureStale) {
 		t.Fatalf("legacy ABA accepted: %v", err)
+	}
+	if got := revision(firstFeature); got != old+3 {
+		t.Fatalf("changed direct restrictions revision = %d, want %d", got, old+3)
+	}
+
+	for _, action := range []PresetAction{PresetReset, PresetReset, PresetSet} {
+		before := revision(firstFeature)
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.lockManagedGrantGraph(ctx, tx); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		controls := ManagementPresetControls{Features: map[string]PresetAction{firstFeature: action}}
+		if err := s.applyPresetControlsInTx(ctx, tx, actor, child, controls, nil, AuditContext{}); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if got := revision(firstFeature); got != before+1 {
+			t.Fatalf("preset %s revision = %d, want %d", action, got, before+1)
+		}
+		if err := set(firstFeature, false, before); !errors.Is(err, ErrManagedFeatureStale) {
+			t.Fatalf("preset %s left old revision writable: %v", action, err)
+		}
 	}
 
 	sameRevision := revision(concurrentFeature)

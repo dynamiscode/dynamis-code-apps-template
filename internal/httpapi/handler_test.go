@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -147,6 +149,12 @@ func TestIdentityRESTContracts(t *testing.T) {
 	secondPage := serveAuthorized(handler, http.MethodGet, base+"/members?limit=1&page=2", "", token, nil)
 	if secondPage.Code != http.StatusOK || !strings.Contains(secondPage.Body.String(), "zmember@example.com") {
 		t.Fatalf("second members page = %d: %s", secondPage.Code, secondPage.Body.String())
+	}
+	farPage := serveAuthorized(handler, http.MethodGet, fmt.Sprintf("%s/members?limit=2&page=%d", base, math.MaxInt), "", token, nil)
+	far := firstPage
+	far.Members, far.Total, far.Page = nil, 0, 0
+	if farPage.Code != http.StatusOK || json.Unmarshal(farPage.Body.Bytes(), &far) != nil || far.Members == nil || len(far.Members) != 0 || far.Total != firstPage.Total || far.Page != math.MaxInt {
+		t.Fatalf("far members page = %d: %s", farPage.Code, farPage.Body.String())
 	}
 	for _, query := range []string{"?page=bad", "?page=0", "?limit=0", "?limit=1&limit=2"} {
 		assertProblem(t, serveAuthorized(handler, http.MethodGet, base+"/members"+query, "", token, nil), http.StatusBadRequest, "invalid-request")
