@@ -554,6 +554,22 @@ func exerciseEmailDispatchOutcomes(t *testing.T, f fixture) {
 	if err != nil || again.Status != EmailDispatchStatusAccepted || provider.count() != 2 {
 		t.Fatalf("duplicate accepted dispatch = %+v, %v, calls %d", again, err, provider.count())
 	}
+	var dispatchID int64
+	err = f.service.queryRow(ctx, f.db, `SELECT id FROM client_email_dispatches WHERE workspace_id = ? AND request_key = ?`, f.workspaceID, "outcome-1").Scan(&dispatchID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := emailDispatchRecord{IDInt: dispatchID, WorkspaceID: f.workspaceID}
+	stale.Status = EmailDispatchStatusDispatching
+	updated, err := f.service.recordEmailDispatchOutcome(ctx, stale, EmailDispatchStatusFailed, "stale-receipt", "stale-rejection", "")
+	if err != nil || updated.Status != EmailDispatchStatusAccepted || updated.ProviderMessageID != "accepted-1" || updated.LastError != "" {
+		t.Fatalf("stale outcome = %+v, %v", updated, err)
+	}
+	var outcomes int
+	err = f.service.queryRow(ctx, f.db, `SELECT COUNT(*) FROM client_email_dispatch_events WHERE dispatch_id = ? AND kind = 'outcome'`, dispatchID).Scan(&outcomes)
+	if err != nil || outcomes != 2 {
+		t.Fatalf("outcome events = %d, want 2; err = %v", outcomes, err)
+	}
 
 	provider.setSend(func(dispatchCall) (appmail.ProviderReceipt, error) {
 		return appmail.ProviderReceipt{}, appmail.ErrProviderUnknown

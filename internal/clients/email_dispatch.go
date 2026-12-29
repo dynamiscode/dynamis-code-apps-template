@@ -710,12 +710,16 @@ func (s *Service) recordEmailDispatchOutcome(ctx context.Context, record emailDi
 		if status == EmailDispatchStatusAccepted || status == EmailDispatchStatusDelivered || status == EmailDispatchStatusSuppressed || status == EmailDispatchStatusCanceled || status == EmailDispatchStatusReconciliation {
 			completed = formatTime(now)
 		}
-		_, err = s.exec(ctx, tx, `UPDATE client_email_dispatches SET
+		result, err := s.exec(ctx, tx, `UPDATE client_email_dispatches SET
 			status = ?, provider_message_id = CASE WHEN ? <> '' THEN ? ELSE provider_message_id END,
 			last_error = ?, updated_at = ?, completed_at = COALESCE(?, completed_at)
 			WHERE workspace_id = ? AND id = ? AND status IN ('dispatching', 'unknown', 'failed')`,
 			status, receiptID, receiptID, reason, formatTime(now), completed, record.WorkspaceID, record.IDInt)
+		var affected int64
 		if err == nil {
+			affected, err = result.RowsAffected()
+		}
+		if err == nil && affected > 0 {
 			_, err = s.exec(ctx, tx, `INSERT INTO client_email_dispatch_events (workspace_id, dispatch_id, kind, status, detail, created_at) VALUES (?, ?, 'outcome', ?, ?, ?)`, record.WorkspaceID, record.IDInt, status, reason, formatTime(now))
 		}
 		if err == nil {
@@ -728,8 +732,8 @@ func (s *Service) recordEmailDispatchOutcome(ctx context.Context, record emailDi
 			if loadErr != nil {
 				return record, loadErr
 			}
-			if status == EmailDispatchStatusFailed || status == EmailDispatchStatusUnknown {
-				return updated, fmt.Errorf("%w: %s", ErrEmailDispatchDelivery, reason)
+			if updated.Status == EmailDispatchStatusFailed || updated.Status == EmailDispatchStatusUnknown {
+				return updated, fmt.Errorf("%w: %s", ErrEmailDispatchDelivery, updated.LastError)
 			}
 			return updated, nil
 		}
