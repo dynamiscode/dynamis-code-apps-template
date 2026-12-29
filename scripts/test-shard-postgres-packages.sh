@@ -56,3 +56,26 @@ if sh "$script" "$tmp/invalid" "$tmp/shards" >/dev/null 2>&1; then
 	exit 1
 fi
 echo 'PostgreSQL package shard checks passed'
+
+cat > "$tmp/packages" <<EOF
+$prefix/a 1 0
+$prefix/b 1 0
+$prefix/internal/platform/database 1 0
+$prefix/internal/uiapi 1 0
+$prefix/internal/scaffold 1 0
+EOF
+cat > "$tmp/weights" <<EOF
+$prefix/a	100
+$prefix/b	60
+$prefix/internal/platform/database	30
+EOF
+sh "$script" "$tmp/packages" "$tmp/shards" "$tmp/weights"
+for shard in 0 1 2; do
+	test "$(wc -l < "$tmp/shards/$shard")" -eq 1
+done
+printf '%s\tbad\n' "$prefix/a" > "$tmp/weights-bad"
+if sh "$script" "$tmp/packages" "$tmp/shards" "$tmp/weights-bad" >/dev/null 2>&1; then
+	echo 'expected malformed shard weight to fail' >&2
+	exit 1
+fi
+echo 'PostgreSQL weighted shard checks passed'
