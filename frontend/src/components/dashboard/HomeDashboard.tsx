@@ -70,9 +70,6 @@ export function HomePending({ label }: { label: string }) {
 }
 
 export type HomeDashboardLabels = {
-  greetingMorning: string
-  greetingAfternoon: string
-  greetingEvening: string
   glanceTitle: string
   clients: string
   openEngagements: string
@@ -98,22 +95,14 @@ export type HomeDashboardLabels = {
   actionUploadFileDesc: string
 }
 
-function greetingForHour(hour: number, labels: HomeDashboardLabels): string {
-  if (hour < 12) return labels.greetingMorning
-  if (hour < 20) return labels.greetingAfternoon
-  return labels.greetingEvening
-}
-
 export function HomeHero({
   workspaceName,
-  firstName,
   summary,
   base,
   locale,
   labels,
 }: {
   workspaceName: string
-  firstName: string
   summary: ReactNode
   base: string
   locale: string
@@ -135,11 +124,10 @@ export function HomeHero({
           <CalendarDays size={16} aria-hidden />
           {fullDate}
         </p>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {greetingForHour(now.getHours(), labels)}, {firstName}
+        <h1 className="text-2xl font-semibold leading-tight tracking-tight wrap-anywhere">
+          {workspaceName}
         </h1>
         <p className="max-w-xl text-sm text-muted-foreground">
-          {workspaceName}
           {summary}
         </p>
         <div className="mt-4 flex flex-wrap gap-3">

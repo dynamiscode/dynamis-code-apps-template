@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 let search, data
 const useParams = () => ({ workspaceId: '1', cardId: '2' })
 mock.module('@tanstack/react-router', () => ({
+  getRouteApi: () => ({ useLoaderData: () => ({ shell: { user: { locale: 'es' } } }) }),
   useParams,
   createFileRoute: () => options => ({
     options,
@@ -16,7 +17,6 @@ mock.module('@tanstack/react-router', () => ({
   useRouter: () => ({}),
   Link: ({ href, children }) => createElement('a', { href }, children),
 }))
-mock.module('../../../../../lib/locale', () => ({ useLocale: () => 'es' }))
 mock.module('../../../../../lib/auth-redirects', () => ({ goToLogin() {}, throwSignedOut() {} }))
 mock.module('../../../../../server/finance-cards', () => ({ loadCardDetail() {}, reviewCard() {}, saveCard() {} }))
 mock.module('../../../../../server/finance-card-statement', () => ({ loadCardStatementForm() {}, previewCardStatement() {}, saveCardStatement() {} }))

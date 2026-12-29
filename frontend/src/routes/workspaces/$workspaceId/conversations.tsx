@@ -56,7 +56,7 @@ import {
 import type { AssistantConversationSummary } from '../../../server/private-ui-types'
 
 const LABELS = withCommonLabels({
-  eyebrow: 'Ask AI',
+  askAI: 'Ask AI',
   title: 'Conversations',
   description: 'Private conversations you started in this workspace. Only you can see them.',
   signedOut: 'Sign in to view your conversations.',
@@ -68,7 +68,6 @@ const LABELS = withCommonLabels({
   submitSearch: 'Search',
   noMatches: 'No conversations match your search.',
   emptyTitle: 'No conversations yet',
-  emptyBody: 'Send a message to start your first conversation.',
   conversation: 'Conversation',
   lastActivity: 'Last activity',
   status: 'Status',
@@ -115,7 +114,7 @@ const LABELS = withCommonLabels({
   apply: 'Apply',
   searchLabel: 'Search',
 }, {
-  eyebrow: 'Preguntar a IA',
+  askAI: 'Preguntar a IA',
   title: 'Conversaciones',
   description: 'Conversaciones privadas que iniciaste en este espacio de trabajo. Solo tú puedes verlas.',
   signedOut: 'Inicia sesión para ver tus conversaciones.',
@@ -127,7 +126,6 @@ const LABELS = withCommonLabels({
   submitSearch: 'Buscar',
   noMatches: 'Ninguna conversación coincide con tu búsqueda.',
   emptyTitle: 'Aún no hay conversaciones',
-  emptyBody: 'Envía un mensaje para iniciar tu primera conversación.',
   conversation: 'Conversación',
   lastActivity: 'Última actividad',
   status: 'Estado',
@@ -676,7 +674,6 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   return (
     <div data-record-list className={pageStackClass}>
       <PageHeader
-        eyebrow={labels.eyebrow}
         title={labels.title}
         description={`${labels.description} ${retention.descriptionSuffix}`}
         actions={<FeatureSettingsLink workspaceId={String(workspaceId)} scope="ai" />}
@@ -726,10 +723,10 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         search.q || total > 0 ? (
           <EmptyState title={labels.noMatches} description={labels.search} role="status" />
         ) : (
-          <EmptyState title={labels.emptyTitle} description={launcher.available ? labels.emptyBody : undefined} role="status">
+          <EmptyState title={labels.emptyTitle} role="status">
             {launcher.available ? (
               <Button type="button" className="min-h-11" aria-controls="assistant-panel" onClick={(event) => launcher.openNew(event.currentTarget)}>
-                {labels.eyebrow}
+                {labels.askAI}
               </Button>
             ) : null}
           </EmptyState>

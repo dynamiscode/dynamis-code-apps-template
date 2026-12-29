@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { MoreHorizontal, Sparkles } from 'lucide-react'
+import { MoreHorizontal, Bot } from 'lucide-react'
 import { Button } from './ui/button'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { useAssistantLauncher } from '../lib/assistant-launcher'
@@ -58,7 +58,7 @@ export function RecordActionsMenu({
     menuItems.push({
       value: 'ask-ai',
       label: copy.askAI,
-      icon: <Sparkles size={16} strokeWidth={2} aria-hidden="true" />,
+      icon: <Bot size={16} strokeWidth={2} aria-hidden="true" />,
       onSelect: () => launcher.openWithReference(askAI.reference, askAI.label, askAI.summary),
     })
   }
@@ -122,7 +122,7 @@ export function RecordSelectionBar({
             for (const item of askAI) launcher.openWithReference(item.reference, item.label, item.summary)
           }}
         >
-          <Sparkles size={14} aria-hidden="true" />
+          <Bot size={14} aria-hidden="true" />
           {copy.askAISelected}
         </Button>
       ) : null}

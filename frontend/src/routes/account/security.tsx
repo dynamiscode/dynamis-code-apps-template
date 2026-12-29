@@ -24,9 +24,7 @@ import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
 
 
 const LABELS = createLabels({
-    account: 'Account',
     security: 'Security',
-    description: 'Protect sign-in with passkeys, an authenticator, and linked identity providers.',
     mfaTitle: 'Multi-factor authentication',
     mfaDescription: 'Add or remove a sign-in factor. Recovery codes are shown only once.',
     unavailable: 'Multi-factor authentication is unavailable.',
@@ -61,9 +59,7 @@ const LABELS = createLabels({
     genericError: 'Unable to complete the request. Please try again.',
     added: 'Added',
 }, {
-    account: 'Cuenta',
     security: 'Seguridad',
-    description: 'Protege el inicio de sesión con llaves de acceso, una aplicación autenticadora y proveedores vinculados.',
     mfaTitle: 'Autenticación multifactor',
     mfaDescription: 'Añade o elimina un método de inicio de sesión. Los códigos de recuperación se muestran una sola vez.',
     unavailable: 'La autenticación multifactor no está disponible.',
@@ -349,7 +345,7 @@ function SecurityPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 sm:py-10">
-      <PageHeader eyebrow={labels.account} title={labels.security} description={labels.description} />
+      <PageHeader title={labels.security} />
 
       {error ? (
         <FocusAlert signal={error} role="alert" variant="destructive">

@@ -9,7 +9,7 @@ import { cn } from '../lib/utils'
 import { createLabels, type Locale } from '../lib/locale'
 import { focusRingClass } from './ui/class-names'
 import { navDividerClass, navHeadingClass, navListClass, navSectionClass } from '../lib/table-classes'
-import { createLucideIcon, Bell, Briefcase, Calendar, ChevronRight, Folder, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Sparkles, Tag, User, Users, type LucideIcon } from 'lucide-react'
+import { createLucideIcon, Bell, Briefcase, Calendar, ChevronRight, Folder, Languages, LogOut, MessagesSquare, Monitor, Settings, ShieldCheck, Bot, Tag, User, Users, type LucideIcon } from 'lucide-react'
 import { AccountNav } from './AccountNav'
 import { CommandPalette } from './CommandPalette'
 import { HelpMenu } from './HelpMenu'
@@ -528,7 +528,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
 
   const accountLinks = [
     { to: '/account' as const, label: labels.account!, icon: User },
-    { to: '/account/ai' as const, label: labels.ai!, icon: Sparkles },
+    { to: '/account/ai' as const, label: labels.ai!, icon: Bot },
     { to: '/notifications' as const, label: labels.notifications!, icon: Bell },
     { to: '/account/language' as const, label: labels.language!, icon: Languages },
     { to: '/account/security' as const, label: labels.security!, icon: ShieldCheck },
@@ -667,7 +667,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
                 else updateAssistant({ open: true })
               }}
             >
-              <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+              <Bot size={16} strokeWidth={2} aria-hidden="true" />
               <span className="hidden md:inline">{labels.askAI}</span>
             </button>
           ) : null}

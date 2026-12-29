@@ -14,6 +14,7 @@ import (
 	"example.com/dynamis-code/apps-template/internal/platform/config"
 	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/usecases"
+	"example.com/dynamis-code/apps-template/internal/usecases/httpadapter"
 )
 
 func identityRouteService(t *testing.T) (*ident.Service, ident.BootstrapResult) {
@@ -399,6 +400,17 @@ func TestIdentityRouteResponsesUseLegacyRawShapes(t *testing.T) {
 	}
 	if _, ok := catalog[0].(map[string]any)["conditions"].([]any); !ok {
 		t.Fatalf("role catalog conditions = %#v", catalog[0])
+	}
+
+	request.SetPathValue("roleId", "missing")
+	rawRoleInput, _ = json.Marshal(decodeRoute(t, uiRole, request))
+	_, err = kernel.Execute(ctx, usecases.Request{
+		UseCase: "workspace_role_get", Surface: usecases.SurfacePrivateUI,
+		PrincipalKind: usecases.PrincipalUser, Actor: ownerActor(t, service, bootstrap),
+		WorkspaceID: bootstrap.WorkspaceID, Input: rawRoleInput, RequestID: "route-role-missing",
+	})
+	if status, code, _ := httpadapter.ClassifyError(err); status != http.StatusNotFound || code != "role-not-found" {
+		t.Fatalf("missing role returned %d %s, want 404 role-not-found", status, code)
 	}
 }
 

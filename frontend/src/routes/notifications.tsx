@@ -17,12 +17,10 @@ import { pageStackClass } from '../lib/table-classes'
 import { PageHeader } from '../components/PageHeader'
 import { EmptyState } from '../lib/empty-state'
 import { Tooltip } from '../components/ui/tooltip'
-import { Bell } from 'lucide-react'
 
 
 const LABELS = createLabels({
-    eyebrow: 'Account', title: 'Notifications',
-    description: 'Recent account, workspace, and security updates appear here.',
+    title: 'Notifications',
     unread: 'Unread', read: 'Read', all: 'All',
     markRead: 'Mark as read', markingRead: 'Marking as read…',
     markedRead: 'Notification marked as read.',
@@ -31,7 +29,6 @@ const LABELS = createLabels({
     emptyAll: 'No notifications.',
     emptyUnread: 'No unread notifications.',
     emptyRead: 'No read notifications.',
-    emptyDescription: 'Updates you receive will appear here. You can change delivery preferences in your account.',
     managePreferences: 'Manage notification preferences',
     viewClient: 'View client',
     previous: 'Previous', next: 'Next',
@@ -40,8 +37,7 @@ const LABELS = createLabels({
     unableLoadMore: 'Unable to load more notifications. Please try again.',
     notificationsNav: 'Notification filters', paginationNav: 'Notification pages',
 }, {
-    eyebrow: 'Cuenta', title: 'Notificaciones',
-    description: 'Aquí aparecen las actualizaciones recientes de tu cuenta y tus espacios de trabajo.',
+    title: 'Notificaciones',
     unread: 'No leídas', read: 'Leídas', all: 'Todas',
     markRead: 'Marcar como leída', markingRead: 'Marcando como leída…',
     markedRead: 'Notificación marcada como leída.',
@@ -50,7 +46,6 @@ const LABELS = createLabels({
     emptyAll: 'No hay notificaciones.',
     emptyUnread: 'No hay notificaciones no leídas.',
     emptyRead: 'No hay notificaciones leídas.',
-    emptyDescription: 'Las actualizaciones que recibas aparecerán aquí. Puedes cambiar tus preferencias de entrega en tu cuenta.',
     managePreferences: 'Administrar preferencias de notificaciones',
     viewClient: 'Ver cliente',
     previous: 'Anterior', next: 'Siguiente',
@@ -262,12 +257,7 @@ function NotificationsPage() {
 
   return (
     <div className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
-
-      <p className="flex w-fit items-center gap-3 rounded-lg border border-input bg-background px-3 py-2 text-sm" role="status">
-        <span>{labels.unread}</span>
-        <Badge>{unreadCount}</Badge>
-      </p>
+      <PageHeader title={labels.title} />
 
       {error ? (
         <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
@@ -291,7 +281,9 @@ function NotificationsPage() {
               aria-current={filter === item.value ? 'page' : undefined}
               className={buttonVariants({ variant: filter === item.value ? 'secondary' : 'outline', size: 'sm' })}
             >
-              {item.label}
+              {item.value === 'unread' ? (
+                <span aria-live="polite" aria-atomic="true" className="tabular-nums">{item.label} {unreadCount}</span>
+              ) : item.label}
             </Link>
           ))}
         </div>
@@ -300,9 +292,8 @@ function NotificationsPage() {
       {notifications.length === 0 ? (
         <EmptyState
           as="section"
-          className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center"
-          title={<><Bell size={32} aria-hidden className="mx-auto mb-4 text-text-muted" />{emptyTitle}</>}
-          description={labels.emptyDescription}
+          className="flex flex-col items-center gap-4 px-4 py-6 text-center"
+          title={emptyTitle}
         >
           <Link to="/account" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.managePreferences}</Link>
         </EmptyState>

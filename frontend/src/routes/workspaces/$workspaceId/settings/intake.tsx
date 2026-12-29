@@ -21,7 +21,7 @@ import type { IntakeSettingsContext, IntakeSettingsRequest } from '../../../../s
 
 
 const LABELS = withCommonLabels({
-    title: 'Client request form', subtitle: 'Workspace setup',
+    title: 'Client request form',
     description: 'Share a form to receive new client requests.',
     signedOut: 'Sign in to view client request form settings.',
     unavailable: 'Client request form settings are not available.',
@@ -57,7 +57,7 @@ const LABELS = withCommonLabels({
     deliveryHelp: 'Owners and admins receive an in-app notification. Email delivery requires configured email settings.',
     emailSettings: 'Email settings', viewClients: 'View clients',
 }, {
-    title: 'Formulario de solicitud de clientes', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Formulario de solicitud de clientes',
     description: 'Comparte un formulario para recibir solicitudes de nuevos clientes.',
     signedOut: 'Inicia sesión para ver la configuración del formulario de solicitud.',
     unavailable: 'La configuración del formulario de solicitud no está disponible.',
@@ -232,7 +232,7 @@ function IntakeSettingsContent({ routeWorkspaceId }: { routeWorkspaceId: number 
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} />
 
       <p>{labels.description}</p>
 

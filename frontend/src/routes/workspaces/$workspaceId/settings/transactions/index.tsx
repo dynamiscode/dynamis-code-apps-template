@@ -13,7 +13,7 @@ import { defineSettingsScope, defineSettingsPage } from '../../../../../settings
 
 
 const LABELS = withCommonLabels({
-    title: 'Manage transactions', subtitle: 'Workspace setup',
+    title: 'Manage transactions',
     back: 'Back to transactions',
     methods: 'Manage payment methods',
     methodHelp: 'The method tells you how you paid. The account tells you where the money came from. Disabled methods remain on past entries but cannot be used for new entries.',
@@ -32,7 +32,7 @@ const LABELS = withCommonLabels({
     unavailable: 'Transaction settings unavailable',
     unavailableBody: 'Transaction settings are not available.',
 }, {
-    title: 'Administrar transacciones', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Administrar transacciones',
     back: 'Volver a transacciones',
     methods: 'Administrar métodos de pago',
     methodHelp: 'El método indica cómo pagaste. La cuenta indica de dónde salió el dinero. Los métodos deshabilitados se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
@@ -166,7 +166,7 @@ function TransactionSettingsContent({ workspaceIdNum }: { workspaceIdNum: number
       <p>
         <Link className="underline underline-offset-4" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(transactionSettings.workspaceId) }}>{labels.back}</Link>
       </p>
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} />
 
       {current && String(current.id) === String(transactionSettings.workspaceId) ? (
         <SettingsTabs

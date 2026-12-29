@@ -38,7 +38,7 @@ import { z } from 'zod'
 import { defineSettingsScope, defineSettingsPage } from '../../../../settings/types'
 
 const LABELS = withCommonLabels({
-    title: 'AI assistant', subtitle: 'Workspace setup',
+    title: 'AI assistant',
     signedOut: 'Sign in to view AI settings.',
     saveDetails: 'What gets saved',
     intro: 'Saving only updates this workspace. It does not contact OpenAI or verify the provider, model, credentials, or deployment.',
@@ -72,7 +72,7 @@ const LABELS = withCommonLabels({
     disableConfirm: 'Disable AI', disableCancel: 'Keep enabled',
     invalid: 'Check the highlighted fields, then try again.',
     stale: 'AI settings changed while you were saving. Review the current settings and try again.',
-    secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
+    secretKey: 'Ask your administrator to enable encryption before saving credentials.',
     incomplete: 'Configure the provider key, model, and spending limits before enabling AI.',
     unavailable: 'The saved provider credential cannot be read with the configured encryption keys.',
     confirmationRequired: 'Confirm that you want to disable AI.',
@@ -183,7 +183,7 @@ const LABELS = withCommonLabels({
     exceptionsSelectAction: 'Select an enabled action',
     exceptionsChooseActionFirst: 'Enable an approved action before adding member grants.',
 }, {
-    title: 'Asistente de IA', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Asistente de IA',
     signedOut: 'Inicia sesión para ver la configuración de IA.',
     saveDetails: 'Qué se guarda',
     intro: 'Al guardar solo se actualiza este espacio. No se contacta a OpenAI ni se verifican el proveedor, el modelo, las credenciales o el despliegue.',
@@ -217,7 +217,7 @@ const LABELS = withCommonLabels({
     disableConfirm: 'Desactivar IA', disableCancel: 'Mantener activada',
     invalid: 'Revisa los campos marcados e inténtalo de nuevo.',
     stale: 'La configuración de IA cambió mientras guardabas. Revisa la configuración actual e inténtalo de nuevo.',
-    secretKey: 'El cifrado de secretos no está configurado. Define ENCRYPTION_KEY y reinicia el servidor.',
+    secretKey: 'Pide al administrador que active el cifrado antes de guardar credenciales.',
     incomplete: 'Configura la clave del proveedor, el modelo y los límites de gasto antes de activar la IA.',
     unavailable: 'La credencial guardada del proveedor no se puede leer con las claves de cifrado configuradas.',
     confirmationRequired: 'Confirma que quieres desactivar la IA.',
@@ -1260,7 +1260,7 @@ function WorkspaceAISettingsEditor({ routeWorkspaceId, initialSettings, initialC
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} eyebrow={labels.subtitle} />
+      <PageHeader title={labels.title} />
 
       {error ? (
         <Alert variant="destructive" ref={errorRef} tabIndex={-1} role="alert" className="outline-none">

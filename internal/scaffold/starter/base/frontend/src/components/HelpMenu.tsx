@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Keyboard, Sparkles } from 'lucide-react'
+import { BookOpen, CircleHelp, Keyboard, Bot } from 'lucide-react'
 import { createLabels, type Locale } from '../lib/locale'
 import { Menu } from './ui/menu'
 
@@ -42,7 +42,7 @@ function WhatsNewSection({ labels }: { labels: HelpLabels }) {
   return (
     <section aria-label={labels.whatsNew} className="mt-2 border-t border-border pt-2">
       <h2 className="flex items-center gap-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Sparkles size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
+        <Bot size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
         {labels.whatsNew}
       </h2>
       <p className="px-3 pb-1 pt-1 text-xs text-muted-foreground">

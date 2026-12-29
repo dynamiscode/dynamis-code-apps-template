@@ -35,7 +35,7 @@ const NEW_STAGE_ID = '__new_stage__'
 
 // Legacy engagement-stage strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'Engagement stages', shortTitle: 'Stages', setup: 'Workspace setup', back: 'Back to engagements',
+    title: 'Engagement stages', back: 'Back to engagements',
     help: 'Stages group engagements from open to won or lost. Reorder within a group or move a stage to another group.',
     signedOut: 'Sign in to manage engagement stages.',
     label: 'Work item label (leave empty to reset)', saveLabel: 'Save label',
@@ -64,7 +64,7 @@ const LABELS = withCommonLabels({
     none: 'No stages yet.', filteredEmpty: 'No stages match this status.',
     openStageNeeded: 'Add an open stage so engagements can be created.',
 }, {
-    title: 'Etapas de gestión', shortTitle: 'Etapas', setup: 'Configuración del espacio de trabajo', back: 'Volver a gestiones',
+    title: 'Etapas de gestión', back: 'Volver a gestiones',
     help: 'Las etapas agrupan las gestiones de abiertas a ganadas o perdidas. Reordena dentro de un grupo o mueve una etapa a otro grupo.',
     signedOut: 'Inicia sesión para administrar las etapas de gestión.',
     label: 'Nombre del trabajo (dejar vacío para restablecer)', saveLabel: 'Guardar nombre',
@@ -647,10 +647,9 @@ function EngagementStagesContent({ workspaceIdNum, loaderData }: { workspaceIdNu
   return (
     <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/engagements" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <PageHeader eyebrow={labels.setup} title={labels.title} />
-      <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="engagement-stages-heading">
-        <h2 id="engagement-stages-heading" className="text-xl font-bold">{labels.shortTitle}</h2>
-        <p className="mt-2">{labels.help}</p>
+      <PageHeader title={labels.title} />
+      <section className={panelVariants({ className: 'min-w-0' })} aria-label={labels.title}>
+        <p>{labels.help}</p>
 
         {moveConfirmation}
 

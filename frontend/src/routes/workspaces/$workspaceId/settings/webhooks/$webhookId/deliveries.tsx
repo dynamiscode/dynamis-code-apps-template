@@ -27,7 +27,6 @@ type DeliveriesTableFeatures = typeof deliveriesTableFeatures
 
 
 const LABELS = withCommonLabels({
-    eyebrow: 'Access & integrations',
     back: 'Back to webhooks',
     history: 'Delivery history',
     event: 'Event',
@@ -58,7 +57,6 @@ const LABELS = withCommonLabels({
     invalid: 'Webhook not available',
     invalidBody: 'This webhook selection is invalid.',
 }, {
-    eyebrow: 'Acceso e integraciones',
     back: 'Volver a webhooks',
     history: 'Historial de entregas',
     event: 'Evento',
@@ -282,7 +280,6 @@ function WebhookDeliveriesContent({ workspaceId, webhookId, workspaceIdParam, in
       <section className="pb-2">
         <div className="relative flex flex-col gap-2">
           <p><Link className="text-sm font-medium text-muted-foreground underline underline-offset-2" to="/workspaces/$workspaceId/settings/webhooks" params={{ workspaceId: params.workspaceId }} hash={`delivery-${webhookId}`}>{labels.back}</Link></p>
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{labels.eyebrow}</p>
           <h1 className={`${headingPageClass} wrap-anywhere`}>{context.webhookName}</h1>
         </div>
       </section>

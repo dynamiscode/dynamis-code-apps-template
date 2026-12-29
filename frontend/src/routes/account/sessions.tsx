@@ -15,12 +15,13 @@ import { RoutePending, TableRouteError } from '../../lib/route-boundaries'
 import { createLabels, useLocale, intlLocale, type Locale } from '../../lib/locale'
 import { ResponsiveTable, ResponsiveRow } from '../../components/ResponsiveTable'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass, eyebrowClass, stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity } from '../../lib/table-classes'
+import { PageHeader } from '../../components/PageHeader'
+import { stickyTableHeadClass, tableDensityCellsClass, tableDensityClass, tableStickyActionsClass, useTableDensity } from '../../lib/table-classes'
 
 
 const LABELS = createLabels({
-    eyebrow: 'Security', title: 'Sessions',
-    description: 'Review your browser sessions. Revoke any session you do not recognize.',
+    title: 'Sessions',
+    description: 'Revoke any session you do not recognize.',
     active: 'Active', expired: 'Expired', current: 'This session',
     expiredFeedback: 'This session has expired.',
     confirm: 'Revoke session', cancel: 'Cancel', close: 'Close',
@@ -33,8 +34,8 @@ const LABELS = createLabels({
     localPassword: 'Local password', oidc: 'OIDC',
     session: 'Session', status: 'Status', action: 'Action',
 }, {
-    eyebrow: 'Seguridad', title: 'Sesiones',
-    description: 'Revisa tus sesiones del navegador. Revoca las que no reconozcas.',
+    title: 'Sesiones',
+    description: 'Revoca las que no reconozcas.',
     active: 'Activa', expired: 'Vencida', current: 'Esta sesión',
     expiredFeedback: 'Esta sesión ha vencido.',
     confirm: 'Revocar sesión', cancel: 'Cancelar', close: 'Cerrar',
@@ -233,11 +234,7 @@ function SessionsPage() {
             onConfirm={() => void onRevoke(selected)} onEdit={() => setSelected(null)} />
         </>}
       </Dialog>
-      <header>
-        <p className={eyebrowClass}>{labels.eyebrow}</p>
-        <h1 className={headingPageClass}>{labels.title}</h1>
-        <p className="mt-1">{labels.description}</p>
-      </header>
+      <PageHeader title={labels.title} description={labels.description} />
 
       {error ? (
         <FocusAlert signal={error} role="alert" variant="destructive">

@@ -27,7 +27,7 @@ import { confirmedAction } from '../../../../confirmed-action'
 
 // Legacy token strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'API tokens', settingsAccess: 'Access & integrations',
+    title: 'API tokens',
     description: 'Create limited credentials for integrations. Copy each secret when it appears; it cannot be viewed again.',
     signedOut: 'Sign in to manage API tokens.',
     secretWarning: 'Copy this token now. It will not be shown again. To replace it, create a new token, update your integration, then revoke this token.',
@@ -47,7 +47,7 @@ const LABELS = withCommonLabels({
     confirmRequired: 'Confirm token revocation to continue.',
     failure: 'The request could not be processed. Review the current list and try again.',
 }, {
-    title: 'Tokens de API', settingsAccess: 'Acceso e integraciones',
+    title: 'Tokens de API',
     description: 'Crea credenciales limitadas para integraciones. Copia cada secreto cuando aparezca; no podrás volver a verlo.',
     signedOut: 'Inicia sesión para gestionar los tokens de API.',
     secretWarning: 'Copia este token ahora. No se mostrará de nuevo. Para reemplazarlo, crea otro token, actualiza la integración y revoca este token.',
@@ -267,7 +267,7 @@ function WorkspaceAPITokensContent({ routeWorkspaceId }: { routeWorkspaceId: num
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.settingsAccess} />
+      <PageHeader title={labels.title} />
       {context ? <p className={MUTED_TEXT}>{context.workspaceName}</p> : null}
       <p className="settings-intro">{labels.description}</p>
 

@@ -48,13 +48,13 @@ export function HubTabs({ workspaceId, navLabel, tabs, variant = 'underline' }: 
 }) {
   const tabClass = (active: boolean) => variant === 'pill'
     ? cn(
-        'inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        active && 'bg-accent font-semibold text-accent-foreground',
+        'inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        active && 'bg-accent text-accent-foreground',
       )
     : cn(
-        'flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm focus-visible:outline-none',
+        'flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium focus-visible:outline-none',
         focusRingClass,
-        active ? 'border-primary font-semibold' : 'border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+        active ? 'border-primary' : 'border-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground',
       )
   return (
     <nav aria-label={navLabel}>

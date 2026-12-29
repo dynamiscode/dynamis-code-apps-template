@@ -26,7 +26,6 @@ import { z } from 'zod'
 
 const LABELS = withCommonLabels({
     title: 'Member API tokens',
-    subtitle: 'Access & integrations',
     tokensLink: 'API tokens',
     home: 'Go home',
     denied: 'Member tokens are not available.',
@@ -61,7 +60,6 @@ const LABELS = withCommonLabels({
     notFound: 'The requested member was not found.',
 }, {
     title: 'Tokens API de miembros',
-    subtitle: 'Acceso e integraciones',
     tokensLink: 'Tokens de API',
     home: 'Ir al inicio',
     denied: 'Los tokens de miembros no están disponibles.',
@@ -291,7 +289,7 @@ function MemberTokensContent() {
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} />
 
       <p>
         <Link className={textLinkClass} to="/workspaces/$workspaceId/settings/tokens" params={{ workspaceId: String(workspaceId) }}>

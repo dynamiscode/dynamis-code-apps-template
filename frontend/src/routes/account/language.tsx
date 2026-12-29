@@ -9,7 +9,7 @@ import { FocusAlert } from '../../lib/focus-alert'
 import { RoutePending } from '../../lib/route-boundaries'
 import { createLabels, useLocale } from '../../lib/locale'
 import { loginReturnTo, throwSignedOut } from '../../lib/auth-redirects'
-import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { PageHeader } from '../../components/PageHeader'
 import { Radio, RadioGroup } from '../../components/ui/radio'
 
 type AccountLocale = '' | 'en' | 'es'
@@ -17,23 +17,21 @@ type AccountLocale = '' | 'en' | 'es'
 const OPTIONS: AccountLocale[] = ['', 'en', 'es']
 
 const LABELS = createLabels({
-    title: 'Language', heading: 'Language',
-    description: 'Choose the language used for your account.',
+    title: 'Language',
     current: 'Current language',
     automatic: 'Automatic', automaticDescription: 'Use the language detected for your session.',
-    english: 'English', englishDescription: 'Use English for your account.',
-    spanish: 'Español', spanishDescription: 'Use Spanish for your account.',
-    save: 'Save', saved: 'Language settings saved.', saving: 'Saving…',
+    english: 'English',
+    spanish: 'Español',
+    save: 'Save language', saved: 'Language settings saved.', saving: 'Saving…',
     invalid: 'The selected language is invalid.',
     unable: 'Unable to save language settings. Please try again.',
 }, {
-    title: 'Idioma', heading: 'Idioma',
-    description: 'Elige el idioma usado para tu cuenta.',
+    title: 'Idioma',
     current: 'Idioma actual',
     automatic: 'Automático', automaticDescription: 'Usa el idioma detectado para tu sesión.',
-    english: 'English', englishDescription: 'Usa inglés para tu cuenta.',
-    spanish: 'Español', spanishDescription: 'Usa español para tu cuenta.',
-    save: 'Guardar', saved: 'Configuración de idioma guardada.', saving: 'Guardando…',
+    english: 'English',
+    spanish: 'Español',
+    save: 'Guardar idioma', saved: 'Configuración de idioma guardada.', saving: 'Guardando…',
     invalid: 'El idioma seleccionado no es válido.',
     unable: 'No se pudo guardar la configuración de idioma. Inténtalo de nuevo.',
   })
@@ -91,60 +89,51 @@ function LanguagePage() {
   const saving = submitBusy !== null
 
   const optionLabel = (value: AccountLocale) => (value === '' ? labels.automatic : value === 'en' ? labels.english : labels.spanish)
-  const optionDescription = (value: AccountLocale) =>
-    value === '' ? labels.automaticDescription : value === 'en' ? labels.englishDescription : labels.spanishDescription
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className={headingPageClass}>{labels.heading}</h1>
-        <p className="mt-1">{labels.description}</p>
-      </header>
+    <div className="flex flex-col gap-2">
+      <PageHeader title={labels.title} />
+      <div className="flex flex-col">
+        <p>{labels.current}: {optionLabel(effective)}</p>
 
-      <section aria-labelledby="language-heading" className="border-t border-border">
-        <div className="flex flex-col py-4">
-          <h2 id="language-heading" className={headingSectionClass}>{labels.heading}</h2>
-          <p className="mt-1">{labels.current}: {optionLabel(effective)}</p>
+        {saved ? (
+          <Alert role="status" variant="success" className="mt-4"><span>{labels.saved}</span></Alert>
+        ) : null}
+        {error ? (
+          <FocusAlert signal={error} role="alert" variant="destructive" className="mt-4"><span>{error}</span></FocusAlert>
+        ) : null}
 
-          {saved ? (
-            <Alert role="status" variant="success" className="mt-4"><span>{labels.saved}</span></Alert>
-          ) : null}
-          {error ? (
-            <FocusAlert signal={error} role="alert" variant="destructive" className="mt-4"><span>{error}</span></FocusAlert>
-          ) : null}
-
-          <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
-            <form.AppForm>
-              <form.AppField name="locale">
-                {(field) => (
-                  <fieldset className="mt-4" aria-describedby={error ? 'language-error' : undefined}>
-                    <legend className="mb-1 font-medium">{labels.title}</legend>
-                    <RadioGroup
-                      name="locale"
-                      value={field.state.value}
-                      onValueChange={(next) => field.handleChange((next ?? '') as AccountLocale)}
-                      onBlur={field.handleBlur}
-                      className="flex flex-col gap-2"
-                    >
-                      {OPTIONS.map((value) => (
-                        <label key={value || 'automatic'} className="flex min-h-11 cursor-pointer items-center gap-3">
-                          <Radio value={value} className="size-6" />
-                          <span>
-                            <span className="block font-medium">{optionLabel(value)}</span>
-                            <span className="block text-sm">{optionDescription(value)}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </RadioGroup>
-                    {error ? <p id="language-error" className="mt-1 text-sm">{error}</p> : null}
-                  </fieldset>
-                )}
-              </form.AppField>
-              <form.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
-            </form.AppForm>
-          </form>
-        </div>
-      </section>
+        <form onSubmit={(event) => { event.preventDefault(); void form.handleSubmit() }} aria-busy={saving}>
+          <form.AppForm>
+            <form.AppField name="locale">
+              {(field) => (
+                <fieldset className="mt-4" aria-describedby={error ? 'language-error' : undefined}>
+                  <legend className="sr-only">{labels.title}</legend>
+                  <RadioGroup
+                    name="locale"
+                    value={field.state.value}
+                    onValueChange={(next) => field.handleChange((next ?? '') as AccountLocale)}
+                    onBlur={field.handleBlur}
+                    className="flex flex-col gap-2"
+                  >
+                    {OPTIONS.map((value) => (
+                      <label key={value || 'automatic'} className="flex min-h-11 cursor-pointer items-center gap-3">
+                        <Radio value={value} className="size-6" />
+                        <span>
+                          <span className="block font-medium">{optionLabel(value)}</span>
+                          {value === '' ? <span className="block text-sm">{labels.automaticDescription}</span> : null}
+                        </span>
+                      </label>
+                    ))}
+                  </RadioGroup>
+                  {error ? <p id="language-error" className="mt-1 text-sm">{error}</p> : null}
+                </fieldset>
+              )}
+            </form.AppField>
+            <form.SubmitButton className="mt-6 min-h-11 w-full sm:w-auto" pendingChildren={labels.saving}>{labels.save}</form.SubmitButton>
+          </form.AppForm>
+        </form>
+      </div>
     </div>
   )
 }

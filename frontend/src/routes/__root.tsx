@@ -5,7 +5,7 @@ import { AppShell } from '../components/AppShell'
 import { RootPending as RootPendingView, ShellLessPending } from '../components/AppShellSkeleton'
 import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
-import { eyebrowClass, headingPageClass } from '../lib/table-classes'
+import { headingPageClass } from '../lib/table-classes'
 import { loadShellContext } from '../server/shell'
 import type { ShellContext } from '../server/private-ui-types'
 import { useWebMCP } from '../webmcp'
@@ -190,10 +190,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: RootError,
   notFoundComponent: () => (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col items-start gap-4 p-6">
-      <p className={eyebrowClass}>404</p>
       <h1 className={headingPageClass}>Page not found</h1>
-      <p className="text-sm text-muted-foreground">The requested page is not available in this shell yet.</p>
-      <Link className={buttonVariants()} to="/">Go to home</Link>
+      <Link className={buttonVariants()} to="/">Go home</Link>
     </main>
   ),
   component: Root,

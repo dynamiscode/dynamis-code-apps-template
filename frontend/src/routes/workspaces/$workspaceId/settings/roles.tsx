@@ -13,9 +13,7 @@ import { headingPageClass, pageStackClass, textLinkClass } from '../../../../lib
 
 
 const LABELS = withCommonLabels({
-    eyebrow: 'Access & integrations',
     title: 'Roles',
-    description: 'Manage workspace roles and their access.',
     create: 'Create role',
     duplicate: 'Duplicate',
     empty: 'No roles yet.',
@@ -28,9 +26,7 @@ const LABELS = withCommonLabels({
     unavailable: 'Roles not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
 }, {
-    eyebrow: 'Acceso e integraciones',
     title: 'Roles',
-    description: 'Administra los roles del espacio de trabajo y sus accesos.',
     create: 'Crear rol',
     duplicate: 'Duplicar',
     empty: 'Todavía no hay roles.',
@@ -136,7 +132,7 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
 
   return (
     <div className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
+      <PageHeader title={labels.title} />
       {data.canCreate ? (
         <p className="mt-3">
           <Link className={buttonVariants({ className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: 'new' }}>

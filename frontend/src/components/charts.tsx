@@ -97,26 +97,29 @@ type SparklineProps = {
   formatValue?: (value: number) => string
 }
 
-// Inline-SVG polyline trend. Fewer than 2 points (or none finite) renders
-// the empty state, not a misleading dot/line.
+// Keep gaps at missing readings so the line only connects consecutive samples.
 export function Sparkline({ data, label, tone = 'primary', width = 120, height = 32, emptyLabel, formatValue = String }: SparklineProps) {
-  const values = data.filter((v) => Number.isFinite(v)).map((v) => Math.max(0, v))
-  if (values.length < 2) {
+  const values = data.filter(Number.isFinite)
+  if (!values.length) {
     return <p className="text-sm text-muted-foreground">{emptyLabel ?? null}</p>
   }
   const pad = 2
-  const max = Math.max(...values)
-  const x = (i: number) => pad + (i * (width - pad * 2)) / (values.length - 1)
-  const y = (v: number) => (max > 0 ? height - pad - (v / max) * (height - pad * 2) : height / 2)
-  const points = values.map((v, i) => `${x(i)},${y(v)}`).join(' ')
+  const min = Math.min(0, ...values)
+  const max = Math.max(0, ...values)
+  const x = (i: number) => data.length === 1 ? width / 2 : pad + (i * (width - pad * 2)) / (data.length - 1)
+  const y = (v: number) => max === min ? height / 2 : pad + ((max - v) / (max - min)) * (height - pad * 2)
+  const path = data.map((v, i) => {
+    if (!Number.isFinite(v)) return ''
+    return `${Number.isFinite(data[i - 1]) ? 'L' : 'M'}${x(i)},${y(v)}`
+  }).join(' ')
   const summary = `${label}: ${values.map(formatValue).join(', ')}`
   return (
     <span className="inline-block">
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden focusable="false" className="block">
-        <polyline points={points} fill="none" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className={toneStroke[tone]} />
-        {values.map((v, i) => (
-          <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 2.5 : 0} className={toneFill[tone]} />
-        ))}
+        {values.length > 1 ? <path d={path} fill="none" strokeWidth={2} className={toneStroke[tone]} /> : null}
+        {data.map((v, i) => Number.isFinite(v) ? (
+          <rect key={i} x={x(i) - pad} y={y(v) - pad} width={4} height={4} className={toneFill[tone]} />
+        ) : null)}
       </svg>
       <span className="sr-only">{summary}</span>
     </span>

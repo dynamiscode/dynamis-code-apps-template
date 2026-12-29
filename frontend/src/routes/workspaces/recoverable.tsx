@@ -7,13 +7,13 @@ import type { RecoverableWorkspace } from '../../server/private-ui-types'
 import { Button, buttonVariants } from '../../components/ui/button'
 import { createLabels, useLocale, formatDateTimeMedium, type Locale } from '../../lib/locale'
 import { RoutePending } from '../../lib/route-boundaries'
-import { eyebrowClass, headingPageClass, headingSectionClass } from '../../lib/table-classes'
+import { headingPageClass, headingSectionClass } from '../../lib/table-classes'
 
 // DC-X3 pilot: en-first (key/type source); es partial, missing keys fall
 // back to en. Recoverable es is currently complete (22/22), so no key
 // falls back today.
 const LABELS = createLabels({
-  eyebrow: 'Workspaces', title: 'Recover deleted workspaces',
+  title: 'Recover deleted workspaces',
   note: 'Restoration keeps promoted children with their new manager. It may put this workspace over a limit; existing data remains, but later growth can be blocked.',
   back: 'Back to workspaces', empty: 'No deleted workspaces are available for recovery.',
   manager: 'Manager', deadline: 'Recovery deadline',
@@ -29,7 +29,7 @@ const LABELS = createLabels({
   reason_manager_removed: 'The original manager was permanently removed. This workspace cannot be restored elsewhere.',
   reason_manager_unavailable: 'The original manager is temporarily unavailable. Try again when it is available.',
 }, {
-  eyebrow: 'Espacios de trabajo', title: 'Recuperar espacios de trabajo eliminados',
+  title: 'Recuperar espacios de trabajo eliminados',
   note: 'Los espacios secundarios promovidos permanecerán con su nuevo gestor si se restaura este espacio. La restauración puede superar un límite; los datos existentes se conservan, pero el crecimiento posterior puede bloquearse.',
   back: 'Volver a los espacios de trabajo', empty: 'No hay espacios eliminados disponibles para recuperar.',
   manager: 'Gestor', deadline: 'Fecha límite de recuperación',
@@ -136,7 +136,6 @@ function RecoverablePage() {
   return (
     <div className="flex flex-col gap-8">
       <header>
-        <p className={eyebrowClass}>{labels.eyebrow}</p>
         <h1 className={headingPageClass}>{labels.title}</h1>
         <p className="mt-1">{labels.note}</p>
         <Link className={buttonVariants({ variant: 'outline', className: 'mt-4 min-h-11' })} to="/">{labels.back}</Link>

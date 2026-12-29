@@ -18,7 +18,7 @@ import { Radio, RadioGroup } from '../../../../components/ui/radio'
 
 // Legacy currency.settings strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'Currencies', subtitle: 'Workspace setup', back: 'Back to general settings',
+    title: 'Currencies', back: 'Back to general settings',
     intro: 'Choose the currencies available across your workspace.',
     signedOut: 'Sign in to view currency settings.',
 saved: 'Workspace settings saved.',
@@ -38,7 +38,7 @@ saved: 'Workspace settings saved.',
     impact: 'Default for new entries only. Existing amounts keep their currency and precision.',
     unknown: 'Result unknown. Reload and verify the saved currencies before making another change.',
 }, {
-    title: 'Monedas', subtitle: 'Configuración del espacio de trabajo', back: 'Volver a configuración general',
+    title: 'Monedas', back: 'Volver a configuración general',
     intro: 'Elige las monedas disponibles en tu espacio de trabajo.',
     signedOut: 'Inicia sesión para ver la configuración de monedas.',
 saved: 'Configuración del espacio de trabajo guardada.',

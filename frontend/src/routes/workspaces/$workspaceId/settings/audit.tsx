@@ -31,7 +31,6 @@ type AuditTableFeatures = typeof auditTableFeatures
 
 
 const LABELS = withCommonLabels({
-    eyebrow: 'Data & activity',
     title: 'Audit history',
     description: 'Shows up to 100 recent workspace events, including AI actions and approval outcomes. Payment method IDs are shown; conversation text, sensitive arguments, other target IDs, metadata, request details, and source addresses are hidden.',
     time: 'Time (UTC)',
@@ -60,7 +59,6 @@ const LABELS = withCommonLabels({
     unavailable: 'Audit history not available',
     unavailableBody: 'This workspace is not available with your current permissions.',
 }, {
-    eyebrow: 'Datos y actividad',
     title: 'Historial de auditoría',
     description: 'Muestra hasta 100 eventos recientes del espacio de trabajo, incluidas las acciones de IA y las decisiones de aprobación. Se muestran los identificadores de métodos de pago; se ocultan el texto de las conversaciones, los argumentos sensibles, otros identificadores de destino, los metadatos, los detalles de solicitud y las direcciones de origen.',
     time: 'Hora (UTC)',
@@ -279,7 +277,7 @@ function AuditHistoryView({ data, workspaceId, columns: initialColumns }: { data
 
   return (
     <main className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
+      <PageHeader title={labels.title} description={labels.description} />
       {events.length > 0 ? (
         <>
           <p role="status" className="sr-only">{labels.eventsShown.replace('{count}', String(events.length))}</p>

@@ -99,7 +99,6 @@ const LABELS = withCommonLabels({
   addOpenStage: 'Add an open stage',
   addOpenStageBody: 'Engagements need an active Open stage. Add one in Manage stages.',
   emptyTitle: 'No engagements yet',
-  emptyDescription: 'Create engagements to track work for a client.',
   terminologyLink: 'Prefer another word for engagements? Change terminology',
   noMatches: 'No engagements match these filters.',
   rowsPastEnd: 'This page is empty. {total} rows match in total.',
@@ -174,7 +173,6 @@ const LABELS = withCommonLabels({
   addOpenStage: 'Añadir una etapa abierta',
   addOpenStageBody: 'Las gestiones necesitan una etapa abierta activa. Añade una en Gestionar etapas.',
   emptyTitle: 'Aún no hay gestiones',
-  emptyDescription: 'Crea gestiones para dar seguimiento al trabajo de un cliente.',
   terminologyLink: '¿Prefieres otra palabra para las gestiones? Cambia la terminología',
   noMatches: 'No hay gestiones que coincidan con estos filtros.',
   rowsPastEnd: 'Esta página está vacía. Coinciden {total} filas en total.',
@@ -722,7 +720,7 @@ function WorkspaceEngagementsContent() {
               ) : null}
             </section>
           ) : (
-            <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
+            <EmptyState as="section" className="flex flex-col items-center gap-4 px-4 py-6 text-center" title={labels.emptyTitle}>
               {context.canCreate ? (
                 <a className={buttonVariants({ className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openCreate}>
                   <Plus size={16} aria-hidden /> {labels.create}
