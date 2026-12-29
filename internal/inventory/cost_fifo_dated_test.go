@@ -148,6 +148,44 @@ func testDatedFIFO(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		}
 	})
 
+	t.Run("historical source capacity", func(t *testing.T) {
+		entry := newEntry("historical-source", 1)
+		first := record(entry, "historical-source-first", "2020-01-02", 1, 1)
+		if _, err := s.Adjust(ctx, actor, owner.WorkspaceID, entry, AdjustInput{Quantity: 1, EffectiveOn: "2020-02-01", Reason: "count", OperationKey: "historical-source-adjust", ExpectedRevision: 2}); err != nil {
+			t.Fatal(err)
+		}
+		adjustment := testCostSources(t, ctx, s, actor, owner.WorkspaceID, entry, 1)
+		change := CostLotCorrectionInput{Quantity: 1, Sources: adjustment, UnitCost: "1.50", Currency: "USD", Locale: "en", AcquiredOn: "2020-01-02", EffectiveOn: "2020-02-01", Reason: "correct source", Reference: "invoice", OperationKey: "historical-source-correction", Attested: true, ExpectedRevision: 3}
+		if _, err := s.CorrectCostLot(ctx, actor, owner.WorkspaceID, entry, first.ID, change); err != nil {
+			t.Fatal(err)
+		}
+		reuse := CostLotInput{Quantity: 1, Sources: first.Sources, UnitCost: "2.00", Currency: "USD", Locale: "en", AcquiredOn: "2020-01-01", Reason: "invoice", Reference: "invoice", OperationKey: "historical-source-reuse", Attested: true, ExpectedRevision: 4}
+		if _, err := s.RecordCostLot(ctx, actor, owner.WorkspaceID, entry, reuse); !errors.Is(err, ErrConflict) {
+			t.Fatalf("reuse before release: %v", err)
+		}
+		reuse.AcquiredOn = change.EffectiveOn
+		second, err := s.RecordCostLot(ctx, actor, owner.WorkspaceID, entry, reuse)
+		if err != nil {
+			t.Fatalf("reuse on release date: %v", err)
+		}
+		backdated := change
+		backdated.Sources = first.Sources
+		backdated.EffectiveOn = "2020-01-15"
+		backdated.OperationKey = "historical-source-backdated-correction"
+		backdated.ExpectedRevision = 5
+		if _, err := s.CorrectCostLot(ctx, actor, owner.WorkspaceID, entry, first.ID, backdated); !errors.Is(err, ErrConflict) {
+			t.Fatalf("correction conflicting after its effective date: %v", err)
+		}
+		lots, err := fifo(entry, "2020-01-31")
+		if err != nil || len(lots) != 1 || lots[0].ID != first.ID || lots[0].SourceMovementID != first.Sources[0].MovementID || lots[0].UnitCostMinor != 100 {
+			t.Fatalf("FIFO before release: %+v %v", lots, err)
+		}
+		lots, err = fifo(entry, change.EffectiveOn)
+		if err != nil || len(lots) != 2 || lots[0].ID != first.ID || lots[0].SourceMovementID != adjustment[0].MovementID || lots[0].UnitCostMinor != 150 || lots[1].ID != second.ID || lots[1].SourceMovementID != first.Sources[0].MovementID || lots[1].UnitCostMinor != 200 {
+			t.Fatalf("FIFO on release: %+v %v", lots, err)
+		}
+	})
+
 	t.Run("valuation lock serializes correction", func(t *testing.T) {
 		entry := newEntry("locked", 1)
 		lot := record(entry, "locked-lot", "2020-01-02", 1, 1)
