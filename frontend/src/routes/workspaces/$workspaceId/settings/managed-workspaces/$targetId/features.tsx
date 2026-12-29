@@ -133,27 +133,32 @@ function ManagedFeaturesContent({ workspaceId, targetId }: { workspaceId: number
     setPendingFeature(name)
     setError(null)
     setNotice(null)
-    const outcome = await setManagedFeatureRestriction({
-      data: { workspaceId, targetId, feature: name, restricted, revision, csrf },
-    })
-    setPendingFeature(null)
-    if (outcome.context) {
-      setContext(outcome.context)
-      setNotice(labels.saved)
-      return
+    try {
+      const outcome = await setManagedFeatureRestriction({
+        data: { workspaceId, targetId, feature: name, restricted, revision, csrf },
+      })
+      if (outcome.context) {
+        setContext(outcome.context)
+        setNotice(labels.saved)
+        return
+      }
+      // Resync from Go so the next attempt uses current revisions and state.
+      const fresh = await loadManagedFeatures({ data: { workspaceId, targetId } })
+      if (fresh.status === 'ok') setContext(fresh.context)
+      applyProblem({
+        problem: outcome.problem, status: outcome.status,
+        codeMap: {
+          'managed-feature-stale': labels.stale,
+          'managed-feature-unavailable': labels.failed,
+        },
+        fallback: outcome.problem?.detail ?? labels.failed,
+        setError,
+      })
+    } catch {
+      setError(labels.failed)
+    } finally {
+      setPendingFeature(null)
     }
-    // Resync from Go so the next attempt uses current revisions and state.
-    const fresh = await loadManagedFeatures({ data: { workspaceId, targetId } })
-    if (fresh.status === 'ok') setContext(fresh.context)
-    applyProblem({
-      problem: outcome.problem, status: outcome.status,
-      codeMap: {
-        'managed-feature-stale': labels.stale,
-        'managed-feature-unavailable': labels.failed,
-      },
-      fallback: outcome.problem?.detail ?? labels.failed,
-      setError,
-    })
   }
 
   return (

@@ -1025,15 +1025,17 @@
                     "minLength": 1
                   },
                   "durationMinutes": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "nullable": true
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
                   },
                   "prices": {
                     "type": "array",
                     "minItems": 1,
                     "items": {
-                      "$ref": "#/components/schemas/CatalogPrice"
+                      "$ref": "#/components/schemas/CatalogPriceInput"
                     }
                   }
                 }
@@ -1113,9 +1115,11 @@
                     "minLength": 1
                   },
                   "durationMinutes": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "nullable": true
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
                   }
                 }
               }
@@ -1254,7 +1258,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CatalogPrice"
+                "$ref": "#/components/schemas/CatalogPriceInput"
               }
             }
           }
@@ -1320,7 +1324,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CatalogPrice"
+                "$ref": "#/components/schemas/CatalogPriceInput"
               }
             }
           }
@@ -6269,8 +6273,10 @@
                 ],
                 "properties": {
                   "engagementId": {
-                    "type": "string",
-                    "nullable": true
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -6485,7 +6491,11 @@
                     "timeZone": {
                       "type": "string"
                     }
-                  }
+                  },
+                  "required": [
+                    "bookings",
+                    "timeZone"
+                  ]
                 }
               }
             }
@@ -6540,8 +6550,10 @@
                     "format": "date-time"
                   },
                   "engagementId": {
-                    "type": "string",
-                    "nullable": true
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -8974,8 +8986,10 @@
             "type": "string"
           },
           "durationMinutes": {
-            "type": "integer",
-            "nullable": true
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "revision": {
             "type": "integer",
@@ -9015,8 +9029,10 @@
             ]
           },
           "amount": {
-            "type": "string",
-            "nullable": true,
+            "type": [
+              "string",
+              "null"
+            ],
             "pattern": "^[0-9]+(\\.[0-9]+)?$"
           },
           "currency": {
@@ -9029,6 +9045,33 @@
           },
           "eligibility": {
             "type": "string"
+          }
+        }
+      },
+      "CatalogPriceInput": {
+        "$ref": "#/components/schemas/CatalogPrice",
+        "if": {
+          "properties": {
+            "mode": {
+              "const": "fixed"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "amount"
+          ],
+          "properties": {
+            "amount": {
+              "type": "string"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "amount": {
+              "type": "null"
+            }
           }
         }
       },
@@ -11454,8 +11497,6 @@
         "required": [
           "id",
           "resourceId",
-          "entryId",
-          "entryName",
           "start",
           "end",
           "status",
@@ -11486,8 +11527,10 @@
             "type": "string"
           },
           "engagementId": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

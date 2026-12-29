@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 )
@@ -358,8 +359,9 @@ func scimFilter(request *http.Request) (string, string, bool) {
 	if len(values) != 1 || len(values[0]) > 256 {
 		return "", "", false
 	}
-	field, value, ok := parseSCIMEquality(values[0])
-	if !ok {
+	field, literal, ok := splitSCIMEquality(values[0])
+	var value string
+	if !ok || !strings.HasPrefix(literal, `"`) || !utf8.ValidString(literal) || json.Unmarshal([]byte(literal), &value) != nil {
 		return "", "", false
 	}
 	if !strings.EqualFold(field, "userName") && !strings.EqualFold(field, "externalId") {
@@ -368,7 +370,7 @@ func scimFilter(request *http.Request) (string, string, bool) {
 	return map[string]string{"username": "userName", "externalid": "externalId"}[strings.ToLower(field)], value, true
 }
 
-func parseSCIMEquality(filter string) (string, string, bool) {
+func splitSCIMEquality(filter string) (string, string, bool) {
 	filter = strings.TrimSpace(filter)
 	firstSpace := strings.IndexAny(filter, " \t\r\n")
 	if firstSpace <= 0 {
@@ -380,12 +382,7 @@ func parseSCIMEquality(filter string) (string, string, bool) {
 	if secondSpace <= 0 || !strings.EqualFold(remaining[:secondSpace], "eq") {
 		return "", "", false
 	}
-	literal := strings.TrimSpace(remaining[secondSpace:])
-	value, err := strconv.Unquote(literal)
-	if err != nil {
-		return "", "", false
-	}
-	return field, value, true
+	return field, strings.TrimSpace(remaining[secondSpace:]), true
 }
 
 func scimPage(request *http.Request) (int, int, bool) {
@@ -496,8 +493,9 @@ func scimGroupOperations(operations []scimPatchOperation) ([]identity.SCIMGroupO
 				return nil, identity.ErrSCIMInvalid
 			}
 		case op == "remove" && len(path) <= 256 && strings.HasPrefix(strings.ToLower(path), "members[") && strings.HasSuffix(path, "]"):
-			field, value, ok := parseSCIMEquality(path[len("members[") : len(path)-1])
-			if !ok || !strings.EqualFold(field, "value") || len(operation.Value) != 0 {
+			field, literal, ok := splitSCIMEquality(path[len("members[") : len(path)-1])
+			value, err := strconv.Unquote(literal)
+			if !ok || err != nil || !strings.EqualFold(field, "value") || len(operation.Value) != 0 {
 				return nil, identity.ErrSCIMInvalid
 			}
 			members = []scimGroupMember{{Value: value}}

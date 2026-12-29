@@ -79,7 +79,7 @@ func TestFilesSettingsFollowCapabilityTree(t *testing.T) {
 			}
 
 			if nodeErr == nil {
-				script := filepath.Join(destination, "scripts", "generate-settings-manifest.mjs")
+				script := filepath.Join(destination, "frontend", "scripts", "generate-settings-manifest.mjs")
 				cmd := exec.Command(node, script, "--root", destination, "--quiet")
 				if output, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("generate settings manifest: %v\n%s", err, output)

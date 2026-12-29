@@ -21,15 +21,28 @@ limits. It rejects `/_internal/ui/v1`; Go and frontend ports are not published.
 Compose passes `GO_UI_SERVICE_TOKEN` to Go for validation and frontend for
 authorization. Only frontend receives `GO_UI_API_URL`, `PUBLIC_ORIGIN`, and
 `PUBLIC_LIMIT_HMAC_SECRET`. Use unique random values for every environment.
-Plain public HTTP is accepted by default; for optional frontend-direct HTTPS,
-mount a certificate and key and set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to
-their paths with an HTTPS `PUBLIC_ORIGIN`. Limiter storage defaults to bounded
-memory for one frontend instance; multi-instance PostgreSQL deployments set
-`PUBLIC_LIMIT_STORAGE=database`.
+Limiter storage defaults to bounded memory for one frontend instance;
+multi-instance PostgreSQL deployments set `PUBLIC_LIMIT_STORAGE=database`.
 
 Put Go's existing database, storage, authentication, and worker variables in
 optional `.env.go` or set `GO_ENV_FILE` to another environment file. Compose
 passes that file only to Go. Do not put `GO_UI_SERVICE_TOKEN` in it.
+
+Go has no external network access by default. To use an external application
+PostgreSQL server, set `DATABASE_DRIVER=postgres` and `DATABASE_URL` in the Go
+environment file. Use the provider's verified TLS connection settings and allow
+connections from the deployment host in the database firewall. Start with the
+opt-in override:
+
+```sh
+docker compose -f compose.yaml -f compose.egress.yaml up --build -d
+```
+
+The override gives Go outbound network access, not just to PostgreSQL. It does
+not publish Go's port or remove its private connection to the frontend.
+Use the same Compose file list for subsequent commands. For AI deployments,
+also include `-f compose.ai.yaml --profile ai`; the app database is separate
+from Temporal's database.
 
 Compose checks Go database readiness, frontend HTTP readiness, then edge
 readiness before routing traffic. Go readiness is bounded by
@@ -45,14 +58,40 @@ For deployment, build the service images with `Dockerfile.backend`,
 public application entry and reaches Go only over the private network; Go must
 never be published directly. Edge only forwards to the frontend and rejects
 `/_internal/ui/v1`. Set `PUBLIC_ORIGIN` to the exact public origin and
-`HTTP_SECURE=true` on Go. Plain public HTTP is the default accepted exposure;
-optional HTTPS can terminate directly in the frontend through mounted
-certificate/key paths and `NITRO_SSL_CERT`/`NITRO_SSL_KEY`, without a separate
-TLS proxy. Never publish Go or frontend ports directly unless serving the
-frontend as the deliberate public entry with its TLS configuration.
+`HTTP_SECURE=true` on Go. For public HTTPS with bundled Compose, terminate TLS
+at an HTTPS reverse proxy in front of Caddy and preserve the public Host header.
+Caddy uses HTTP to Nitro, so the bundled frontend refuses to start if either
+`NITRO_SSL_CERT` or `NITRO_SSL_KEY` is set. Compose uses the frontend image's
+readiness probe.
+
+For direct Nitro HTTPS, run the frontend image outside the bundled topology.
+Mount a certificate and key, set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to their
+paths, and set `PUBLIC_ORIGIN` to the exact HTTPS origin. Publish only the
+frontend and use HTTPS for readiness (the frontend image's own probe supports
+this). Keep Go private in either topology.
 Inject unique `GO_UI_SERVICE_TOKEN` and `PUBLIC_LIMIT_HMAC_SECRET` values at
 runtime; both are server-only and must not be baked into either image or
 browser assets.
+
+## Set up the first owner
+
+An empty database enables `/setup`. Before exposing the app, put a unique,
+random `BOOTSTRAP_SETUP_TOKEN` in the Go environment file or deployment secret
+store. Generate it with `openssl rand -hex 32`. An unset, empty, or
+whitespace-only token allows the first visitor to claim ownership. Never expose
+an uninitialized app without a token or a temporary ingress restriction that
+admits only the operator.
+
+Open `/setup` over HTTPS (or locally while the edge is bound to loopback) and
+enter the token to create the first owner and workspace. Confirm that you can
+sign in before lifting any temporary access restriction. After setup, remove
+the token and recreate the Go container to clear it from the runtime
+environment. Do not commit the environment file or share the token.
+
+For unattended setup, set `BOOTSTRAP_ADMIN_EMAIL`,
+`BOOTSTRAP_ADMIN_WORKSPACE`, and `BOOTSTRAP_ADMIN_PASSWORD` together in Go's
+environment before first startup. Supply the password from a secret store and
+remove it from the runtime environment after verifying the first sign-in.
 {{if .AI}}
 ## Run the optional AI profile
 

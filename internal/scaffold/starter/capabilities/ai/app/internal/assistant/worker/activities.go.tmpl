@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"{{.Module}}/internal/assistant"
 	"{{.Module}}/internal/assistant/provider"
 	"go.temporal.io/sdk/activity"
 )
@@ -19,30 +20,52 @@ import (
 // user to explicitly resume from a fresh session.
 type DelegationStore struct {
 	mu     sync.Mutex
-	values map[int64]string
+	values map[int64]*cachedDelegation
+}
+
+type cachedDelegation struct {
+	secret string
+	timer  *time.Timer
 }
 
 func NewDelegationStore() *DelegationStore {
-	return &DelegationStore{values: make(map[int64]string)}
+	return &DelegationStore{values: make(map[int64]*cachedDelegation)}
 }
 
 func (s *DelegationStore) Set(runID int64, secret string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.values[runID] = secret
+	if old := s.values[runID]; old != nil {
+		old.timer.Stop()
+	}
+	entry := &cachedDelegation{secret: secret}
+	// An ambiguous Temporal start can still run; keep the secret for its full backend lifetime.
+	entry.timer = time.AfterFunc(assistant.DelegationMaxLifetime, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.values[runID] == entry {
+			delete(s.values, runID)
+		}
+	})
+	s.values[runID] = entry
 }
 
 func (s *DelegationStore) Get(runID int64) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	value, ok := s.values[runID]
-	return value, ok
+	if value := s.values[runID]; value != nil {
+		return value.secret, true
+	}
+	return "", false
 }
 
 func (s *DelegationStore) Delete(runID int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.values, runID)
+	if value := s.values[runID]; value != nil {
+		value.timer.Stop()
+		delete(s.values, runID)
+	}
 }
 
 // ToolCallHandler executes one complete, validated tool call through the

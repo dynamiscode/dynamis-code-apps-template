@@ -838,6 +838,18 @@ func parseOptionalReminderTime(value sql.NullString) *time.Time {
 	return &parsed
 }
 
+func reminderDispatchNeedsReconciliation(status string, firstAttempt sql.NullString, now time.Time) bool {
+	switch status {
+	case "reconciliation":
+		return true
+	case "unknown", "dispatching", "failed":
+		first := parseOptionalReminderTime(firstAttempt)
+		return first != nil && !now.Before(first.Add(receivableReminderRetryWindow))
+	default:
+		return false
+	}
+}
+
 func (s *Service) receivableReminderViewTx(ctx context.Context, tx *sql.Tx, actor identity.Principal, workspace identity.WorkspaceID, receivableID ReceivableID, canManage bool) (ReceivableReminderView, error) {
 	view := ReceivableReminderView{ReceivableID: receivableID.String()}
 	location, _, _, err := s.workspaceReminderContextTx(ctx, tx, workspace)
@@ -911,17 +923,11 @@ func (s *Service) receivableReminderViewTx(ctx context.Context, tx *sql.Tx, acto
 			if info.LastError != "" && view.Reason == "" {
 				view.Reason = info.LastError
 			}
-			if info.Status == "reconciliation" {
-				view.ReconciliationRequired = true
+			view.ReconciliationRequired = reminderDispatchNeedsReconciliation(info.Status, info.FirstAttempt, now)
+			if view.ReconciliationRequired {
 				view.Status = ReceivableReminderStatusUnknown
-				if view.Reason == "" {
+				if info.Status == "reconciliation" && view.Reason == "" {
 					view.Reason = "reconciliation-required"
-				}
-			} else if info.Status == "unknown" || info.Status == "dispatching" {
-				first := parseOptionalReminderTime(info.FirstAttempt)
-				if first != nil && !now.Before(first.Add(receivableReminderRetryWindow)) {
-					view.ReconciliationRequired = true
-					view.Status = ReceivableReminderStatusUnknown
 				}
 			}
 		} else if !errors.Is(err, sql.ErrNoRows) {
@@ -1359,22 +1365,16 @@ func (s *Service) ReconcileReceivableReminder(ctx context.Context, actor identit
 	if !row.DispatchID.Valid {
 		return ReceivableReminderView{}, ErrConflict
 	}
-	var dispatchStatus, firstAttempt string
-	var reconciliationDue bool
-	err = tx.QueryRowContext(ctx, `SELECT status, COALESCE(first_attempt_at,'') FROM client_email_dispatches WHERE workspace_id=$1 AND id=$2`, workspace, row.DispatchID.Int64).Scan(&dispatchStatus, &firstAttempt)
+	var dispatchStatus string
+	var firstAttempt sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT status, first_attempt_at FROM client_email_dispatches WHERE workspace_id=$1 AND id=$2`, workspace, row.DispatchID.Int64).Scan(&dispatchStatus, &firstAttempt)
 	if err != nil {
 		return ReceivableReminderView{}, err
 	}
-	if dispatchStatus == "reconciliation" {
-		reconciliationDue = true
-	} else if dispatchStatus == "unknown" || dispatchStatus == "dispatching" || dispatchStatus == "failed" {
-		first, parseErr := time.Parse(time.RFC3339Nano, firstAttempt)
-		reconciliationDue = parseErr == nil && !s.currentTime().Before(first.Add(receivableReminderRetryWindow))
-	}
-	if !reconciliationDue {
+	now := s.currentTime()
+	if !reminderDispatchNeedsReconciliation(dispatchStatus, firstAttempt, now) {
 		return ReceivableReminderView{}, ErrConflict
 	}
-	now := s.currentTime()
 	nowText := now.Format(time.RFC3339Nano)
 	result, err := tx.ExecContext(ctx, `UPDATE client_email_dispatches SET status='canceled', last_error='reconciled-not-sent', updated_at=$1, completed_at=$2 WHERE workspace_id=$3 AND id=$4 AND status IN ('reconciliation','unknown','dispatching','failed')`, nowText, nowText, workspace, row.DispatchID.Int64)
 	if err != nil {

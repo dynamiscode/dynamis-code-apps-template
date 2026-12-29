@@ -21,6 +21,7 @@ concurrency:
 jobs:
   fast:
     needs: changes
+    if: needs.changes.result == 'success' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.go != 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +50,7 @@ jobs:
 
   go:
     if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
-    needs: [changes, go-lint, go-test, go-build, go-checks, go-race, postgres]
+    needs: [changes, go-lint, go-test, go-checks, go-race, postgres]
     runs-on: ubuntu-24.04
     steps:
       - name: Validate pull request title
@@ -60,8 +61,11 @@ jobs:
       - name: Require Go verification
         run: |
           test '${{ needs.go-lint.result }}' = success
-          test '${{ needs.go-test.result }}' = success
-          test '${{ needs.go-build.result }}' = success
+          if [ '${{ needs.changes.outputs.full }}' = true ] || [ '${{ needs.changes.outputs.web }}' = true ]; then
+            test '${{ needs.go-test.result }}' = success
+          else
+            test '${{ needs.go-test.result }}' = skipped
+          fi
           test '${{ needs.go-checks.result }}' = success
           test '${{ needs.go-race.result }}' = success
           test '${{ needs.postgres.result }}' = success
@@ -84,10 +88,12 @@ jobs:
       - name: Install frontend dependencies
         run: make frontend-deps
       - run: make lint
+      - run: make build
 
   go-test:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
+    # Frontend unit tests are only needed on full runs or PRs that touch both Go and web.
+    if: needs.changes.outputs.full == 'true' || (needs.changes.outputs.web == 'true' && needs.changes.outputs.go == 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,20 +117,9 @@ jobs:
       - name: Install frontend dependencies
         run: cd frontend && npm ci
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
-      - run: make test-unit test-go
-
-  go-build:
-    needs: [changes]
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - run: make build
+        run: cd frontend && npx playwright install chromium
+      # The race shards run every package; plain go test would repeat the suite.
+      - run: make test-unit
 
   go-checks:
     needs: [changes]
@@ -220,8 +215,6 @@ jobs:
             mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe bash -se <<'SCRIPT'
           set -euo pipefail
           npm ci
-          npm run build-storybook
-          npx playwright install --with-deps chromium
           setsid npm run storybook > /tmp/storybook.log 2>&1 &
           server=$!
           cleanup() {
@@ -406,7 +399,7 @@ jobs:
         run: |
           set -euo pipefail
           go list -f '{{.ImportPath}} {{len .TestGoFiles}} {{len .XTestGoFiles}}' ./... > "$RUNNER_TEMP/packages"
-          sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards"
+          sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards" scripts/postgres-shard-weights.tsv
           mapfile -t packages < "$RUNNER_TEMP/shards/$SHARD"
           go test -race -json -timeout 60m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
           sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl" "$RUNNER_TEMP/shards/$SHARD"
@@ -476,10 +469,6 @@ jobs:
     needs: changes
     if: needs.changes.outputs.full == 'true' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [accessibility-smoke, webmcp-smoke, starter-webmcp-smoke]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -496,23 +485,19 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
+        run: cd frontend && npx playwright install chromium
       - name: Build browser smoke binaries
-        if: matrix.target != 'starter-webmcp-smoke'
         run: |
           mkdir -p "$RUNNER_TEMP/browser-smoke-bin"
           go build -o "$RUNNER_TEMP/browser-smoke-bin/" ./cmd/server ./cmd/bootstrap-admin ./cmd/webmcpfixture
       - run: make accessibility-smoke
-        if: matrix.target == 'accessibility-smoke'
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
       - run: make webmcp-smoke
-        if: matrix.target == 'webmcp-smoke'
         env:
           BROWSER_SMOKE_BIN_DIR: ${{ runner.temp }}/browser-smoke-bin
           WEBMCP_REQUIRE_NATIVE: "1"
-      - run: make "${{ matrix.target }}"
-        if: matrix.target == 'starter-webmcp-smoke'
+      - run: make starter-webmcp-smoke
 
   browser-regression:
     needs: changes
@@ -554,12 +539,9 @@ jobs:
             pattern: '^(SSR (supplier read only and denied generated-finance|obligations cutoff report drill-through and states root|finance and inventory reports CSV parity generated-(finance|inventory)|comparison recognized results, cash flow and return states (root|generated-finance)|overdue receivable reminder settings, status and read-only states generated-finance)|cash closing preserves account and period (root|generated-finance))$'
           - name: platform
             target: ssr-regression-platform.test.mjs
-          - name: reconciliation
-            target: ssr-reconciliation-safety.test.mjs
-          - name: stripe-exceptions
-            target: ssr-stripe-exceptions.test.mjs
-          - name: assistant
-            target: assistant-notes.integration.test.mjs
+          - name: compact
+            target: ""
+            pattern: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -574,24 +556,27 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        if: matrix.name == 'assistant'
+        if: matrix.name == 'compact'
         with:
           bun-version: 1.4.5
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
-        run: cd frontend && npx playwright install --with-deps chromium
+        run: cd frontend && npx playwright install chromium
       - name: Run pattern browser regression shard
         if: matrix.pattern != ''
         env:
           TEST_PATTERN: ${{ matrix.pattern }}
         run: cd frontend && node --test --test-concurrency=1 --test-name-pattern="$TEST_PATTERN" "${{ matrix.target }}"
       - name: Run browser regression shard
-        if: matrix.name != 'assistant' && matrix.pattern == ''
+        if: matrix.name != 'compact' && matrix.pattern == '' && matrix.target != ''
         run: make browser-regression-file FILE="${{ matrix.target }}"
-      - name: Run assistant notes browser regression
-        if: matrix.name == 'assistant'
-        run: make browser-regression-assistant
+      - name: Run compact browser regression shards
+        if: matrix.name == 'compact'
+        run: |
+          make browser-regression-file FILE=ssr-reconciliation-safety.test.mjs
+          make browser-regression-file FILE=ssr-stripe-exceptions.test.mjs
+          make browser-regression-assistant
 
   source-vulnerabilities:
     needs: [changes]

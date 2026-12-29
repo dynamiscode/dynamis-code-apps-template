@@ -128,7 +128,7 @@ function streamComponent(element) {
   const stream = renderToPipeableStream(element, {
     onShellReady() { stream.pipe(out) },
     onError(error) { errors.push(String(error)) },
-    onShellError(error) { reject(error) },
+    onShellError(error) { out.destroy(error) },
   })
   return { done, getHtml: () => html, errors }
 }

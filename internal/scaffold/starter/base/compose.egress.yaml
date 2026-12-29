@@ -1,0 +1,7 @@
+services:
+  go:
+    networks:
+      - go-outbound
+
+networks:
+  go-outbound: {}

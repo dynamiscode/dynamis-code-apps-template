@@ -275,7 +275,6 @@ test("PR CI runs fast checks by default and gates heavy jobs on automatic path t
     "go": /needs\.changes\.outputs\.go == 'true'/,
     "go-lint": /needs\.changes\.outputs\.go == 'true'/,
     "go-test": /needs\.changes\.outputs\.go == 'true'/,
-    "go-build": /needs\.changes\.outputs\.go == 'true'/,
     "go-checks": /needs\.changes\.outputs\.checks == 'true'/,
     "scaffold-smoke": /needs\.changes\.outputs\.scaffold == 'true'/,
     "storybook": /needs\.changes\.outputs\.web == 'true'/,

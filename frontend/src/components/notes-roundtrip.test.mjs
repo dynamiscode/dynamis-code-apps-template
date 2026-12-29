@@ -1,6 +1,18 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { EngagementNotesDisplay } from './engagement-notes.tsx'
 import { prefixNotesLines, wrapNotesSelection } from './notes-source.ts'
+
+test('notes display renders only paired bare underline markers as HTML', () => {
+  const notes = 'An <u>**important** note</u>, `<u>example</u>`, <u title="literal">other</u>, <b>literal</b>, and <u>unclosed.'
+  const html = renderToStaticMarkup(createElement(EngagementNotesDisplay, { notes }))
+  assert.match(html, /<u><strong>important<\/strong> note<\/u>/)
+  assert.match(html, /<code>&lt;u&gt;example&lt;\/u&gt;<\/code>/)
+  assert.match(html, /&lt;u title=&quot;literal&quot;&gt;other&lt;\/u&gt;/)
+  assert.match(html, /&lt;b&gt;literal&lt;\/b&gt;, and &lt;u&gt;unclosed/)
+})
 
 test('edit helpers: wrap and unwrap selections', () => {
   assert.deepEqual(wrapNotesSelection('hello world', 6, 11, '**', '**'), { value: 'hello **world**', start: 8, end: 13 })

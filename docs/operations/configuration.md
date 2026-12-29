@@ -310,8 +310,10 @@ PostgreSQL. It calls the private `POST /_internal/ui/v1/public/limits/consume`
 endpoint with the shared service credential over private networking. Memory
 storage is bounded and supported for one frontend instance only; SQLite
 deployments remain single-instance. Plain public HTTP is the default accepted
-VPS exposure; `NITRO_SSL_CERT` and `NITRO_SSL_KEY` make the frontend terminate
-HTTPS directly. `PUBLIC_ORIGIN` must use the exact public scheme and origin.
+VPS exposure. Use `NITRO_SSL_CERT` and `NITRO_SSL_KEY` only in a standalone
+frontend deployment with HTTPS readiness, not in generated Compose with
+Caddy's HTTP upstream. `PUBLIC_ORIGIN` must use the exact public scheme and
+origin.
 
 OTLP exporter authentication headers use the standard
 `OTEL_EXPORTER_OTLP_HEADERS` deployment secret. The endpoint is a base URL;

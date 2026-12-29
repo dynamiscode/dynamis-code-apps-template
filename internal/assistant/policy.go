@@ -1008,10 +1008,11 @@ func (s *Service) ReconcilePolicyTx(ctx context.Context, tx *sql.Tx, workspaceID
 		if reason == "" {
 			var runStatus string
 			err := s.queryRow(ctx, tx, `SELECT status FROM ai_runs WHERE id = ? AND workspace_id = ?`, item.runID, workspaceID).Scan(&runStatus)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
 			if errors.Is(err, sql.ErrNoRows) || !activeRunStatuses[runStatus] {
 				reason = PolicyReasonModelChanged
-			} else if err != nil {
-				return nil, err
 			}
 		}
 		if reason == "" {

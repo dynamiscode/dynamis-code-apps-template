@@ -42,19 +42,22 @@ ssr_port=$1
 
 go build -o "$work/scaffold" ./cmd/scaffold
 common="-name Ledger -module example.com/acme/ledger -repository https://github.com/acme/ledger -security-url https://github.com/acme/ledger/security/advisories/new -maintainer @acme/platform -source https://github.com/dynamiscode/dynamis-code-apps-template -version 0.1.0 -commit 0123456789abcdef0123456789abcdef01234567"
-generate() {
-  # shellcheck disable=SC2086
-  "$work/scaffold" -output "$1" $common -capabilities "$2"
-}
 
-generate "$work/minimal" Core,Identity
-generate "$work/files-only" Core,Identity,Files
-generate "$work/catalog-only" Core,Identity,Catalog
-generate "$work/agent-only" Core,Identity,Agent
-generate "$work/agent-clients" Core,Identity,Agent,Clients
-generate "$work/clients-catalog" Core,Identity,Agent,Clients,Catalog
-generate "$work/transactions" Core,Identity,Agent,Clients,Transactions
-generate "$work/full" Core,Identity,Agent,Files,Clients,Catalog,Transactions
+# Generate and verify capability variants in parallel on the runner's 4 cores.
+printf '%s\n' \
+  'minimal Core,Identity' \
+  'files-only Core,Identity,Files' \
+  'catalog-only Core,Identity,Catalog' \
+  'agent-only Core,Identity,Agent' \
+  'agent-clients Core,Identity,Agent,Clients' \
+  'clients-catalog Core,Identity,Agent,Clients,Catalog' \
+  'transactions Core,Identity,Agent,Clients,Transactions' \
+  'full Core,Identity,Agent,Files,Clients,Catalog,Transactions' |
+  SCAFFOLD="$work/scaffold" OUTPUT="$work" COMMON="$common" xargs -P 4 -n 2 sh -c '
+    set -eu
+    # shellcheck disable=SC2086
+    "$SCAFFOLD" -output "$OUTPUT/$1" $COMMON -capabilities "$2"
+  ' sh
 
 for adapter in clients transactions; do
   test ! -e "$work/agent-only/internal/appmodules/agent/$adapter.go"
@@ -88,14 +91,14 @@ do
 done
 
 # Strip variant directory paths so Go can reuse unchanged builds and tests.
-for app in minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full; do
-  (
-    cd "$work/$app"
+printf '%s\n' minimal files-only catalog-only agent-only agent-clients clients-catalog transactions full |
+  WORK="$work" xargs -P 4 -n 1 sh -c '
+    set -eu
+    cd "$WORK/$1"
     go build -trimpath ./cmd/...
     go test -trimpath ./internal/...
-    go build -trimpath -o "$work/$app-server" ./cmd/server
-  )
-done
+    go build -trimpath -o "$WORK/$1-server" ./cmd/server
+  ' sh
 
 start_go() {
   app=$1
@@ -189,14 +192,14 @@ go_pid=
 
 start_go catalog-only "$catalog_only_port"
 grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/catalog-only-openapi.json"
-grep -q 'listSchedulingBookings' "$work/catalog-only-openapi.json"
 if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/catalog-only-openapi.json" ||
-  grep -q 'setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
+  grep -qE 'listSchedulingBookings|setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
   echo "Catalog-only app exposes Clients or composite scheduling routes" >&2
   exit 1
 fi
 expect_route_status catalog-only "$catalog_only_port" PATCH "/api/v1/workspaces/test-workspace/catalog" 405
 expect_route_status catalog-only "$catalog_only_port" PATCH "/api/v1/workspaces/test-workspace/clients" 404
+expect_route_status catalog-only "$catalog_only_port" POST "/api/v1/workspaces/test-workspace/scheduling/resources/test-resource/bookings" 404
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
@@ -206,6 +209,7 @@ grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/clients-catalog-opena
 grep -q 'listSchedulingBookings' "$work/clients-catalog-openapi.json"
 grep -q 'setSchedulingEngagement' "$work/clients-catalog-openapi.json"
 expect_route_status clients-catalog "$clients_catalog_port" PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status clients-catalog "$clients_catalog_port" POST "/api/v1/workspaces/test-workspace/scheduling/resources/test-resource/bookings" 401
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
@@ -287,8 +291,7 @@ for attempt in $(seq 1 40); do
 done
 test -s "$work/api-port"
 # Keep npm ci and Vite output away from concurrent checkout checks.
-mkdir -p "$work/ssr/scripts"
-cp scripts/generate-settings-manifest.mjs "$work/ssr/scripts/"
+mkdir -p "$work/ssr"
 tar -cf "$work/frontend.tar" --exclude=node_modules --exclude=.output --exclude=dist --exclude=.env --exclude='.env.*' frontend
 tar -xf "$work/frontend.tar" -C "$work/ssr"
 (cd "$work/ssr/frontend" && npm ci && npm run build)

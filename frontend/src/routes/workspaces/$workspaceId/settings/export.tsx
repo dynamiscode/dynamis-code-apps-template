@@ -101,6 +101,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
   ]
   const [downloadError, setDownloadError] = useState<string | null>(exportError === 'limit' ? labels.exportLimit : null)
   const [downloading, setDownloading] = useState(false)
+  const downloadInFlight = useRef(false)
   const errorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => { if (downloadError) errorRef.current?.focus() }, [downloadError])
@@ -132,6 +133,8 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
 
   async function onDownload(event: MouseEvent<HTMLAnchorElement>) {
     event.preventDefault()
+    if (downloadInFlight.current) return
+    downloadInFlight.current = true
     setDownloadError(null)
     setDownloading(true)
     try {
@@ -152,6 +155,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
     } catch {
       setDownloadError(labels.downloadFailed)
     } finally {
+      downloadInFlight.current = false
       setDownloading(false)
     }
   }

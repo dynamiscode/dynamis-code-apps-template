@@ -595,13 +595,20 @@ func TestRestoreReplayPendingCancellationStaysHiddenAndReconciles(t *testing.T) 
 		WithRestoreReplay(true, "restore-token-2"),
 	)
 	restored.settings.SetPolicyEffects(gated)
+	var requestedAt sql.NullString
+	if err := restored.db.QueryRow(`SELECT deletion_requested_at FROM ai_conversations WHERE id = ?`, seedConv).Scan(&requestedAt); err != nil || requestedAt.Valid {
+		t.Fatalf("before replay deletion_requested_at = %+v, %v", requestedAt, err)
+	}
 	replayed, err := gated.ReplayTombstones(ctx, "restore-token-2", export.Tombstones)
 	if err != nil || replayed.Applied != 1 || replayed.Pending != 1 || replayed.Deleted != 0 || !replayed.ReplayProven {
 		t.Fatalf("pending replay = %+v, %v", replayed, err)
 	}
 	var state string
-	if err := restored.db.QueryRow(`SELECT deletion_state FROM ai_conversations WHERE id = ?`, seedConv).Scan(&state); err != nil || state != DeletionStatePending {
+	if err := restored.db.QueryRow(`SELECT deletion_state, deletion_requested_at FROM ai_conversations WHERE id = ?`, seedConv).Scan(&state, &requestedAt); err != nil || state != DeletionStatePending {
 		t.Fatalf("restored pending state = %q, %v", state, err)
+	}
+	if !requestedAt.Valid || requestedAt.String != export.Tombstones[0].RequestedAt {
+		t.Fatalf("replayed deletion_requested_at = %+v, want %q", requestedAt, export.Tombstones[0].RequestedAt)
 	}
 	exportedID := export.Tombstones[0].DeletionID
 	if id, reason, tombstoneState := tombstoneFor(t, restored, seedConv); id != exportedID || reason != DeletionReasonUser || tombstoneState != TombstoneStatePending {

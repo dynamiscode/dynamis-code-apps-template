@@ -241,7 +241,8 @@ func (s *Service) SetManagedFeatureRestrictionIfRevision(ctx context.Context, ac
 	if _, err := s.exec(ctx, tx, `INSERT INTO managed_feature_revisions (workspace_id, feature, revision) VALUES (?, ?, 0) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature); err != nil {
 		return err
 	}
-	result, err := s.exec(ctx, tx, `UPDATE managed_feature_revisions SET revision = revision + 1 WHERE workspace_id = ? AND feature = ? AND revision = ?`, target, feature, revision)
+	// Lock the matching revision without incrementing it; the writer advances it.
+	result, err := s.exec(ctx, tx, `UPDATE managed_feature_revisions SET revision = revision WHERE workspace_id = ? AND feature = ? AND revision = ?`, target, feature, revision)
 	if err != nil {
 		return err
 	}
@@ -284,14 +285,25 @@ func (s *Service) setManagedFeatureRestrictionAuthorizedInTx(ctx context.Context
 	if parent != actor.WorkspaceID {
 		return ErrForbidden
 	}
+	var result sql.Result
 	var err error
 	if restricted {
-		_, err = s.exec(ctx, tx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, ?) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature)
+		result, err = s.exec(ctx, tx, `INSERT INTO managed_feature_restrictions (workspace_id, feature) VALUES (?, ?) ON CONFLICT (workspace_id, feature) DO NOTHING`, target, feature)
 	} else {
-		_, err = s.exec(ctx, tx, `DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = ?`, target, feature)
+		result, err = s.exec(ctx, tx, `DELETE FROM managed_feature_restrictions WHERE workspace_id = ? AND feature = ?`, target, feature)
 	}
 	if err != nil {
 		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	// Database triggers advance revisions on row changes. Advance no-op writes here.
+	if changed == 0 {
+		if _, err := s.exec(ctx, tx, `INSERT INTO managed_feature_revisions (workspace_id, feature, revision) VALUES (?, ?, 1) ON CONFLICT (workspace_id, feature) DO UPDATE SET revision = managed_feature_revisions.revision + 1`, target, feature); err != nil {
+			return err
+		}
 	}
 	if err := s.audit(ctx, tx, AuditEvent{EventType: "managed_workspace.feature_restriction", ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace", TargetKey: int64(target), Action: "managed_workspace.feature_restriction", Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"feature": feature, "restricted": restricted}), CreatedAt: s.now().UTC()}); err != nil {
 		return err

@@ -643,6 +643,116 @@ func TestDispatchFailureStatesRemainHonestAndUnknownHoldsOutcome(t *testing.T) {
 	})
 }
 
+func TestResumeDispatchFailureUpdatesRun(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	convKey, runKey, req := createRunConversation(t, f, "Pause and resume", "resume-dispatch-failure")
+	f.now = f.now.Add(16 * time.Minute)
+	if _, err := f.service.VerifyDelegation(ctx, delegationRequest(req, OperationRunContext)); !errors.Is(err, ErrDelegationExpired) {
+		t.Fatalf("expired delegation: %v", err)
+	}
+	fresh, err := f.auth.CreateSession(ctx, f.boot.UserID, "local", "", time.Hour, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.dispatcher.err = &DispatchError{Code: "dispatch_unknown", Ambiguous: true}
+	view, err := f.service.ResumeRun(ctx, f.owner, fresh.Session, f.boot.WorkspaceID, convKey, runKey, identity.AuditContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Run.Status != RunStatusOutcomeUnknown || view.Run.DispatchState != DispatchUnknown || view.Run.BudgetState != BudgetHeld {
+		t.Fatalf("resumed run = %+v", view.Run)
+	}
+}
+
+func TestLateDispatchResultsLeaveNewResumePending(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"success", nil},
+		{"ambiguous", &DispatchError{Code: "dispatch_unknown", Ambiguous: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t)
+			started := make(chan DispatchRequest, 1)
+			release := make(chan struct{})
+			sent := make(chan error, 1)
+			defer func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			}()
+			f.dispatcher.on = func(_ context.Context, req DispatchRequest) error {
+				started <- req
+				<-release
+				return tc.err
+			}
+			go func() {
+				_, err := f.service.SendMessage(ctx, f.owner, f.session, f.boot.WorkspaceID, 0, SendInput{
+					Content: "Pause while dispatching", ClientRequestID: "late-dispatch",
+				}, identity.AuditContext{})
+				sent <- err
+			}()
+			var first DispatchRequest
+			select {
+			case first = <-started:
+			case err := <-sent:
+				t.Fatalf("send did not dispatch: %v", err)
+			}
+			f.now = f.now.Add(16 * time.Minute)
+			if _, err := f.service.VerifyDelegation(ctx, delegationRequest(first, OperationRunContext)); !errors.Is(err, ErrDelegationExpired) {
+				t.Fatalf("expired delegation: %v", err)
+			}
+			fresh, err := f.auth.CreateSession(ctx, f.boot.UserID, "local", "", time.Hour, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.dispatcher.on = func(_ context.Context, req DispatchRequest) error {
+				close(release)
+				if err := <-sent; err != nil {
+					t.Fatal(err)
+				}
+				view, err := f.service.GetConversation(ctx, f.owner, req.WorkspaceID, req.ConversationID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if view.Run.Status != RunStatusReconnecting || view.Run.DispatchState != DispatchPending ||
+					view.Messages[len(view.Messages)-1].Status != "generating" {
+					t.Fatalf("late result changed pending resume: run=%+v, messages=%+v", view.Run, view.Messages)
+				}
+				if _, err := f.service.VerifyDelegation(ctx, delegationRequest(req, OperationRunContext)); err != nil {
+					t.Fatalf("late result revoked resumed delegation: %v", err)
+				}
+				return nil
+			}
+			resumed, err := f.service.ResumeRun(ctx, f.owner, fresh.Session, first.WorkspaceID, first.ConversationID, first.RunID, identity.AuditContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resumed.Run.DispatchState != DispatchDispatched {
+				t.Fatalf("resume dispatch state = %s", resumed.Run.DispatchState)
+			}
+		})
+	}
+}
+
+func TestConversationViewPreservesQueryError(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	convKey, _, _ := createRunConversation(t, f, "Read conversation", "conversation-query-error")
+	if _, err := f.db.Exec(`ALTER TABLE ai_conversations RENAME COLUMN title TO unavailable_title`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.service.GetConversation(ctx, f.owner, f.boot.WorkspaceID, convKey)
+	if err == nil || errors.Is(err, ErrConversationNotFound) {
+		t.Fatalf("conversation query error = %v", err)
+	}
+}
+
 func TestActivationGateClosedAndCrossWorkspaceIsolation(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

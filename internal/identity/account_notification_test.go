@@ -249,6 +249,27 @@ func TestEmailVerificationAndPasswordResetAreSingleUse(t *testing.T) {
 	assertDatabaseDoesNotContain(t, db, reset.Secret)
 }
 
+func TestNotificationPreferencesReturnIteratorError(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	owner := bootstrapOwner(t, service)
+	for _, key := range []string{"a", "z"} {
+		if err := service.SetNotificationPreference(ctx, owner.UserID, key, true, AuditContext{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The first row is valid; evaluating the second row fails during iteration.
+	if _, err := db.Exec(`ALTER TABLE user_notification_preferences RENAME TO actual_preferences;
+		CREATE VIEW user_notification_preferences AS SELECT user_id, notification_type,
+			CASE WHEN notification_type = 'z' THEN abs(-9223372036854775808) ELSE enabled END AS enabled
+		FROM actual_preferences`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := service.GetNotificationPreferences(ctx, owner.UserID, 0); err == nil || got != nil {
+		t.Fatalf("preferences = %v, %v; want iterator error without partial results", got, err)
+	}
+}
+
 func TestNotificationsHonorUserAndWorkspacePreferences(t *testing.T) {
 	service, _ := newTestService(t)
 	ctx := context.Background()
@@ -262,7 +283,7 @@ func TestNotificationsHonorUserAndWorkspacePreferences(t *testing.T) {
 	if err != nil || created.ID == 0 {
 		t.Fatalf("CreateNotification() = %+v, %v", created, err)
 	}
-	if err := service.SetNotificationPreference(ctx, owner.UserID, "system", false, AuditContext{}); err != nil {
+	if err := service.SetNotificationPreference(ctx, owner.UserID, " system\t", false, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	suppressed, err := service.CreateNotification(ctx, Principal{AuthMethod: "system"}, NotificationInput{
@@ -274,7 +295,7 @@ func TestNotificationsHonorUserAndWorkspacePreferences(t *testing.T) {
 	if err := service.SetNotificationPreference(ctx, owner.UserID, "system", true, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.SetWorkspaceNotificationPreference(ctx, ownerPrincipal, "system", false, AuditContext{}); err != nil {
+	if err := service.SetWorkspaceNotificationPreference(ctx, ownerPrincipal, " system\t", false, AuditContext{}); err != nil {
 		t.Fatal(err)
 	}
 	suppressed, err = service.CreateNotification(ctx, Principal{AuthMethod: "system"}, NotificationInput{

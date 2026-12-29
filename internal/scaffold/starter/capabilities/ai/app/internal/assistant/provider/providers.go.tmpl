@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -529,6 +530,7 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 					Thought          bool   `json:"thought"`
 					ThoughtSignature string `json:"thoughtSignature"`
 					FunctionCall     *struct {
+						ID   string          `json:"id"`
 						Name string          `json:"name"`
 						Args json.RawMessage `json:"args"`
 					} `json:"functionCall"`
@@ -546,7 +548,8 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 	}
 	stop := "completed"
 	thinking := make([]ThinkingBlock, 0)
-	for _, part := range parsed.Candidates[0].Content.Parts {
+	var fallbackPrefix string
+	for i, part := range parsed.Candidates[0].Content.Parts {
 		if part.Thought {
 			if part.Text != "" {
 				if err := emit(Event{Type: "thinking_delta", Delta: part.Text}); err != nil {
@@ -568,7 +571,13 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 			if args == "" {
 				args = "{}"
 			}
-			id := part.FunctionCall.Name + "-" + sortedArgsHash(args)
+			id := part.FunctionCall.ID
+			if id == "" {
+				if fallbackPrefix == "" {
+					fallbackPrefix = fmt.Sprintf("gemini-%x", sha256.Sum256(encoded))
+				}
+				id = fmt.Sprintf("%s-%d", fallbackPrefix, i)
+			}
 			if err := emit(Event{Type: "tool_call", ToolCall: &ToolCall{CallID: id, Name: part.FunctionCall.Name, Arguments: args, Signature: part.ThoughtSignature}}); err != nil {
 				return Result{}, err
 			}
@@ -578,15 +587,6 @@ func (g *Gemini) Stream(ctx context.Context, request Request, emit func(Event) e
 		InputTokens: parsed.UsageMetadata.PromptTokenCount, OutputTokens: parsed.UsageMetadata.CandidatesTokenCount,
 		ReasoningTokens: parsed.UsageMetadata.ThoughtsTokenCount,
 	}, Thinking: thinking}, nil
-}
-
-func sortedArgsHash(args string) string {
-	var value any
-	if json.Unmarshal([]byte(args), &value) != nil {
-		return "call"
-	}
-	encoded, _ := json.Marshal(value)
-	return fmt.Sprintf("%x", encoded)[:12]
 }
 
 // Bedrock implements AWS Bedrock Converse API with SigV4 signing.

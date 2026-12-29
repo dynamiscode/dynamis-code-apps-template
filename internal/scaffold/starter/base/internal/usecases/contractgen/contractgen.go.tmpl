@@ -384,7 +384,7 @@ export interface PrivateUIRouteContract {
   method: string;
   path: string;
   successStatus: number;
-  permissions: readonly string[];
+  permissions: readonly string[] | null;
   risk: "read" | "write";
   classification: {
     class: string;

@@ -49,7 +49,7 @@ export function assistantDeletionDialogCopy(
 ): { body: string; behavior: string; storageNote: string } {
   const copy = assistantRetentionCopy(locale)
   return {
-    body: pending ? copy.deletePendingBody : copy.deleteBody.replace('{title}', title),
+    body: pending ? copy.deletePendingBody : copy.deleteBody.replace('{title}', () => title),
     behavior: activeRun ? copy.deleteActiveRun : copy.deleteInactiveRun,
     storageNote: copy.deleteStorageNote,
   }

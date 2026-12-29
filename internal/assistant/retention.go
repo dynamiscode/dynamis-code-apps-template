@@ -318,7 +318,7 @@ func (s *Service) replayTombstone(ctx context.Context, record Tombstone, now tim
 		if err := s.insertTombstoneTx(ctx, tx, workspaceID, record.ConversationID, record.DeletionID, record.Reason, TombstoneStatePending, record.RequestedAt, sql.NullString{}, now); err != nil {
 			return false, err
 		}
-		existing.Reason, existing.DeletionID, existing.State = record.Reason, record.DeletionID, TombstoneStatePending
+		existing.Reason, existing.RequestedAt = record.Reason, record.RequestedAt
 	} else if existing.State == TombstoneStateDeleted && convState == DeletionStateDeleted {
 		if err := tx.Commit(); err != nil {
 			return false, err
@@ -332,10 +332,6 @@ func (s *Service) replayTombstone(ctx context.Context, record Tombstone, now tim
 			return false, err
 		}
 		existing.State = TombstoneStatePending
-	}
-	reason := existing.Reason
-	if !exists {
-		reason = record.Reason
 	}
 	wasActive := convState == DeletionStateActive
 	if convState != DeletionStateDeleted {
@@ -351,7 +347,7 @@ func (s *Service) replayTombstone(ctx context.Context, record Tombstone, now tim
 		`, stamp(now), stamp(now), workspaceID, record.ConversationID, TombstoneStatePending); err != nil {
 			return false, err
 		}
-		if _, err := s.applyDeletionTx(ctx, tx, workspaceID, record.ConversationID, reason, 0, "system", now); err != nil {
+		if _, err := s.applyDeletionTx(ctx, tx, workspaceID, record.ConversationID, existing.Reason, 0, "system", now); err != nil {
 			return false, err
 		}
 		blocked, err := s.deletionBlockedTx(ctx, tx, workspaceID, record.ConversationID)
