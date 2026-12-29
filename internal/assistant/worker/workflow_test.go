@@ -7,13 +7,44 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"example.com/dynamis-code/apps-template/internal/assistant"
 	"example.com/dynamis-code/apps-template/internal/assistant/provider"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
 )
+
+func TestDelegationStoreExpiresStaleStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewDelegationStore()
+		store.Set(1, "ambiguous-start")
+		store.Set(2, "previous-attempt")
+
+		time.Sleep(assistant.DelegationMaxLifetime - time.Second)
+		if secret, ok := store.Get(1); !ok || secret != "ambiguous-start" {
+			t.Fatal("delegation lost before its backend lifetime ended")
+		}
+		store.Set(2, "new-attempt")
+
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if _, ok := store.Get(1); ok {
+			t.Fatal("stale delegation retained after its backend lifetime")
+		}
+		if secret, ok := store.Get(2); !ok || secret != "new-attempt" {
+			t.Fatal("old deadline expired a replacement delegation")
+		}
+
+		time.Sleep(assistant.DelegationMaxLifetime - time.Second)
+		synctest.Wait()
+		if _, ok := store.Get(2); ok {
+			t.Fatal("replacement delegation retained after its backend lifetime")
+		}
+	})
+}
 
 type fakeBackend struct {
 	context       ConversationContext
