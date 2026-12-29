@@ -21,6 +21,7 @@ export const state = { browser: undefined }
 const diagnosed = new WeakSet()
 const generatedApps = new Map()
 const rootBinaries = new Map()
+const frontendServers = new Map()
 
 export function run(command, args, cwd = root) {
   return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf8' })
@@ -53,7 +54,7 @@ export async function start(command, args, options, ready, processes) {
     if (failure) throw new Error(`${failure}\n${output}`)
     try {
       const response = await fetch(ready, { signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())) })
-      if (response.ok) return
+      if (response.ok) return child
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 200))
   }
@@ -139,7 +140,7 @@ async function buildFixtureServer(appDir, binary, replacements, overlayFile) {
   return binary
 }
 
-async function prepareRootViteCache() {
+ async function prepareRootViteCache() {
   const cache = await mkdtemp(join(root, 'frontend/node_modules/.vite-ssr-'))
   try {
     await writeFile(join(cache, 'vite.config.mjs'), `import config from '../../vite.config.ts'\nexport default { ...config, cacheDir: ${JSON.stringify(cache)} }\n`)
@@ -148,13 +149,30 @@ async function prepareRootViteCache() {
     await rm(cache, { recursive: true, force: true })
     throw error
   }
+ }
+
+async function stopFrontend(entry) {
+  await stop([entry.process])
+}
+
+async function liveFrontend(key) {
+  if (!key) return undefined
+  const pending = frontendServers.get(key)
+  if (!pending) return undefined
+  try {
+    const entry = await pending
+    if (entry.process.exitCode === null && entry.process.signalCode === null) return entry
+    await stopFrontend(entry)
+  } catch {}
+  frontendServers.delete(key)
+  return undefined
 }
 
 export async function appFixture(app, setup, action, workspaceFixture = false, options = {}) {
   const capabilities = app === 'root' ? undefined : capabilitiesFor(app, workspaceFixture, options, setup)
   const processes = []
   const timings = {}
-  let dir, overlayViteCache, frontendReservation
+  let dir, overlayViteCache, frontendEntry, frontendKey, pendingFrontend, origin
   // A Vite process can replace committed optimizer output when it discovers new dependencies.
   assert(!fixtureActive, 'SSR fixtures must run serially')
   const existingContexts = new Set(state.browser.contexts())
@@ -201,27 +219,49 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     } else if (shared || Object.keys(replacements).length > 0) {
       binary = await build(join(dir, 'server'))
     }
-    frontendReservation = await reservePort()
-    const frontendPort = frontendReservation.address().port
-    const backendPort = await port()
-    const origin = `http://127.0.0.1:${frontendPort}`
-    let backend = `http://127.0.0.1:${backendPort}`
+    const frontendDir = join(appDir, 'frontend')
+    const frontendEnv = options.frontendEnv || {}
+    frontendKey = sourceOverlay || typeof options.wrapBackend === 'function'
+      ? undefined
+      : JSON.stringify([appDir, Object.entries(frontendEnv).sort()])
     const common = { ...process.env, PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential, PUBLIC_LIMIT_HMAC_SECRET: 'browser-public-limit-secret' }
+    frontendEntry = await liveFrontend(frontendKey)
+    let backendPort
+    if (frontendEntry) {
+      origin = frontendEntry.origin
+      backendPort = frontendEntry.backendPort
+      timings.frontendReady = 0
+    } else {
+      const frontendPort = await port()
+      backendPort = await port()
+      origin = `http://127.0.0.1:${frontendPort}`
+      const viteArgs = ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock']
+      if (!shared) {
+        // Use a private cache within Vite's normal filesystem boundary, not the checkout's dev cache.
+        const viteCache = sourceOverlay
+          ? overlayViteCache = await prepareRootViteCache()
+          : rootViteCache ??= await prepareRootViteCache()
+        viteArgs.push('--config', join(viteCache, 'vite.config.mjs'))
+      }
+      pendingFrontend = { origin, backendPort, backendUrl: `http://127.0.0.1:${backendPort}`, viteArgs, frontendEnv, common, frontendDir, setup }
+    }
+    let backend = `http://127.0.0.1:${backendPort}`
     const backendEnv = { ...Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'GOCACHE', 'GOMODCACHE', 'GOPATH', 'GOROOT'].filter(key => process.env[key]).map(key => [key, process.env[key]])), PRIVATE_UI_SERVICE_CREDENTIAL: credential, GO_UI_SERVICE_TOKEN: credential }
     await measure(timings, 'backendReady', () => start(binary, [], { cwd: appDir, env: { ...backendEnv, DATABASE_DRIVER: 'sqlite', SQLITE_PATH: join(dir, 'app.db'), STORAGE_DRIVER: 'local', STORAGE_LOCAL_PATH: join(dir, 'files'), HTTP_ADDRESS: `127.0.0.1:${backendPort}`, HTTP_SECURE: 'false', HTTP_REQUESTS_PER_MINUTE: '10000', HTTP_AUTH_REQUESTS_PER_MINUTE: '1000', MULTI_WORKSPACE_ENABLED: 'true', APP_PUBLIC_URL: origin, BOOTSTRAP_SETUP_TOKEN: setup ? 'setup-test-token' : '', BOOTSTRAP_ADMIN_EMAIL: setup ? '' : owner, BOOTSTRAP_ADMIN_PASSWORD: setup ? '' : password, BOOTSTRAP_ADMIN_WORKSPACE: setup ? '' : 'Browser fixture', ...(workspaceFixture ? { BROWSER_TEST_CA: caFile, GODEBUG: 'x509usefallbackroots=1', ENCRYPTION_KEY: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' } : {}), ...(options.env || {}) } }, `${backend}/health/ready`, processes))
     if (workspaceFixture) await measure(timings, 'seed', () => run(seedBinary, [join(dir, 'app.db'), 'member']))
     if (typeof options.wrapBackend === 'function') backend = options.wrapBackend(backend)
-    const frontendDir = join(appDir, 'frontend')
-    const viteArgs = ['--host', '127.0.0.1', '--port', String(frontendPort), '--strictPort', '--bypass-lock']
-    if (!shared) {
-      // Use a private cache within Vite's normal filesystem boundary, not the checkout's dev cache.
-      const cache = sourceOverlay
-        ? overlayViteCache = await prepareRootViteCache()
-        : rootViteCache ??= await prepareRootViteCache()
-      viteArgs.push('--config', join(cache, 'vite.config.mjs'))
+    if (pendingFrontend) {
+      const frontendProcesses = []
+      const apiUrl = typeof options.wrapBackend === 'function' ? backend : pendingFrontend.backendUrl
+      try {
+        await measure(timings, 'frontendReady', () => start(join(pendingFrontend.frontendDir, 'node_modules/.bin/vite'), pendingFrontend.viteArgs, { cwd: pendingFrontend.frontendDir, env: { ...pendingFrontend.common, PRIVATE_UI_API_URL: apiUrl, GO_UI_API_URL: apiUrl, PUBLIC_ORIGIN: pendingFrontend.origin, ...pendingFrontend.frontendEnv } }, `${pendingFrontend.origin}/${pendingFrontend.setup ? 'setup' : 'login'}`, frontendProcesses))
+      } catch (error) {
+        await stop(frontendProcesses)
+        throw error
+      }
+      frontendEntry = { origin: pendingFrontend.origin, backendPort: pendingFrontend.backendPort, process: frontendProcesses[0] }
+      if (frontendKey) frontendServers.set(frontendKey, Promise.resolve(frontendEntry))
     }
-    await frontendReservation[Symbol.asyncDispose]()
-    await measure(timings, 'frontendReady', () => start(join(frontendDir, 'node_modules/.bin/vite'), viteArgs, { cwd: frontendDir, env: { ...common, PRIVATE_UI_API_URL: backend, GO_UI_API_URL: backend, PUBLIC_ORIGIN: origin, ...(options.frontendEnv || {}) } }, `${origin}/${setup ? 'setup' : 'login'}`, processes))
     await measure(timings, 'journey', () => action(origin, join(dir, 'app.db'), smtpPort))
   } finally {
     // Dispose in reverse order even if the journey or an earlier cleanup failed.
@@ -229,8 +269,8 @@ export async function appFixture(app, setup, action, workspaceFixture = false, o
     cleanup.defer(() => { fixtureActive = false })
     if (dir) cleanup.defer(() => rm(dir, { recursive: true, force: true }))
     if (overlayViteCache) cleanup.defer(() => rm(overlayViteCache, { recursive: true, force: true }))
+    if (!frontendKey && frontendEntry) cleanup.defer(() => stopFrontend(frontendEntry))
     cleanup.defer(() => stop(processes))
-    if (frontendReservation?.listening) cleanup.use(frontendReservation)
     for (const context of state.browser.contexts()) {
       if (!existingContexts.has(context)) cleanup.defer(() => context.close())
     }
@@ -362,6 +402,13 @@ export async function teardownHarness() {
     state.browser = undefined
     generatedApps.clear()
     rootBinaries.clear()
+    const servers = [...frontendServers.values()]
+    frontendServers.clear()
+    await Promise.all(servers.map(async (pending) => {
+      try {
+        await stopFrontend(await pending)
+      } catch {}
+    }))
     try {
       await Promise.all([temp, rootViteCache].filter(Boolean).map(dir => rm(dir, { recursive: true, force: true })))
     } finally {
