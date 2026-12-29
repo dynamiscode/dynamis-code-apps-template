@@ -77,15 +77,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-go-lint-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-go-lint-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -132,15 +123,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-go-build-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-go-build-
       - run: make build
 
   go-checks:
@@ -164,15 +146,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-go-checks-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-go-checks-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -372,15 +345,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-postgres-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-postgres-
       - name: Provide PostgreSQL 18 client tools
         run: |
           set -euo pipefail
@@ -532,15 +496,6 @@ jobs:
         run: npm ci --prefix frontend
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-accessibility-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-accessibility-
       - name: Build browser smoke binaries
         if: matrix.target != 'starter-webmcp-smoke'
         run: |
@@ -644,15 +599,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-source-vulnerabilities-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-source-vulnerabilities-
       - run: make vuln-check
 
   secrets-and-workflows:
@@ -668,15 +614,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Resolve Go build cache
-        id: gocache
-        run: echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.gocache.outputs.dir }}
-          key: gobuild-${{ runner.os }}-secrets-and-workflows-${{ hashFiles('go.sum') }}
-          restore-keys: |
-            gobuild-${{ runner.os }}-secrets-and-workflows-
       - run: make secret-check
 
   container:
