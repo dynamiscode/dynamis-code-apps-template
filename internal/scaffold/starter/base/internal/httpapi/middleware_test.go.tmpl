@@ -9,12 +9,15 @@ import (
 	"io"
 	"log/slog"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"{{.Module}}/internal/platform/telemetry"
 )
 
 func TestSecurityHeadersConnectSrcAllowsOnlyStorageOrigin(t *testing.T) {
@@ -104,17 +107,47 @@ func TestBodyLimitAllowsMultipartEnvelopeAroundFileLimit(t *testing.T) {
 	}
 }
 
+type streamDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	conn          net.Conn
+	writeDeadline time.Time
+}
+
+func (response *streamDeadlineRecorder) SetWriteDeadline(deadline time.Time) error {
+	if err := response.conn.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	response.writeDeadline = deadline
+	return nil
+}
+
 func TestFileStreamingPathGetsRequestDeadline(t *testing.T) {
+	conn, peer := net.Pipe()
+	defer conn.Close()
+	defer peer.Close()
+	response := &streamDeadlineRecorder{ResponseRecorder: httptest.NewRecorder(), conn: conn}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const timeout = time.Minute
 	next := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if _, ok := request.Context().Deadline(); !ok {
+		deadline, ok := request.Context().Deadline()
+		if !ok {
 			t.Error("file stream request has no context deadline")
+		} else if got := response.writeDeadline; got.Before(deadline) || got.After(deadline.Add(time.Second)) {
+			t.Errorf("file stream socket write deadline = %v, want near request deadline %v", got, deadline)
+		}
+		cancel()
+		if err := request.Context().Err(); err != context.Canceled {
+			t.Errorf("file proxy context after client cancellation = %v, want %v", err, context.Canceled)
 		}
 		writer.WriteHeader(http.StatusNoContent)
 	})
-	handler := timeoutMiddleware(next, time.Minute, slog.Default())
-	request := httptest.NewRequest(http.MethodPut, "/api/v1/workspaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/files/file/content", nil)
-	response := httptest.NewRecorder()
+	handler := telemetry.HTTPHandler(loggingMiddleware(timeoutMiddleware(next, timeout, slog.Default()), slog.Default()))
+	request := httptest.NewRequest(http.MethodPut, "/api/v1/workspaces/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/files/file/content", nil).WithContext(ctx)
 	handler.ServeHTTP(response, request)
+	if !response.writeDeadline.IsZero() {
+		t.Errorf("file stream socket write deadline after handler = %v, want cleared", response.writeDeadline)
+	}
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("response = %d, want %d", response.Code, http.StatusNoContent)
 	}

@@ -205,6 +205,10 @@ type statusWriter struct {
 	status int
 }
 
+func (writer *statusWriter) Unwrap() http.ResponseWriter {
+	return writer.ResponseWriter
+}
+
 func (writer *statusWriter) WriteHeader(status int) {
 	if writer.status == 0 {
 		writer.status = status
