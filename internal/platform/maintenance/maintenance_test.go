@@ -47,7 +47,7 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if err := database.Migrate(ctx, db, driver); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 8, 25, 12, 0, 0, 100_000_000, time.UTC)
 	old := stamp(now.Add(-400 * 24 * time.Hour))
 	future := stamp(now.Add(time.Hour))
 	exec := func(query string, args ...any) {
@@ -135,6 +135,22 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		VALUES (?, ?, ?, ?, ?, ?, ?)`, "assistant.approval.executed", "session", "ai_approval", "clients_update", "success",
 		`{"operation":"clients_update","decision":"approve"}`, recentAI)
 
+	boundary := []struct {
+		event string
+		at    string
+		kept  int
+	}{
+		{"before_cutoff", "2025-08-25T12:00:00.099999999Z", 0},
+		{"equal_variable", "2025-08-25T12:00:00.1Z", 0},
+		{"equal_fixed", "2025-08-25T12:00:00.100000000Z", 0},
+		{"after_short_fraction", "2025-08-25T12:00:00.11Z", 1},
+		{"after_one_nanosecond", "2025-08-25T12:00:00.100000001Z", 1},
+	}
+	for _, row := range boundary {
+		exec(`INSERT INTO audit_events (event_type, auth_method, target_type, action, outcome, metadata, created_at)
+			VALUES (?, 'system', 'instance', 'test', 'success', '{}', ?)`, row.event, row.at)
+	}
+
 	result, err := Run(ctx, db, driver, now, 365*24*time.Hour)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
@@ -178,6 +194,14 @@ func testRetention(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	}
 	if err := db.QueryRowContext(ctx, database.Rebind(driver, "SELECT COUNT(*) FROM background_jobs WHERE deduplication_key = ?"), strconv.FormatInt(deliveryID, 10)).Scan(&jobCount); err != nil || jobCount != 0 {
 		t.Fatalf("background_jobs count = %d, error = %v", jobCount, err)
+	}
+	for _, row := range boundary {
+		var count int
+		err := db.QueryRowContext(ctx, database.Rebind(driver,
+			"SELECT COUNT(*) FROM audit_events WHERE event_type = ? AND created_at = ?"), row.event, row.at).Scan(&count)
+		if err != nil || count != row.kept {
+			t.Errorf("audit event %s at %s: count = %d, want %d, error = %v", row.event, row.at, count, row.kept, err)
+		}
 	}
 	var auditCount int
 	if err := db.QueryRowContext(ctx, database.Rebind(driver,
