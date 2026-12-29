@@ -574,19 +574,22 @@ jobs:
             pattern: '^SSR (?!remaining migrated interactions|settings identity|invitation|workspace settings|email provider validation)'
           - name: clients-inventory
             target: ssr-regression-clients.test.mjs
-            pattern: '^(SSR (inventory|public offering|public ingress)|JavaScript session)'
-          - name: clients-other
+            pattern: '^(SSR (inventory|public ingress)|JavaScript session)'
+          - name: clients-records
             target: ssr-regression-clients.test.mjs
-            pattern: '^(engagement draft .*|SSR client (context journey|email dispatch history, access and preference draft retention (root|generated-full)|outbound message compose review cancel confirm and history)|staff reservation review .*|SSR customer invitation and booking discovery|SSR group courtesy journey|SSR onboarding (scoped access|journey)|SSR reply sources native journey|SSR review cases? .*|generated action recovery .*|action queue .*|due action .*|SSR promotional withdrawal capability links (root|generated-full))$'
+            pattern: '^(SSR public offering .*|engagement draft .*|SSR client (context journey|email dispatch history, access and preference draft retention (root|generated-full)|outbound message compose review cancel confirm and history)|SSR onboarding (scoped access|journey))$'
+          - name: clients-flows
+            target: ssr-regression-clients.test.mjs
+            pattern: '^(SSR (group courtesy journey|customer invitation and booking discovery|reply sources native journey)|staff reservation review .*|SSR review cases? .*|generated action recovery .*|action queue .*|due action .*|SSR promotional withdrawal capability links (root|generated-full))$'
           - name: finance-a
             target: ssr-regression-finance.test.mjs
             pattern: '^(SSR (provider refund journey|collection history pagination and provider reviews|cards journey and authorization|position recognizable sources|settlement recovery and detail|receivable journey|receivable receipt journey) )'
           - name: finance-b
             target: ssr-regression-finance.test.mjs
-            pattern: '^(SSR (debt|receipt without expense category access|finance movement journey|finance transfer journey) )'
+            pattern: '^(SSR (debt|receipt without expense category access|finance movement journey|finance transfer journey|card payable purchase) )'
           - name: finance-c
             target: ssr-regression-finance.test.mjs
-            pattern: '^(SSR (interrupted creation|expected expense journey|card payment and statement|card payable purchase|payables journey|supplier credits journey) )'
+            pattern: '^(SSR (interrupted creation|expected expense journey|card payment and statement|payables journey|supplier credits journey) )'
           - name: finance-d1
             target: ssr-regression-finance.test.mjs
             pattern: '^SSR (starter theme generated-identity|obligations cutoff report drill-through and states generated-finance|finance and inventory reports CSV parity root|overdue receivable reminder settings, status and read-only states root)$'
