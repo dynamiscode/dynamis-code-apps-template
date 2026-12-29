@@ -277,6 +277,31 @@ func TestHealthyAIDisabledDeploymentPassesHealthCheck(t *testing.T) {
 	}
 }
 
+func TestWorkerHealthFailureAndPartialAIConfigurationAreReported(t *testing.T) {
+	env := envLookup{
+		"AI_VERIFY_APP_URL":        "https://app.example.test",
+		"ASSISTANT_WORKER_URL":     "http://worker.internal:8090",
+		"AI_VERIFY_WORKER_VERSION": "declared-version",
+	}
+	options := env.options()
+	options.Live = true
+	options.HTTPClient = fakeHTTP(map[string]int{
+		"/health/live":  http.StatusOK,
+		"/health/ready": http.StatusOK,
+		"/healthz":      http.StatusServiceUnavailable,
+	}, "", nil)
+	report, err := Collect(context.Background(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := checkByID(t, report, "versions.assistant-worker"); got.Status != StatusFail || !strings.Contains(got.Observed, "503") {
+		t.Errorf("worker check = %s (%s), want observed 503 failure", got.Status, got.Observed)
+	}
+	if got := checkByID(t, report, "ai.disabled-deployment-usable"); got.Status != StatusLimited {
+		t.Errorf("disabled deployment check = %s (%s), want limited", got.Status, got.Observed)
+	}
+}
+
 func TestLiveProbeFailuresAreReportedAndRedacted(t *testing.T) {
 	secret := "fixture-live-provider-credential"
 	env := envLookup{
