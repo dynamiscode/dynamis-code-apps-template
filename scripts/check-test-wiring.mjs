@@ -58,6 +58,10 @@ export function findUnwiredTests(root) {
     ci.matchAll(/^[ \t]*(?:-[ \t]+)?target:[ \t]+(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^"'#\s]+))[ \t]*(?:#[^\r\n]*)?$/gm),
     ([, doubleQuoted, singleQuoted, plain]) => doubleQuoted ?? singleQuoted ?? plain,
   ));
+  for (const match of ci.matchAll(/\bFILE=(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^"'#\s]+))/g)) {
+    const file = match[1] ?? match[2] ?? match[3];
+    if (file) ciTargets.add(path.posix.basename(file));
+  }
   const errors = [];
 
   for (const file of files.sort()) {
