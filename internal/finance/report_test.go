@@ -245,6 +245,92 @@ func testFinanceReports(t *testing.T, db *sql.DB, driver config.DatabaseDriver) 
 	_ = debtID
 }
 
+func TestPaymentsReportLimitAfterVisibilitySQLite(t *testing.T) {
+	testPaymentsReportLimitAfterVisibility(t, newReceiptFixture(t, testdb.SQLite(t), config.SQLite))
+}
+
+func TestPaymentsReportLimitAfterVisibilityPostgres(t *testing.T) {
+	testPaymentsReportLimitAfterVisibility(t, newReceiptFixture(t, testdb.Postgres(t), config.Postgres))
+}
+
+func testPaymentsReportLimitAfterVisibility(t *testing.T, f receiptFixture) {
+	t.Helper()
+	ctx := context.Background()
+	own := []identity.RoleCondition{identity.RoleConditionCreatedByCurrentMember}
+	reader := reportGrantActor(t, ctx, f.db, f.workspace, "payments-own", []identity.RoleGrant{
+		{Permission: "finance_accounts:read"}, {Permission: "currencies:read"},
+		{Permission: "clients:read", Conditions: own}, {Permission: "transactions:read", Conditions: own},
+	})
+	var client int64
+	if err := f.db.QueryRowContext(ctx, `INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at)
+		VALUES($1,$2,'Visible',1,'2020','2020') RETURNING id`, f.workspace, reader.UserID).Scan(&client); err != nil {
+		t.Fatal(err)
+	}
+	visible, err := f.service.CreateReceivable(ctx, f.actor, f.workspace, ReceivableInput{ClientID: client, Amount: "100.00", Currency: "USD", Locale: "en", IssueOn: "2020-01-01", Reason: "Historical", OperationKey: "report-own-receivable"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Own collections with an invisible client still do not consume the cap.
+	if _, err := f.db.ExecContext(ctx, `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n < $4)
+		INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at)
+		SELECT $1,$2,100,'USD','2021-01-01','manual','','','','hidden-' || CAST(n AS TEXT),'Historical','hidden-' || CAST(n AS TEXT),'hash',$3,'2021-01-01T00:00:00Z' FROM seq`,
+		f.workspace, f.receivable.ID, reader.UserID, reporting.MaxRows); err != nil {
+		t.Fatal(err)
+	}
+	addCollection := func(receivable ReceivableID, creator identity.UserID, provider, date, ref string) int64 {
+		t.Helper()
+		var id int64
+		if err := f.db.QueryRowContext(ctx, `INSERT INTO finance_provider_collections(workspace_id,receivable_id,amount_minor,currency,collected_on,provider,provider_account,provider_environment,provider_object_type,provider_reference,reason,operation_key,request_hash,created_by,created_at)
+			VALUES($1,$2,100,'USD',$3,$4,'acct','test','payment_intent',$5,'Historical',$5,'hash',$6,'2021-01-02T00:00:00Z') RETURNING id`,
+			f.workspace, receivable, date, provider, ref, creator).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	overflowID := addCollection(visible.ID, f.actor.UserID, "manual", "2021-01-02", "foreign-creator")
+	addCollection(visible.ID, reader.UserID, "manual", "2021-01-02", "z-first")
+	addCollection(visible.ID, reader.UserID, "manual", "2021-01-02", "a-second")
+
+	table, err := f.service.ReportView(ctx, reader, f.workspace, ReportPayments, ReportRequest{})
+	if err != nil || len(table.Rows) != 2 || table.Rows[0][7] != "z-first" || table.Rows[1][7] != "a-second" {
+		t.Fatalf("own collections in stable tie order: %+v, %v", table.Rows, err)
+	}
+	exact, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, ReportRequest{To: "2021-01-01"})
+	if err != nil || len(exact.Rows) != reporting.MaxRows {
+		t.Fatalf("exact limit: %d rows, %v", len(exact.Rows), err)
+	}
+	if _, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, ReportRequest{}); !errors.Is(err, reporting.ErrTooManyRows) {
+		t.Fatalf("visible overflow: %v", err)
+	}
+	for _, code := range []string{"BAD", "USD"} {
+		if _, err := f.db.ExecContext(ctx, `UPDATE finance_provider_collections SET currency=$1 WHERE workspace_id=$2 AND id=$3`, code, f.workspace, overflowID); err != nil {
+			t.Fatal(err)
+		}
+		if code == "BAD" {
+			if _, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, ReportRequest{}); !errors.Is(err, ErrPositionUnresolved) {
+				t.Fatalf("currency error on the overflow row must precede the cap: %v", err)
+			}
+		}
+	}
+
+	held := addCollection(visible.ID, reader.UserID, "stripe", "2021-01-02", "pi_missing_evidence")
+	if _, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, ReportRequest{}); !errors.Is(err, ErrPositionUnresolved) {
+		t.Fatalf("evidence hold must precede visible overflow: %v", err)
+	}
+	accountFilter := ReportRequest{AccountID: f.account.ID}
+	if _, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, accountFilter); err != nil {
+		t.Fatalf("unrelated account must not inherit the hold: %v", err)
+	}
+	if _, err := f.db.ExecContext(ctx, `INSERT INTO finance_provider_refunds(workspace_id,collection_id,account_id,amount_minor,currency,effective_on,reference,reason,operation_key,request_hash,created_by,created_at)
+		VALUES($1,$2,$3,50,'USD','2021-01-03','refund','Historical','report-held-refund','hash',$4,'2021-01-03T00:00:00Z')`,
+		f.workspace, held, f.account.ID, reader.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.ReportView(ctx, f.actor, f.workspace, ReportPayments, accountFilter); !errors.Is(err, ErrPositionUnresolved) {
+		t.Fatalf("refund account must inherit its collection's hold: %v", err)
+	}
+}
+
 func TestFinanceReportLimitAfterEligibilitySQLite(t *testing.T) {
 	db := testdb.SQLite(t)
 	testFinanceReportLimitAfterEligibility(t, db, config.SQLite)
@@ -312,6 +398,15 @@ func TestFinanceReportAuthorizationPostgres(t *testing.T) {
 
 func reportRoleActor(t *testing.T, ctx context.Context, db *sql.DB, workspace identity.WorkspaceID, roleID string, permissions ...identity.Permission) identity.Principal {
 	t.Helper()
+	grants := make([]identity.RoleGrant, 0, len(permissions))
+	for _, permission := range permissions {
+		grants = append(grants, identity.RoleGrant{Permission: permission})
+	}
+	return reportGrantActor(t, ctx, db, workspace, roleID, grants)
+}
+
+func reportGrantActor(t *testing.T, ctx context.Context, db *sql.DB, workspace identity.WorkspaceID, roleID string, grants []identity.RoleGrant) identity.Principal {
+	t.Helper()
 	now := "2024-01-01"
 	var userID identity.UserID
 	if err := db.QueryRowContext(ctx, `INSERT INTO users(email,created_at) VALUES($1,$2) RETURNING id`, roleID+"-"+strconv.FormatInt(int64(workspace), 10)+"@example.com", now).Scan(&userID); err != nil {
@@ -320,10 +415,6 @@ func reportRoleActor(t *testing.T, ctx context.Context, db *sql.DB, workspace id
 	var memberID identity.MemberID
 	if err := db.QueryRowContext(ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,created_at) VALUES($1,$2,$3,$4) RETURNING id`, workspace, userID, identity.Member, now).Scan(&memberID); err != nil {
 		t.Fatal(err)
-	}
-	grants := make([]identity.RoleGrant, 0, len(permissions))
-	for _, permission := range permissions {
-		grants = append(grants, identity.RoleGrant{Permission: permission})
 	}
 	encoded, err := json.Marshal(grants)
 	if err != nil {

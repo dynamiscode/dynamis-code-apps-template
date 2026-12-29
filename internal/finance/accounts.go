@@ -733,7 +733,8 @@ func (s *Service) requireAccountSources(ctx context.Context, tx *sql.Tx, actor i
 }
 
 func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, accountID int64) error {
-	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE source_accounts(receivable_id,account_id) AS (
+	var held bool
+	err := tx.QueryRowContext(ctx, `WITH RECURSIVE source_accounts(receivable_id,account_id) AS (
 		SELECT a.receivable_id,d.account_id FROM finance_receipt_allocations a
 		JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id WHERE a.workspace_id=$1
 		UNION SELECT c.receivable_id,s.account_id FROM finance_provider_collections c
@@ -751,33 +752,15 @@ func requireAccountStripeEvidence(ctx context.Context, tx *sql.Tx, workspace ide
 			SELECT a.account_id,b.account_id FROM source_accounts a
 			JOIN source_accounts b ON b.receivable_id=a.receivable_id AND b.account_id<>a.account_id
 		) edges JOIN related ON edges.source_id=related.id OR edges.destination_id=related.id
-	) SELECT DISTINCT c.receivable_id FROM finance_provider_collections c
-	WHERE c.workspace_id=$1 AND ($2=0 OR EXISTS (
+	) SELECT EXISTS (SELECT 1 FROM finance_provider_collections c
+	WHERE c.workspace_id=$1 AND `+stripeCollectionEvidenceHeld+` AND ($2=0 OR EXISTS (
 		SELECT 1 FROM source_accounts a WHERE a.receivable_id=c.receivable_id AND a.account_id IN (SELECT id FROM related)
-	))`, workspace, accountID)
+	)))`, workspace, accountID).Scan(&held)
 	if err != nil {
 		return err
 	}
-	var ids []ReceivableID
-	for rows.Next() {
-		var id ReceivableID
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := requireStripeCollectionEvidence(ctx, tx, workspace, id); err != nil {
-			return err
-		}
+	if held {
+		return ErrConflict
 	}
 	return nil
 }

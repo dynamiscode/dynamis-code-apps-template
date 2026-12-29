@@ -112,41 +112,43 @@ func (s *Service) providerReceivable(ctx context.Context, tx *sql.Tx, actor iden
 	}
 	return r, nil
 }
+
+const stripeCollectionEvidenceHeld = `c.provider='stripe' AND (
+	NOT EXISTS (
+		SELECT 1 FROM finance_stripe_events e
+		WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
+		AND e.environment=c.provider_environment AND e.event_id=c.stripe_evidence_event_id
+		AND e.object_type=c.provider_object_type AND e.object_id=c.provider_reference
+		AND e.event_type='payment_intent.succeeded' AND e.received_amount_minor=c.amount_minor
+		AND UPPER(e.received_currency)=c.currency AND e.received_status='succeeded'
+	) AND (c.stripe_evidence_event_id IS NOT NULL OR NOT EXISTS (
+		SELECT 1 FROM finance_stripe_collection_attestations a
+		WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor
+	))
+	OR EXISTS (
+		SELECT 1 FROM finance_stripe_events e
+		WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
+		AND e.environment=c.provider_environment AND e.object_type=c.provider_object_type
+		AND e.object_id=c.provider_reference AND (
+			(e.received_amount_minor IS NOT NULL AND e.received_amount_minor<>c.amount_minor)
+			OR (e.received_currency IS NOT NULL AND UPPER(e.received_currency)<>c.currency)
+			OR (e.received_status IS NOT NULL AND e.received_status<>'succeeded')
+			OR (e.id>COALESCE(
+				(SELECT MAX(a.evidence_event_row_id) FROM finance_stripe_collection_attestations a
+				 WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor),
+				(SELECT f.id FROM finance_stripe_events f WHERE f.workspace_id=c.workspace_id
+				 AND f.stripe_account_id=c.provider_account AND f.environment=c.provider_environment
+				 AND f.event_id=c.stripe_evidence_event_id),0)
+				AND (e.received_amount_minor IS NULL OR e.received_currency IS NULL OR e.received_status IS NULL))
+		)
+	)
+)`
+
 func requireStripeCollectionEvidence(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, id ReceivableID) error {
 	var held bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (
 		SELECT 1 FROM finance_provider_collections c
-		WHERE c.workspace_id=$1 AND c.receivable_id=$2 AND c.provider='stripe' AND (
-			NOT EXISTS (
-				SELECT 1 FROM finance_stripe_events e
-				WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
-				AND e.environment=c.provider_environment AND e.event_id=c.stripe_evidence_event_id
-				AND e.object_type=c.provider_object_type AND e.object_id=c.provider_reference
-				AND e.event_type='payment_intent.succeeded' AND e.received_amount_minor=c.amount_minor
-				AND UPPER(e.received_currency)=c.currency AND e.received_status='succeeded'
-			) AND (c.stripe_evidence_event_id IS NOT NULL OR NOT EXISTS (
-				SELECT 1 FROM finance_stripe_collection_attestations a
-				WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor
-			))
-			OR EXISTS (
-				SELECT 1 FROM finance_stripe_events e
-				WHERE e.workspace_id=c.workspace_id AND e.stripe_account_id=c.provider_account
-				AND e.environment=c.provider_environment AND e.object_type=c.provider_object_type
-				AND e.object_id=c.provider_reference AND (
-					(e.received_amount_minor IS NOT NULL AND e.received_amount_minor<>c.amount_minor)
-					OR (e.received_currency IS NOT NULL AND UPPER(e.received_currency)<>c.currency)
-					OR (e.received_status IS NOT NULL AND e.received_status<>'succeeded')
-					OR (e.id>COALESCE(
-						(SELECT MAX(a.evidence_event_row_id) FROM finance_stripe_collection_attestations a
-						 WHERE a.workspace_id=c.workspace_id AND a.collection_id=c.id AND a.amount_minor=c.amount_minor),
-						(SELECT f.id FROM finance_stripe_events f WHERE f.workspace_id=c.workspace_id
-						 AND f.stripe_account_id=c.provider_account AND f.environment=c.provider_environment
-						 AND f.event_id=c.stripe_evidence_event_id),0)
-						AND (e.received_amount_minor IS NULL OR e.received_currency IS NULL OR e.received_status IS NULL))
-				)
-			)
-		)
-	)`, workspace, id).Scan(&held)
+		WHERE c.workspace_id=$1 AND c.receivable_id=$2 AND `+stripeCollectionEvidenceHeld+`)`, workspace, id).Scan(&held)
 	if err != nil {
 		return err
 	}
