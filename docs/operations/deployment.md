@@ -75,10 +75,16 @@ query strings.
 Public plain HTTP is the default accepted VPS exposure under
 [ADR 0035](../decisions/0035-self-hosted-public-ingress-and-capability-links.md);
 traffic, including cookies and capability links, can be intercepted. For
-optional HTTPS termination directly in the frontend, mount the operator
-certificate and key and set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to their
-paths, then set `PUBLIC_ORIGIN` to the exact HTTPS origin. A separate TLS
-reverse proxy is not required. Keep the Go service private in both modes.
+public HTTPS with generated Compose, terminate TLS at an HTTPS reverse proxy
+in front of Caddy and preserve the public Host header. The bundled Caddy
+upstream and Compose probe use plaintext HTTP, so leave `NITRO_SSL_CERT` and
+`NITRO_SSL_KEY` unset.
+
+For direct frontend HTTPS, use a custom topology without the bundled Caddy
+upstream and HTTP probe. Mount the operator certificate and key, set
+`NITRO_SSL_CERT` and `NITRO_SSL_KEY` to their paths, and use an HTTPS readiness
+probe. In both HTTPS topologies, set `PUBLIC_ORIGIN` to the exact public HTTPS
+origin and keep Go private.
 
 ## Optional Stripe intake
 

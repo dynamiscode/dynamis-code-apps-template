@@ -246,7 +246,7 @@ func TestGenerateCreatesIndependentServicesAndRecordsSelection(t *testing.T) {
 	for _, path := range []string{
 		"go.mod", "cmd/server/main.go", "frontend/package.json", "frontend/package-lock.json",
 		"frontend/.gitignore", "frontend/src/routes/__root.tsx", "frontend/src/routes/index.tsx",
-		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml",
+		"Dockerfile.backend", "Dockerfile.frontend", "Dockerfile.edge", ".dockerignore", ".gitignore", "Caddyfile", "compose.yaml", "compose.egress.yaml",
 		"capabilities/manifest.json", "template.lock", "VERSION", "CHANGELOG.md",
 		".github/workflows/ci.yml", ".github/workflows/propose-release.yml", ".github/workflows/publish-release.yml",
 		".release/authorize.py", ".release/dependency_update.py", ".release/proposal.py", ".release/publish.py", ".release/registry.sh", ".release/smoke.sh",

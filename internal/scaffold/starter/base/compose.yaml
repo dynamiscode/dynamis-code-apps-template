@@ -28,6 +28,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -n "$$NITRO_SSL_CERT" ] || [ -n "$$NITRO_SSL_KEY" ]; then
+          echo 'Bundled Compose requires plaintext Nitro behind Caddy; use a custom topology for direct Nitro TLS.' >&2
+          exit 1
+        fi
+        exec node server/index.mjs
     environment:
       HOST: 0.0.0.0
       NITRO_HOST: 0.0.0.0
