@@ -21,6 +21,7 @@ concurrency:
 jobs:
   fast:
     needs: changes
+    if: needs.changes.result == 'success' && (needs.changes.outputs.docs == 'true' || needs.changes.outputs.go != 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +50,7 @@ jobs:
 
   go:
     if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
-    needs: [changes, go-lint, go-test, go-build, go-checks, go-race, postgres]
+    needs: [changes, go-lint, go-test, go-checks, go-race, postgres]
     runs-on: ubuntu-24.04
     steps:
       - name: Validate pull request title
@@ -61,7 +62,6 @@ jobs:
         run: |
           test '${{ needs.go-lint.result }}' = success
           test '${{ needs.go-test.result }}' = success
-          test '${{ needs.go-build.result }}' = success
           test '${{ needs.go-checks.result }}' = success
           test '${{ needs.go-race.result }}' = success
           test '${{ needs.postgres.result }}' = success
@@ -84,6 +84,7 @@ jobs:
       - name: Install frontend dependencies
         run: make frontend-deps
       - run: make lint
+      - run: make build
 
   go-test:
     needs: [changes]
@@ -112,19 +113,8 @@ jobs:
         run: cd frontend && npm ci
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
-      - run: make test-unit test-go
-
-  go-build:
-    needs: [changes]
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - run: make build
+      # The race shards run every package; plain go test would repeat the suite.
+      - run: make test-unit
 
   go-checks:
     needs: [changes]
