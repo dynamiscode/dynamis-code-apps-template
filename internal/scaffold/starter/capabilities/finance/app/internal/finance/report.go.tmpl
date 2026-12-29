@@ -218,11 +218,6 @@ func (s *Service) ReportView(ctx context.Context, actor identity.Principal, work
 	}
 }
 
-type paymentReportRow struct {
-	date, kind, sourceID, accountID, currency, amount, status, reference, method, createdAt string
-	sortID                                                                                  int64
-}
-
 func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, request ReportRequest) (reporting.Table, error) {
 	if err := validateReportRange(request.From, request.To); err != nil {
 		return reporting.Table{}, err
@@ -259,207 +254,81 @@ func (s *Service) paymentsReport(ctx context.Context, actor identity.Principal, 
 	if err != nil {
 		return reporting.Table{}, err
 	}
-	var rows []paymentReportRow
-	// Recorded receipts and receipt corrections. Later provider settlement is never added as a second payment row.
-	receiptRows, err := tx.QueryContext(ctx, `SELECT a.id,a.effective_on,a.receivable_id,a.amount_minor,a.correction_of,a.created_at,d.account_id,d.support_reference,e.payment_method,e.created_by,r.client_id,r.engagement_id,e.currency
+	// The account evidence gate covers all receivables without an account filter.
+	// With one, any matching collection or refund links its receivable to that
+	// account through the settlement or the refund's own account.
+	var orderRows [][]string
+	// $1–$6 are the shared receivable visibility arguments. The extra row
+	// distinguishes an exact fit from overflow, after both visibility checks.
+	readPayments := func(query string, all, own bool, user identity.UserID) error {
+		rows, err := tx.QueryContext(ctx, query, append(scope, request.From, request.To, int64(request.AccountID), all, own, user, reporting.MaxRows-len(orderRows)+1)...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var date, code, kind, status, reference, method, createdAt string
+			var receivable ReceivableID
+			var account AccountID
+			var amount int64
+			if err := rows.Scan(&date, &receivable, &account, &code, &amount, &kind, &status, &reference, &method, &createdAt); err != nil {
+				return err
+			}
+			if kind == "collection_reversal" {
+				amount = -amount
+			}
+			amountText, err := reportMinor(precision, code, amount)
+			if err != nil {
+				return err
+			}
+			if len(orderRows) == reporting.MaxRows {
+				return reporting.ErrTooManyRows
+			}
+			orderRows = append(orderRows, []string{date, kind, receivable.String(), accountLabel(account), code, amountText, status, reference, method, createdAt})
+		}
+		return rows.Err()
+	}
+	// These sources supply only CreatedBy to Allows. An empty resource tests
+	// unconditional grants; only the plan's nonzero user can match an own grant.
+	planAll := txPlanErr == nil && txPlan.Allows(identity.ResourceAttributes{})
+	planOwn := txPlanErr == nil && txPlan.Allows(identity.ResourceAttributes{CreatedBy: txPlan.UserID})
+	// Recorded receipts and receipt corrections. A provider settlement is not another payment.
+	err = readPayments(`SELECT a.effective_on,a.receivable_id,d.account_id,e.currency,a.amount_minor,
+		CASE WHEN a.correction_of IS NULL THEN 'receipt' ELSE 'receipt_reversal' END,'recorded',d.support_reference,e.payment_method,a.created_at
 		FROM finance_receipt_allocations a
 		JOIN finance_direct_movements d ON d.workspace_id=a.workspace_id AND d.id=a.direct_id
 		JOIN transactions_entries e ON e.workspace_id=d.workspace_id AND e.id=d.transaction_id
 		JOIN finance_receivables r ON r.workspace_id=a.workspace_id AND r.id=a.receivable_id
-		WHERE a.workspace_id=$1 AND ($2='' OR a.effective_on>=$2) AND ($3='' OR a.effective_on<=$3) AND ($4=0 OR d.account_id=$4)
-		ORDER BY a.id`, workspace, request.From, request.To, int64(request.AccountID))
+		WHERE a.workspace_id=$1 AND ($7='' OR a.effective_on>=$7) AND ($8='' OR a.effective_on<=$8) AND ($9=0 OR d.account_id=$9)
+		AND ($10 OR ($11 AND e.created_by=$12)) AND `+receivableVisible+`
+		ORDER BY a.id LIMIT $13`, planAll, planOwn, txPlan.UserID)
 	if err != nil {
 		return reporting.Table{}, err
 	}
-	type receiptReportRecord struct {
-		id, receivableID, clientID                    int64
-		engagementID, correction                      sql.NullInt64
-		effectiveOn, createdAt, support, method, code string
-		amount                                        int64
-		account                                       AccountID
-		createdBy                                     identity.UserID
-	}
-	var receipts []receiptReportRecord
-	for receiptRows.Next() {
-		var rec receiptReportRecord
-		if err = receiptRows.Scan(&rec.id, &rec.effectiveOn, &rec.receivableID, &rec.amount, &rec.correction, &rec.createdAt, &rec.account, &rec.support, &rec.method, &rec.createdBy, &rec.clientID, &rec.engagementID, &rec.code); err != nil {
-			receiptRows.Close()
-			return reporting.Table{}, err
-		}
-		receipts = append(receipts, rec)
-	}
-	if err = receiptRows.Err(); err != nil {
-		receiptRows.Close()
-		return reporting.Table{}, err
-	}
-	if err = receiptRows.Close(); err != nil {
-		return reporting.Table{}, err
-	}
-	for _, rec := range receipts {
-		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: rec.createdBy}) {
-			continue
-		}
-		var engagement *int64
-		if rec.engagementID.Valid {
-			value := rec.engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		kind := "receipt"
-		if rec.correction.Valid {
-			kind = "receipt_reversal"
-		}
-		amountText, e := reportMinor(precision, rec.code, rec.amount)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: rec.effectiveOn, kind: kind, sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(rec.account), currency: rec.code, amount: amountText, status: "recorded", reference: rec.support, method: rec.method, createdAt: rec.createdAt, sortID: rec.id})
-		if len(rows) > reporting.MaxRows {
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
-	}
 	// Provider collections, including settled ones, are one row each.
-	collectionRows, err := tx.QueryContext(ctx, `SELECT c.id,c.collected_on,c.receivable_id,c.amount_minor,c.currency,c.provider,c.provider_reference,c.settlement_id,c.created_by,c.created_at,COALESCE(s.account_id,0),r.client_id,r.engagement_id
+	err = readPayments(`SELECT c.collected_on,c.receivable_id,COALESCE(s.account_id,0),c.currency,c.amount_minor,
+		'collection',CASE WHEN c.settlement_id IS NULL THEN 'in_transit' ELSE 'settled' END,c.provider_reference,c.provider,c.created_at
 		FROM finance_provider_collections c
 		JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
 		LEFT JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
-		WHERE c.workspace_id=$1 AND ($2='' OR c.collected_on>=$2) AND ($3='' OR c.collected_on<=$3) AND ($4=0 OR s.account_id=$4)
-		ORDER BY c.id`, workspace, request.From, request.To, int64(request.AccountID))
+		WHERE c.workspace_id=$1 AND ($7='' OR c.collected_on>=$7) AND ($8='' OR c.collected_on<=$8) AND ($9=0 OR s.account_id=$9)
+		AND ($10 OR ($11 AND c.created_by=$12)) AND `+receivableVisible+`
+		ORDER BY c.id LIMIT $13`, allTransactions, ownTransactions, actor.UserID)
 	if err != nil {
 		return reporting.Table{}, err
 	}
-	type collectionReportRecord struct {
-		id, receivableID, settlementAccount, clientID     int64
-		engagementID, settlementID                        sql.NullInt64
-		collectedOn, code, provider, reference, createdAt string
-		amount                                            int64
-		createdBy                                         identity.UserID
-	}
-	var collections []collectionReportRecord
-	for collectionRows.Next() {
-		var rec collectionReportRecord
-		if err = collectionRows.Scan(&rec.id, &rec.collectedOn, &rec.receivableID, &rec.amount, &rec.code, &rec.provider, &rec.reference, &rec.settlementID, &rec.createdBy, &rec.createdAt, &rec.settlementAccount, &rec.clientID, &rec.engagementID); err != nil {
-			collectionRows.Close()
-			return reporting.Table{}, err
-		}
-		collections = append(collections, rec)
-	}
-	if err = collectionRows.Err(); err != nil {
-		collectionRows.Close()
-		return reporting.Table{}, err
-	}
-	if err = collectionRows.Close(); err != nil {
-		return reporting.Table{}, err
-	}
-	for _, rec := range collections {
-		if !(allTransactions || (ownTransactions && rec.createdBy == actor.UserID)) {
-			continue
-		}
-		var engagement *int64
-		if rec.engagementID.Valid {
-			value := rec.engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(rec.receivableID)); errors.Is(e, ErrConflict) {
-			return reporting.Table{}, ErrPositionUnresolved
-		} else if e != nil {
-			return reporting.Table{}, e
-		}
-		status := "in_transit"
-		account := AccountID(0)
-		if rec.settlementID.Valid {
-			status = "settled"
-			account = AccountID(rec.settlementAccount)
-		}
-		amountText, e := reportMinor(precision, rec.code, rec.amount)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: rec.collectedOn, kind: "collection", sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(account), currency: rec.code, amount: amountText, status: status, reference: rec.reference, method: rec.provider, createdAt: rec.createdAt, sortID: rec.id})
-		if len(rows) > reporting.MaxRows {
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
-	}
 	// Provider reversals are separate negative rows; they reduce transit or record an evidenced bank effect.
-	refundRows, err := tx.QueryContext(ctx, `SELECT f.id,f.effective_on,c.receivable_id,f.amount_minor,f.currency,f.reference,f.created_by,f.created_at,COALESCE(f.account_id,s.account_id,0),r.client_id,r.engagement_id
+	err = readPayments(`SELECT f.effective_on,c.receivable_id,COALESCE(f.account_id,s.account_id,0),f.currency,f.amount_minor,
+		'collection_reversal','recorded',f.reference,'reversal',f.created_at
 		FROM finance_provider_refunds f
 		JOIN finance_provider_collections c ON c.workspace_id=f.workspace_id AND c.id=f.collection_id
 		JOIN finance_receivables r ON r.workspace_id=c.workspace_id AND r.id=c.receivable_id
 		LEFT JOIN finance_provider_settlements s ON s.workspace_id=c.workspace_id AND s.id=c.settlement_id
-		WHERE f.workspace_id=$1 AND ($2='' OR f.effective_on>=$2) AND ($3='' OR f.effective_on<=$3) AND ($4=0 OR COALESCE(f.account_id,s.account_id)=$4)
-		ORDER BY f.id`, workspace, request.From, request.To, int64(request.AccountID))
+		WHERE f.workspace_id=$1 AND ($7='' OR f.effective_on>=$7) AND ($8='' OR f.effective_on<=$8) AND ($9=0 OR COALESCE(f.account_id,s.account_id)=$9)
+		AND ($10 OR ($11 AND f.created_by=$12)) AND `+receivableVisible+`
+		ORDER BY f.id LIMIT $13`, planAll, planOwn, txPlan.UserID)
 	if err != nil {
 		return reporting.Table{}, err
-	}
-	type refundReportRecord struct {
-		id, receivableID, settlementAccount, clientID int64
-		engagementID                                  sql.NullInt64
-		effectiveOn, code, reference, createdAt       string
-		amount                                        int64
-		createdBy                                     identity.UserID
-	}
-	var refunds []refundReportRecord
-	for refundRows.Next() {
-		var rec refundReportRecord
-		if err = refundRows.Scan(&rec.id, &rec.effectiveOn, &rec.receivableID, &rec.amount, &rec.code, &rec.reference, &rec.createdBy, &rec.createdAt, &rec.settlementAccount, &rec.clientID, &rec.engagementID); err != nil {
-			refundRows.Close()
-			return reporting.Table{}, err
-		}
-		refunds = append(refunds, rec)
-	}
-	if err = refundRows.Err(); err != nil {
-		refundRows.Close()
-		return reporting.Table{}, err
-	}
-	if err = refundRows.Close(); err != nil {
-		return reporting.Table{}, err
-	}
-	for _, rec := range refunds {
-		if txPlanErr != nil || !txPlan.Allows(identity.ResourceAttributes{CreatedBy: rec.createdBy}) {
-			continue
-		}
-		var engagement *int64
-		if rec.engagementID.Valid {
-			value := rec.engagementID.Int64
-			engagement = &value
-		}
-		visible, e := receivableRelatedVisible(ctx, tx, scope, rec.clientID, engagement)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		if !visible {
-			continue
-		}
-		if e = requireStripeCollectionEvidence(ctx, tx, workspace, ReceivableID(rec.receivableID)); errors.Is(e, ErrConflict) {
-			return reporting.Table{}, ErrPositionUnresolved
-		} else if e != nil {
-			return reporting.Table{}, e
-		}
-		amountText, e := reportMinor(precision, rec.code, -rec.amount)
-		if e != nil {
-			return reporting.Table{}, e
-		}
-		rows = append(rows, paymentReportRow{date: rec.effectiveOn, kind: "collection_reversal", sourceID: ReceivableID(rec.receivableID).String(), accountID: accountLabel(AccountID(rec.settlementAccount)), currency: rec.code, amount: amountText, status: "recorded", reference: rec.reference, method: "reversal", createdAt: rec.createdAt, sortID: rec.id})
-		if len(rows) > reporting.MaxRows {
-			return reporting.Table{}, reporting.ErrTooManyRows
-		}
-	}
-	orderRows := make([][]string, 0, len(rows))
-	for _, row := range rows {
-		orderRows = append(orderRows, []string{row.date, row.kind, row.sourceID, row.accountID, row.currency, row.amount, row.status, row.reference, row.method, row.createdAt})
 	}
 	sortPaymentRows(orderRows, order)
 	columns := []reporting.Column{
