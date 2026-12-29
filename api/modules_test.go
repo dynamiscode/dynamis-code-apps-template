@@ -63,8 +63,8 @@ func TestSchedulingAPIRequiresCatalogAndCompositeSelection(t *testing.T) {
 	if _, ok := readPaths("core")[bookings]; ok {
 		t.Fatal("booking operations are still in Core")
 	}
-	if _, ok := readPaths("catalog")[bookings]; !ok {
-		t.Fatal("Catalog booking operations missing")
+	if _, ok := readPaths("catalog")[bookings]; ok {
+		t.Fatal("Catalog alone advertises booking operations that require Clients+Catalog")
 	}
 	if _, ok := readPaths("clients")[engagement]; ok {
 		t.Fatal("Clients alone includes the Catalog-dependent engagement route")
@@ -72,8 +72,29 @@ func TestSchedulingAPIRequiresCatalogAndCompositeSelection(t *testing.T) {
 	if _, ok := readPaths("catalog")[engagement]; ok {
 		t.Fatal("Catalog alone includes the Clients-dependent engagement route")
 	}
-	if _, ok := readPaths("clients", "catalog")[engagement]; !ok {
+	composite := readPaths("clients", "catalog")
+	if _, ok := composite[engagement]; !ok {
 		t.Fatal("Clients+Catalog composition missing the scheduling engagement route")
+	}
+	var collection struct {
+		Post struct {
+			Responses map[string]struct {
+				Content map[string]struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal(composite[bookings], &collection); err != nil {
+		t.Fatal(err)
+	}
+	if got := collection.Post.Responses["201"].Content["application/json"].Schema.Ref; got != "#/components/schemas/SchedulingBooking" {
+		t.Fatalf("Clients+Catalog booking creation response schema = %q", got)
+	}
+	if _, ok := collection.Post.Responses["204"]; ok {
+		t.Fatal("Clients+Catalog booking creation advertises bodyless success")
 	}
 }
 

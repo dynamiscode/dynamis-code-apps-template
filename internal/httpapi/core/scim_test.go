@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -28,6 +29,28 @@ func TestSCIMFilterAcceptsQuotedSpaces(t *testing.T) {
 	field, value, ok := scimFilter(request)
 	if !ok || field != "externalId" || value != "external id" {
 		t.Fatalf("SCIM filter = %q, %q, %v", field, value, ok)
+	}
+}
+
+func TestSCIMFilterUsesJSONStringGrammar(t *testing.T) {
+	for _, tc := range []struct {
+		name, literal, want string
+		valid               bool
+	}{
+		{"escaped slash and surrogate pair", `"customers\/\uD83D\uDE00"`, "customers/😀", true},
+		{"empty string", `""`, "", true},
+		{"missing string", `null`, "", false},
+		{"trailing token", `"customers" true`, "", false},
+		{"Go escape", `"customers\x2F"`, "", false},
+		{"raw string", "`customers`", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/scim/v2/workspace/Users?filter="+url.QueryEscape("externalId eq "+tc.literal), nil)
+			field, value, valid := scimFilter(request)
+			if valid != tc.valid || (valid && (field != "externalId" || value != tc.want)) {
+				t.Fatalf("SCIM filter = %q, %q, %v; want externalId, %q, %v", field, value, valid, tc.want, tc.valid)
+			}
+		})
 	}
 }
 

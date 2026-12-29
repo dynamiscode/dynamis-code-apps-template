@@ -139,10 +139,11 @@ func TestSchedulingBookingsREST(t *testing.T) {
 		t.Fatalf("booking: %d %s", response.Code, response.Body)
 	}
 	var booking struct {
-		ID string `json:"id"`
+		ID           string          `json:"id"`
+		EngagementID json.RawMessage `json:"engagementId"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &booking); err != nil || booking.ID == "" {
-		t.Fatalf("booking ID: %s %v", response.Body, err)
+	if err := json.Unmarshal(response.Body.Bytes(), &booking); err != nil || booking.ID == "" || string(booking.EngagementID) != "null" {
+		t.Fatalf("created booking should include an ID and explicit null engagementId: %s %v", response.Body, err)
 	}
 	response = serveAuthorized(h, http.MethodPut, base+"/scheduling/bookings/"+booking.ID+"/engagement", `{}`, token, nil)
 	if response.Code != http.StatusUnprocessableEntity {
