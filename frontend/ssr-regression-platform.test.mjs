@@ -6,10 +6,84 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, assertNoOverflow, contextPage, member, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, go, member, owner, setupHarness, signIn, teardownHarness, wait, waitVisible } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+test('SSR settings recover from rejected transport and retry', { timeout: 900_000 }, () => appFixture('root', false, async (origin, dbPath) => {
+  const db = new DatabaseSync(dbPath)
+  const [context, page] = await contextPage(360, 880)
+  const evidence = process.env.SETTINGS_RECOVERY_EVIDENCE_DIR
+  const capture = async name => {
+    if (evidence) await page.screenshot({ path: join(evidence, `${name}.png`), fullPage: true })
+  }
+  try {
+    const { workspace_id } = db.prepare("SELECT workspace_id FROM workspace_members WHERE role='owner'").get()
+    const stamp = new Date().toISOString()
+    const { id: target } = db.prepare('INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id').get('Managed browser fixture', stamp)
+    db.prepare('INSERT INTO managed_workspace_relationships (workspace_id, managing_workspace_id, created_at, grants) VALUES (?, ?, ?, ?)')
+      .run(target, workspace_id, stamp, JSON.stringify({ features: { exercise: true, delegate: false } }))
+    await signIn(page, origin)
+    const settings = `${origin}/workspaces/${workspace_id}/settings`
+    const exportPath = `${settings}/export/download`
+    let downloadRequests = 0
+    const heldDownloads = []
+    await page.route(exportPath, route => {
+      downloadRequests++
+      heldDownloads.push(route)
+    })
+    await go(page, `${settings}/export`)
+    await wait(page, `Object.keys(document.querySelector('[data-webmcp-tool="workspace-export-v1"]') ?? {}).some(key => key.startsWith('__reactProps'))`, 'export link did not hydrate', 30000)
+    const download = page.getByRole('link', { name: 'Download JSON' })
+    await download.press('Enter', { noWaitAfter: true })
+    const preparing = page.getByText('Preparing download…')
+    await preparing.waitFor()
+    assert.equal(await preparing.getAttribute('aria-disabled'), 'true')
+    await capture('export-pending-narrow')
+    await preparing.press('Enter')
+    await preparing.click({ force: true })
+    const [first] = heldDownloads
+    await first.abort()
+    await page.getByRole('alert').filter({ hasText: 'The export could not be downloaded.' }).and(page.locator(':focus')).waitFor()
+    assert.equal(downloadRequests, 1)
+    await capture('export-error-narrow')
+    await page.unroute(exportPath)
+    const downloaded = page.waitForEvent('download')
+    await download.press('Enter')
+    assert.equal((await downloaded).suggestedFilename(), 'workspace-export.json')
+    await assertNoOverflow(page, 'export settings')
+    await page.setViewportSize({ width: 1280, height: 880 })
+    await capture('export-recovered-desktop')
+
+    await go(page, `${settings}/managed-workspaces/${target}/features`)
+    const restrict = page.getByRole('button', { name: /^Restrict / }).first()
+    await waitVisible(page, restrict, 'manager could not open feature restrictions')
+    let rejected = false
+    const failMutation = async route => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      rejected = true
+      await route.abort()
+    }
+    await page.route('**/_serverFn/**', failMutation)
+    await restrict.press('Enter')
+    await page.getByRole('alert').filter({ hasText: 'The restriction could not be changed.' }).and(page.locator(':focus')).waitFor()
+    assert.equal(rejected, true)
+    assert.equal(await restrict.isEnabled(), true)
+    assert.equal(await restrict.getAttribute('aria-busy'), 'false')
+    await capture('features-error-desktop')
+    await page.unroute('**/_serverFn/**', failMutation)
+    await restrict.press('Enter')
+    await page.getByRole('status').filter({ hasText: 'Feature restriction updated.' }).waitFor()
+    await page.getByRole('button', { name: /^Remove restriction on / }).waitFor()
+    await page.setViewportSize({ width: 360, height: 880 })
+    await assertNoOverflow(page, 'managed feature restrictions')
+    await capture('features-saved-narrow')
+  } finally {
+    db.close()
+    await context.close()
+  }
+}))
 
 for (const app of ['root', 'generated-identity']) {
   test(`SSR managed invitations in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
