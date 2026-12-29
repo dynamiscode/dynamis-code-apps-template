@@ -8,6 +8,44 @@ import (
 	"testing"
 )
 
+func TestGeminiToolCallIDs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[
+			{"functionCall":{"name":"list","args":{}}},
+			{"functionCall":{"name":"list"}},
+			{"functionCall":{"id":"provider-call","name":"list","args":{}}}
+		]}}]}`))
+	}))
+	defer server.Close()
+	adapter := &Gemini{Client: server.Client()}
+	request := Request{BaseURL: server.URL, Model: "gemini", Credential: "test"}
+
+	collect := func() []ToolCall {
+		t.Helper()
+		var calls []ToolCall
+		_, err := adapter.Stream(context.Background(), request, func(event Event) error {
+			if event.ToolCall != nil {
+				calls = append(calls, *event.ToolCall)
+			}
+			return nil
+		})
+		if err != nil || len(calls) != 3 {
+			t.Fatalf("Gemini calls = %+v, err = %v", calls, err)
+		}
+		return calls
+	}
+	calls, replay := collect(), collect()
+	for i, call := range calls {
+		if call.Arguments != "{}" || call.CallID == "" || call.CallID != replay[i].CallID {
+			t.Fatalf("call %d = %+v, replay = %+v", i, call, replay[i])
+		}
+	}
+	if calls[0].CallID == calls[1].CallID || calls[0].CallID == calls[2].CallID ||
+		calls[1].CallID == calls[2].CallID || calls[2].CallID != "provider-call" {
+		t.Fatalf("Gemini call IDs = %+v", calls)
+	}
+}
+
 func TestOpenAICompatibleStreamsTextAndToolCalls(t *testing.T) {
 	var body map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
