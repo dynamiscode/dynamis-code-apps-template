@@ -922,7 +922,7 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 		int64(len(content)+len(referencesJSON)), actor, audit, now); err != nil {
 		return ConversationView{}, err
 	}
-	secret, _, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationID, runID, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
+	secret, delegation, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationID, runID, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
 	if err != nil {
 		return ConversationView{}, err
 	}
@@ -944,7 +944,7 @@ func (s *Service) SendMessage(ctx context.Context, actor identity.Principal, ses
 	if err := tx.Commit(); err != nil {
 		return ConversationView{}, err
 	}
-	s.dispatchRun(ctx, workspaceID, conversationID, runID, startIntent, secret, audit)
+	s.dispatchRun(ctx, workspaceID, conversationID, runID, delegation.ID, startIntent, secret, audit)
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationID)
 }
 
@@ -1125,7 +1125,7 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	if _, err := s.settings.ReserveBudgetTx(ctx, tx, workspaceID, actor.UserID, runKey, resumeKey, run.ProviderModel, 0, principal, audit, now); err != nil {
 		return ConversationView{}, err
 	}
-	secret, _, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationKey, runKey, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
+	secret, delegation, err := s.issueDelegationTx(ctx, tx, workspaceID, conversationKey, runKey, actor.UserID, session.ID, session.ExpiresAt, defaultAllowedOperations(), now)
 	if err != nil {
 		return ConversationView{}, err
 	}
@@ -1147,7 +1147,7 @@ func (s *Service) ResumeRun(ctx context.Context, actor identity.Principal, sessi
 	if err := tx.Commit(); err != nil {
 		return ConversationView{}, err
 	}
-	s.dispatchRun(ctx, workspaceID, conversationKey, runKey, run.StartIntentID, secret, audit)
+	s.dispatchRun(ctx, workspaceID, conversationKey, runKey, delegation.ID, run.StartIntentID, secret, audit)
 	return s.view(ctx, s.db, actor.UserID, workspaceID, conversationKey)
 }
 
@@ -1183,7 +1183,11 @@ func (s *Service) EventsAfter(ctx context.Context, actor identity.Principal, wor
 	return events, rows.Err()
 }
 
-func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.WorkspaceID, conversationKey, runKey int64, startIntent, secret string, audit identity.AuditContext) {
+func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.WorkspaceID, conversationKey, runKey, delegationID int64, startIntent, secret string, audit identity.AuditContext) {
+	// Resume revokes previous delegations; renewal keeps the current delegation ID.
+	const pendingAttempt = `id = ? AND dispatch_state = ? AND EXISTS (
+		SELECT 1 FROM ai_run_delegations WHERE id = ? AND run_id = ai_runs.id AND revoked_at IS NULL
+	)`
 	dispatchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	defer cancel()
 	var dispatchErr error
@@ -1202,8 +1206,8 @@ func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.Workspac
 			return
 		}
 		defer tx.Rollback()
-		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET dispatch_state = ?, updated_at = ? WHERE id = ? AND dispatch_state = ?`,
-			DispatchDispatched, stamp(now), runKey, DispatchPending); err != nil {
+		if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET dispatch_state = ?, updated_at = ? WHERE `+pendingAttempt,
+			DispatchDispatched, stamp(now), runKey, DispatchPending, delegationID); err != nil {
 			return
 		}
 		_ = tx.Commit()
@@ -1223,10 +1227,6 @@ func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.Workspac
 		return
 	}
 	defer tx.Rollback()
-	var assistantMessageID int64
-	if err := s.queryRow(ctx, tx, `SELECT assistant_message_id FROM ai_runs WHERE id = ?`, runKey).Scan(&assistantMessageID); err != nil {
-		return
-	}
 	status := RunStatusFailed
 	outcomeState := OutcomeKnown
 	budgetState := BudgetClosed
@@ -1239,8 +1239,11 @@ func (s *Service) dispatchRun(ctx context.Context, workspaceID identity.Workspac
 		messageStatus = "outcome_unknown"
 		eventPayload = map[string]any{"status": status, "error": code, "ambiguous": true}
 	}
-	if _, err := s.exec(ctx, tx, `UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = ?, outcome_state = ?, budget_state = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ? WHERE id = ? AND status = ?`,
-		status, DispatchUnknown, code, outcomeState, budgetState, stamp(now), stamp(now), runKey, RunStatusConnecting); err != nil {
+	var assistantMessageID int64
+	if err := s.queryRow(ctx, tx, `
+		UPDATE ai_runs SET status = ?, dispatch_state = ?, error_code = ?, outcome_state = ?, budget_state = ?, provider_state = '', provider_state_key_version = 0, finished_at = ?, updated_at = ?
+		WHERE `+pendingAttempt+` AND status IN (?, ?) RETURNING assistant_message_id`,
+		status, DispatchUnknown, code, outcomeState, budgetState, stamp(now), stamp(now), runKey, DispatchPending, delegationID, RunStatusConnecting, RunStatusReconnecting).Scan(&assistantMessageID); err != nil {
 		return
 	}
 	if _, err := s.exec(ctx, tx, `UPDATE ai_messages SET status = ?, updated_at = ? WHERE id = ?`, messageStatus, stamp(now), assistantMessageID); err != nil {
@@ -1293,11 +1296,14 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		SELECT title, mode, mode_reason, model, reasoning_level, deletion_state, created_at, updated_at, last_activity_at
 		FROM ai_conversations WHERE id = ? AND workspace_id = ? AND author_user_id = ?
 	`, conversationKey, workspaceID, userID).Scan(&title, &mode, &modeReason, &model, &reasoning, &deletionState, &createdAt, &updatedAt, &lastActivity)
-	if errors.Is(err, sql.ErrNoRows) || deletionState != DeletionStateActive {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ConversationView{}, ErrConversationNotFound
 	}
 	if err != nil {
 		return ConversationView{}, err
+	}
+	if deletionState != DeletionStateActive {
+		return ConversationView{}, ErrConversationNotFound
 	}
 	policy, err := s.settings.PolicyFor(ctx, workspaceID)
 	if err != nil {
@@ -1357,6 +1363,9 @@ func (s *Service) view(ctx context.Context, queryer interface {
 		}
 	}
 	if err := messageRows.Close(); err != nil {
+		return ConversationView{}, err
+	}
+	if err := messageRows.Err(); err != nil {
 		return ConversationView{}, err
 	}
 	if len(pendingReferences) > 0 {

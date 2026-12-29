@@ -927,9 +927,9 @@ func disabledDeploymentCheck(input Input, observations *Observations) Check {
 			fmt.Sprintf("GET /health/live returned %d and GET /health/ready returned %d", observations.AppHealth.LiveStatus, observations.AppHealth.ReadyStatus),
 			"Resolve liveness or database readiness before recording deployment evidence.")
 	}
-	if input.AIConfigured() {
+	if input.WorkerURLConfigured || input.WorkerCredentialConfigured || input.TemporalAddressConfigured {
 		return withLimitations(newCheck(id, "deployment", title, StatusLimited,
-			"app /health/live=200 and /health/ready=200 while AI worker and Temporal configuration are present",
+			"app /health/live=200 and /health/ready=200 while at least one AI worker or Temporal setting is present",
 			"Repeat this check on an AI-disabled deployment (worker URL, worker credential, and Temporal address unset) to prove ordinary use does not require AI services."),
 			"Health probes do not exercise every browser journey; complete the browser smoke and manual journey steps in the runbook.")
 	}
@@ -965,7 +965,7 @@ func workerVersionCheck(input Input, observations *Observations) Check {
 			"assistant worker health probe failed: "+observations.WorkerHealth.Failure,
 			"Verify ASSISTANT_WORKER_URL points to the deployed private worker and its /healthz endpoint is reachable, then rerun -live.")
 	}
-	if observations.WorkerHealth == nil || observations.WorkerHealth.StatusCode != http.StatusOK {
+	if observations.WorkerHealth == nil {
 		if input.WorkerVersionDeclared != "" {
 			return newCheck(id, "versions", title, StatusLimited,
 				"declared worker version "+input.WorkerVersionDeclared+" (operator-supplied; not observed)",
