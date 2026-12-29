@@ -74,8 +74,8 @@ function LanguagePage() {
       try {
         const result = await updateAccountLocale({ data: { locale: value.locale, csrf: data.csrf ?? '' } })
         if (result.status === 401) { window.location.href = loginReturnTo('/account/language'); return }
-        if (result.problem) {
-          setError(result.problem.code === 'invalid-locale' ? labels.invalid : (result.problem.detail ?? labels.unable))
+        if (result.problem || result.status >= 400) {
+          setError(result.problem?.code === 'invalid-locale' ? labels.invalid : (result.problem?.detail ?? labels.unable))
           return
         }
         setSaved(true)

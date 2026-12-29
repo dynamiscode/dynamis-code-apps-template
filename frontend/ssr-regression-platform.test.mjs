@@ -2,14 +2,95 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
-import { appFixture, assertNoOverflow, contextPage, member, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
+import { appFixture, assertNoOverflow, contextPage, go, member, owner, setupHarness, signIn, teardownHarness } from './ssr-regression-harness.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+test('SSR account saves recover from partial notifications and a bodyless language error', { timeout: 900_000 }, async (t) => {
+  let backend
+  let notificationWrites = 0
+  let rejectLanguage = true
+  const proxy = createServer((request, response) => {
+    const url = new URL(request.url, backend)
+    const partialFailure = request.method === 'PATCH' && url.pathname === '/_internal/ui/v1/account/notification-preferences' && ++notificationWrites === 2
+    const languageFailure = request.method === 'PATCH' && url.pathname === '/_internal/ui/v1/account/locale' && rejectLanguage
+    if (partialFailure || languageFailure) {
+      request.resume()
+      response.writeHead(503).end()
+      return
+    }
+    const upstream = httpRequest(url, { method: request.method, headers: request.headers }, result => {
+      response.writeHead(result.statusCode, result.headers)
+      result.pipe(response)
+    })
+    upstream.on('error', () => response.destroy())
+    request.pipe(upstream)
+  })
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve))
+  const evidence = process.env.ACCOUNT_SAVES_EVIDENCE_DIR
+  try {
+    await appFixture('root', false, async (origin, dbPath) => {
+      const [context, page] = await contextPage(360, 880)
+      const db = new DatabaseSync(dbPath)
+      const capture = async name => {
+        if (evidence) await page.screenshot({ path: join(evidence, `${name}.png`), fullPage: true })
+      }
+      try {
+        const { id: user } = db.prepare('SELECT id FROM users WHERE email=?').get(owner)
+        await signIn(page, origin)
+        await t.test('reverting an already-saved notification writes the restored value', async () => {
+          const savedSecurity = () => db.prepare("SELECT enabled FROM user_notification_preferences WHERE user_id=? AND notification_type='security'").get(user)?.enabled
+          await go(page, `${origin}/account`)
+          const notifications = page.getByRole('heading', { name: 'Notification preferences' }).locator('..')
+          const security = notifications.getByRole('switch', { name: 'Security' })
+          const workspace = notifications.getByRole('switch', { name: 'Workspace' })
+          const save = notifications.getByRole('button', { name: 'Save', exact: true })
+          await security.click()
+          await workspace.click()
+          await save.click()
+          await notifications.getByRole('alert').and(page.locator(':focus')).waitFor()
+          assert.equal(savedSecurity(), 0)
+          await capture('notifications-partial-error-narrow')
+          await security.click()
+          await save.click()
+          await notifications.getByRole('status').filter({ hasText: 'Account settings saved.' }).waitFor()
+          assert.equal(savedSecurity(), 1, 'reverting Security must also restore its persisted preference')
+          await assertNoOverflow(page, 'notification preferences')
+          await capture('notifications-recovered-narrow')
+        })
+        await t.test('a bodyless 503 shows a focused error and permits retry', async () => {
+          await page.setViewportSize({ width: 1280, height: 880 })
+          await go(page, `${origin}/account/language`)
+          await page.getByRole('radio', { name: 'Español' }).click()
+          await page.getByRole('button', { name: 'Save language' }).click()
+          await page.locator('form[aria-busy="false"]').waitFor()
+          assert.equal(await page.getByRole('status').filter({ hasText: 'Language settings saved.' }).count(), 0, 'rejected language save must not claim success')
+          await page.getByRole('alert').filter({ hasText: 'Unable to save language settings.' }).and(page.locator(':focus')).waitFor()
+          assert.notEqual(db.prepare('SELECT locale FROM users WHERE id=?').get(user).locale, 'es')
+          await capture('language-bodyless-error-desktop')
+          rejectLanguage = false
+          await page.getByRole('button', { name: 'Save language' }).click()
+          await page.getByRole('status').filter({ hasText: 'Configuración de idioma guardada.' }).waitFor()
+          assert.equal(db.prepare('SELECT locale FROM users WHERE id=?').get(user).locale, 'es')
+          await capture('language-recovered-desktop')
+        })
+      } finally {
+        db.close()
+        await context.close()
+      }
+    }, false, { wrapBackend: target => {
+      backend = target
+      return `http://127.0.0.1:${proxy.address().port}`
+    } })
+  } finally {
+    await new Promise(resolve => proxy.close(resolve))
+  }
+})
 
 for (const app of ['root', 'generated-identity']) {
   test(`SSR managed invitations in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
