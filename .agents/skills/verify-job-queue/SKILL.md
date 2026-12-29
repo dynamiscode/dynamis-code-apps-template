@@ -34,7 +34,8 @@ Rule 1 is the one the model found to be most at risk. Rule 1 is also what `TestS
    `verification/tools/run-tlc.sh verification/jobs JobQueue`
    The pass line is `Model checking completed. No error has been found.` The first run downloads the pinned TLA+ tools (checksum-verified) into `~/.cache/dynamis-tlc`. Java 11 or later must be on PATH.
 2. Run the Go checks against the real code:
-   `go test ./internal/jobs/ -run 'TestStaleLeaseFinish|TestQueue|TestEvaluateJobOutcome' -count=1`
+   `go test ./internal/jobs/ -run 'TestStaleLeaseFinish|TestQueue|TestEvaluateJobOutcome'`
+   Add `-count=1` for a fresh verification run or when investigating timing failures.
 3. Both must pass. If either fails, go to "Read a failure".
 
 ## Read a failure

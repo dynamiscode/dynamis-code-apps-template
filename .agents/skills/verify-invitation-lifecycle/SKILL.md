@@ -34,8 +34,8 @@ description: Check the workspace invitation lifecycle (pending, accepted, revoke
    `verification/tools/run-tlc.sh verification/invitations Invitation`
    The pass line is `Model checking completed. No error has been found.`
 2. Run the Go checks against the real code:
-   `go test ./internal/identity/ -count=1`
-   The whole identity package runs in about 3 seconds.
+   `go test ./internal/identity/`
+   Add `-count=1` when `POSTGRES_TEST_URL` is set, when investigating timing failures, or for a fresh verification run.
 3. Both must pass. Changes to revocation, acceptance, or expiry also need the `verify-job-queue` check if they touch the queue.
 
 ## Read a failure
