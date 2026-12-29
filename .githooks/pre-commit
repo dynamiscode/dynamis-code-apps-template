@@ -1,22 +1,29 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
 hook_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 sh "$hook_dir/../scripts/check-migration-history.sh" --staged
 
-staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
-
-if [ -n "$staged_files" ]; then
-	unformatted=$(gofmt -l $staged_files)
-	if [ -n "$unformatted" ]; then
-		echo "Formatting error: The following Go file(s) are not formatted according to gofmt:" >&2
-		echo "$unformatted" >&2
-		echo "Run: gofmt -w <file>" >&2
+git diff --cached --no-renames --name-only -z --diff-filter=ACMT -- '*.go' |
+(
+	bad_format=false
+	while LC_ALL=C IFS= read -r -d '' file; do
+		unformatted=$(git cat-file blob ":0:$file" | gofmt -l)
+		if [ -n "$unformatted" ]; then
+			if ! $bad_format; then
+				echo "Formatting error: The following staged Go file(s) are not formatted according to gofmt:" >&2
+				bad_format=true
+			fi
+			printf '  %q\n' "$file" >&2
+		fi
+	done
+	if $bad_format; then
+		echo "Run gofmt -w on the affected files and stage the formatting changes." >&2
 		exit 1
 	fi
-fi
+)
 
-conflict_markers=$(git diff --cached -U0 | grep -E '^\+(<<<<<<< |>>>>>>> )' || true)
+conflict_markers=$(git diff --cached -U0 | { grep -E '^\+(<<<<<<< |>>>>>>> )' || [ "$?" -eq 1 ]; })
 if [ -n "$conflict_markers" ]; then
 	echo "Conflict markers are staged. Resolve them before committing:" >&2
 	echo "$conflict_markers" >&2
