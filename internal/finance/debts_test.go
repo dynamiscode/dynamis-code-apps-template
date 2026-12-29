@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/dynamis-code/apps-template/internal/clients"
 	"example.com/dynamis-code/apps-template/internal/identity"
@@ -204,6 +205,41 @@ func testDebtRepayment(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	if _, err := s.PreviewDebtRepayment(ctx, actor, owner.WorkspaceID, debt.ID, invalid); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("preview beyond movement: %v", err)
 	}
+	t.Run("confirmation across workspace midnight", func(t *testing.T) {
+		bank, err := s.Create(ctx, actor, owner.WorkspaceID, CreateInput{Name: "Midnight Bank", Currency: "USD", OpeningAmount: "500.00", Locale: "en", OpeningOn: "2020-01-01", OpeningReference: "Statement", OperationKey: "midnight-account"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		payment, err := s.RecordPrincipal(ctx, actor, owner.WorkspaceID, PrincipalInput{AccountID: bank.ID, Direction: "out", Amount: "40.00", Locale: "en", EffectiveOn: "2024-01-02", Reference: "Bank transfer", Reason: "Recorded from statement", OperationKey: "midnight-movement", ExpectedBalanceMinor: "50000", ExpectedRevision: "1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		loan, err := s.CreateDebt(ctx, actor, owner.WorkspaceID, DebtInput{Counterparty: "Midnight lender", Direction: "owe", Principal: "50.00", Currency: "USD", Locale: "en", StartOn: "2024-01-01", Reason: "Existing loan", OperationKey: "midnight-debt"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := s.RepayDebt(ctx, actor, owner.WorkspaceID, loan.ID, DebtRepaymentInput{MovementID: payment, Amount: "10.00", Locale: "en", OperationKey: "midnight-first", ExpectedRevision: loan.Revision})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		now := time.Date(2024, 1, 1, 23, 59, 59, 0, time.UTC)
+		s.clock = func() time.Time {
+			sampled := now
+			now = now.Add(time.Second)
+			return sampled
+		}
+		t.Cleanup(func() { s.clock = nil })
+		request := DebtRepaymentInput{MovementID: payment, Amount: "30.00", Locale: "en", OperationKey: "midnight-second", ExpectedRevision: first.Revision}
+		confirmed, err := s.RepayDebt(ctx, actor, owner.WorkspaceID, loan.ID, request)
+		if err != nil || confirmed.OutstandingMinor != 5000 {
+			t.Fatalf("before midnight both same-day payments are pending: %+v, %v", confirmed, err)
+		}
+		replay, err := s.RepayDebt(ctx, actor, owner.WorkspaceID, loan.ID, request)
+		if err != nil || replay.OutstandingMinor != confirmed.OutstandingMinor || replay.Revision != confirmed.Revision {
+			t.Fatalf("replay changed the confirmation snapshot: %+v, %v", replay, err)
+		}
+	})
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for _, key := range []string{"repayment", "second"} {

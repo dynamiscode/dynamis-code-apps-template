@@ -180,8 +180,12 @@ func debtOutstanding(ctx context.Context, tx *sql.Tx, workspace identity.Workspa
 	if err != nil {
 		return err
 	}
+	return debtOutstandingOn(ctx, tx, workspace, d, today)
+}
+
+func debtOutstandingOn(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, d *Debt, cutoff string) error {
 	var paid int64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(r.amount_minor),0) FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.debt_id=$2 AND r.effective_on<=$3 AND NOT EXISTS (SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id AND x.effective_on<=$3)`, workspace, d.ID, today).Scan(&paid); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(r.amount_minor),0) FROM finance_debt_repayments r WHERE r.workspace_id=$1 AND r.debt_id=$2 AND r.effective_on<=$3 AND NOT EXISTS (SELECT 1 FROM finance_debt_repayment_reversals x WHERE x.workspace_id=r.workspace_id AND x.repayment_id=r.id AND x.effective_on<=$3)`, workspace, d.ID, cutoff).Scan(&paid); err != nil {
 		return err
 	}
 	d.OutstandingMinor = d.PrincipalMinor - paid
@@ -674,20 +678,20 @@ func (s *Service) repayDebt(ctx context.Context, actor identity.Principal, works
 	if err := validateDebtAllocations(ctx, tx, workspace, id, 0, effective, allocations); err != nil {
 		return Debt{}, err
 	}
-	if _, err := debtRepaymentProjection(ctx, tx, workspace, d, effective, amount); err != nil {
+	if err := validateDebtRepaymentTimeline(ctx, tx, workspace, d, effective, amount); err != nil {
 		return Debt{}, err
 	}
-	if err := debtOutstanding(ctx, tx, workspace, &d); err != nil {
-		return Debt{}, err
-	}
-	today, err := workspaceToday(ctx, tx, workspace)
+	now := s.currentTime()
+	today, err := workspaceDate(ctx, tx, workspace, now)
 	if err != nil {
+		return Debt{}, err
+	}
+	if err := debtOutstandingOn(ctx, tx, workspace, &d, today); err != nil {
 		return Debt{}, err
 	}
 	if effective <= today {
 		d.OutstandingMinor -= amount
 	}
-	now := time.Now().UTC()
 	var repaymentID int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO finance_debt_repayments(workspace_id,debt_id,movement_id,amount_minor,effective_on,operation_key,request_hash,result_revision,result_outstanding_minor,created_by,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, workspace, id, input.MovementID, amount, effective, input.OperationKey, hash, revision+1, d.OutstandingMinor, actor.UserID, now.Format(time.RFC3339Nano)).Scan(&repaymentID)
 	if err != nil {

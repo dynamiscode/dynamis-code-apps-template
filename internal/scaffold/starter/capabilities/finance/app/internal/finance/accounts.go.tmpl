@@ -369,6 +369,10 @@ func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 const accountFields = `a.id, a.name, a.currency, a.opening_amount_minor, a.opening_on, a.opening_reference, a.created_by, a.created_at, a.archived, a.revision, COALESCE((SELECT SUM(m.amount_minor) FROM finance_account_movements m WHERE m.workspace_id = a.workspace_id AND m.account_id = a.id AND m.effective_on <= $3),0)`
 
 func workspaceToday(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID) (string, error) {
+	return workspaceDate(ctx, tx, workspace, time.Now())
+}
+
+func workspaceDate(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, now time.Time) (string, error) {
 	var zone string
 	if err := tx.QueryRowContext(ctx, `SELECT time_zone FROM workspaces WHERE id = $1`, workspace).Scan(&zone); err != nil {
 		return "", err
@@ -377,7 +381,7 @@ func workspaceToday(ctx context.Context, tx *sql.Tx, workspace identity.Workspac
 	if err != nil {
 		return "", err
 	}
-	return time.Now().In(location).Format("2006-01-02"), nil
+	return now.In(location).Format("2006-01-02"), nil
 }
 
 type accountSourceVisitKey struct{}
