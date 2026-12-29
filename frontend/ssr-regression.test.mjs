@@ -1,5 +1,6 @@
 import { waitForSignIn } from './browser-smoke.mjs'
 import assert from 'node:assert/strict'
+import { createServer as createHTTPServer, request as httpRequest } from 'node:http'
 import { createServer } from 'node:net'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
@@ -694,6 +695,96 @@ test('SSR allowance search preserves drafts and review', { timeout: 300_000 }, a
     } finally { await context.close() }
   }, true)
 })
+
+for (const app of ['root', 'generated-identity']) {
+  test(`SSR notification read retries the same row after a bodyless failure ${app}`, { timeout: 900_000 }, async () => {
+    let backendPort
+    let attempts = 0
+    const proxy = createHTTPServer((request, response) => {
+      const url = new URL(request.url, 'http://127.0.0.1')
+      const markRead = request.method === 'POST' && /^\/_internal\/ui\/v1\/notifications\/[^/]+\/read$/.test(url.pathname)
+      if (markRead && ++attempts === 1) {
+        request.resume()
+        response.writeHead(503).end()
+        return
+      }
+      const upstream = httpRequest({
+        hostname: '127.0.0.1', port: backendPort, path: url.pathname + url.search,
+        method: request.method, headers: request.headers,
+      }, result => {
+        response.writeHead(result.statusCode, result.headers)
+        result.pipe(response)
+        response.on('close', () => result.destroy())
+      })
+      upstream.on('error', () => response.destroy())
+      request.pipe(upstream)
+    })
+    await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve))
+    try {
+      await appFixture(app, false, async (origin, file) => {
+        const db = new DatabaseSync(file)
+        const [context, page] = await contextPage(360, 880)
+        try {
+          const { user_id } = db.prepare("SELECT user_id FROM workspace_members WHERE role='owner'").get()
+          const insert = db.prepare("INSERT INTO notifications (user_id, notification_type, title, body, created_at) VALUES (?, 'workspace', ?, 'Room changed', ?)")
+          const target = insert.run(user_id, 'Workshop North', new Date().toISOString()).lastInsertRowid
+          const other = insert.run(user_id, 'Workshop South', new Date().toISOString()).lastInsertRowid
+          const removed = insert.run(user_id, 'Workshop West', new Date().toISOString()).lastInsertRowid
+          const read = db.prepare('SELECT read_at FROM notifications WHERE id = ?')
+          await signIn(page, origin)
+          await page.goto(origin + '/notifications?filter=unread&page=1')
+          await waitForInteractiveShell(page)
+          const mark = page.getByRole('button', { name: 'Mark as read: Workshop North' })
+          await mark.press('Enter')
+          const alert = page.getByRole('alert').filter({ hasText: /try again/i })
+          await alert.and(page.locator(':focus')).waitFor()
+          assert.equal(await page.getByText('Notification marked as read.').count(), 0)
+          assert.equal(read.get(target).read_at, null)
+          assert.equal(attempts, 1)
+          await page.keyboard.press('Tab')
+          await mark.and(page.locator(':focus')).waitFor()
+          await page.keyboard.press('Enter')
+          await page.getByText('Notification marked as read.').waitFor()
+          await mark.waitFor({ state: 'detached' })
+          assert.notEqual(read.get(target).read_at, null)
+          assert.equal(read.get(other).read_at, null)
+          assert.equal(attempts, 2)
+          const lost = page.getByRole('button', { name: 'Mark as read: Workshop South' })
+          const dropReply = async route => {
+            if (route.request().method() !== 'POST') return route.fallback()
+            assert.ok((await route.fetch()).ok())
+            await route.abort()
+          }
+          await page.route('**/_serverFn/**', dropReply)
+          await lost.press('Enter')
+          await page.getByRole('alert').filter({ hasText: 'Check the Read list.' }).and(page.locator(':focus')).waitFor()
+          await page.unroute('**/_serverFn/**', dropReply)
+          await lost.waitFor({ state: 'detached' })
+          assert.notEqual(read.get(other).read_at, null)
+          assert.equal(attempts, 3)
+          const stale = page.getByRole('button', { name: 'Mark as read: Workshop West' })
+          db.prepare('DELETE FROM notifications WHERE id = ?').run(removed)
+          await stale.press('Enter')
+          await page.getByText('This notification is no longer available.').waitFor()
+          await stale.waitFor({ state: 'detached' })
+          await page.getByRole('link', { name: 'Read', exact: true }).click()
+          await page.getByRole('heading', { name: 'Workshop South' }).waitFor()
+          await page.locator('main [role="alert"]').waitFor({ state: 'detached' })
+          assert.equal(attempts, 4)
+        } finally {
+          db.close()
+          await context.close()
+        }
+      }, false, { wrapBackend(backend) {
+        backendPort = Number(new URL(backend).port)
+        return `http://127.0.0.1:${proxy.address().port}`
+      } })
+    } finally {
+      proxy.closeAllConnections()
+      proxy.close()
+    }
+  })
+}
 
 test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, db) => {

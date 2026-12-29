@@ -25,7 +25,8 @@ const LABELS = createLabels({
     markRead: 'Mark as read', markingRead: 'Marking as read…',
     markedRead: 'Notification marked as read.',
     markReadUnavailable: 'This notification is no longer available.',
-    unableMarkRead: 'Unable to mark this notification as read. Please try again.',
+    unableMarkRead: 'We couldn’t confirm this change. Try again.',
+    checkRead: 'We couldn’t confirm this change. Check the Read list.',
     emptyAll: 'No notifications.',
     emptyUnread: 'No unread notifications.',
     emptyRead: 'No read notifications.',
@@ -42,7 +43,8 @@ const LABELS = createLabels({
     markRead: 'Marcar como leída', markingRead: 'Marcando como leída…',
     markedRead: 'Notificación marcada como leída.',
     markReadUnavailable: 'Esta notificación ya no está disponible.',
-    unableMarkRead: 'No se pudo marcar esta notificación como leída. Inténtalo de nuevo.',
+    unableMarkRead: 'No pudimos confirmar el cambio. Inténtalo de nuevo.',
+    checkRead: 'No pudimos confirmar el cambio. Revisa la lista de leídas.',
     emptyAll: 'No hay notificaciones.',
     emptyUnread: 'No hay notificaciones no leídas.',
     emptyRead: 'No hay notificaciones leídas.',
@@ -161,9 +163,12 @@ function NotificationsPage() {
   const markReadFn = useServerFn(markNotificationRead)
   const markReadMutation = useMutation({
     mutationFn: (notification: Notification) => markReadFn({ data: { notificationId: notification.id, csrf } }),
+    onSettled: async (result) => {
+      if (result?.status !== 401) await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    },
   })
   const markingID = markReadMutation.isPending ? (markReadMutation.variables?.id ?? null) : null
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; retryId?: string } | null>(null)
   const [markedRead, setMarkedRead] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
@@ -188,6 +193,10 @@ function NotificationsPage() {
     if (cursor === null && firstId !== null && firstContext?.page === search.page && firstContext?.filter === search.filter) setCursor(firstId)
   }, [cursor, firstId, firstContext, search.page, search.filter])
 
+  useEffect(() => {
+    setError(null)
+    setMarkedRead(false)
+  }, [search.filter, search.page])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
@@ -216,25 +225,26 @@ function NotificationsPage() {
     // fetchNextPage resolves (never rejects) on query error unless
     // throwOnError, so the result — not a .catch — carries the failure.
     const result = await infiniteQuery.fetchNextPage()
-    if (result.isError) setError(labels.unableLoadMore)
+    if (result.isError) setError({ message: labels.unableLoadMore })
   }
 
   async function onMarkRead(notification: Notification) {
     if (markReadMutation.isPending) return
     setError(null)
     setMarkedRead(false)
+    const retry = { message: labels.unableMarkRead, retryId: notification.id }
     try {
       const result = await markReadMutation.mutateAsync(notification)
       if (result.status === 401) { window.location.href = loginReturnTo('/notifications'); return }
-      if (result.problem === null) {
+      if (result.status === 204) {
         setMarkedRead(true)
-        await queryClient.invalidateQueries({ queryKey: ['notifications'] })
-        return
+      } else if (result.problem?.code === 'forbidden' || result.problem?.code === 'notification-forbidden') {
+        setError({ message: labels.markReadUnavailable })
+      } else {
+        setError(retry)
       }
-      setError(result.problem.code === 'notification-forbidden' ? labels.markReadUnavailable : labels.unableMarkRead)
-      await queryClient.invalidateQueries({ queryKey: ['notifications'] })
     } catch {
-      setError(labels.unableMarkRead)
+      setError(retry)
     }
   }
 
@@ -254,16 +264,18 @@ function NotificationsPage() {
     { value: 'read', label: labels.read },
   ]
   const emptyTitle = filter === 'unread' ? labels.emptyUnread : filter === 'read' ? labels.emptyRead : labels.emptyAll
+  const canRetry = error?.retryId && notifications.some(item => item.id === error.retryId && !item.read)
+  const errorAlert = error ? (
+    <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="mt-2 scroll-mb-24">
+      <span>{error.retryId && !canRetry ? labels.checkRead : error.message}</span>
+    </Alert>
+  ) : null
 
   return (
     <div className={pageStackClass}>
       <PageHeader title={labels.title} />
 
-      {error ? (
-        <Alert ref={errorRef} tabIndex={-1} role="alert" variant="destructive" className="outline-none">
-          <span>{error}</span>
-        </Alert>
-      ) : null}
+      {!canRetry ? errorAlert : null}
       {markedRead && !error ? (
         <Alert ref={successRef} tabIndex={-1} role="status" variant="success" className="outline-none">
           <span>{labels.markedRead}</span>
@@ -307,7 +319,7 @@ function NotificationsPage() {
                 : 'border-l-4 border-primary bg-accent p-4'}
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
+                <div className="w-full min-w-0 sm:flex-1">
                   <div className="flex flex-wrap items-center gap-3">
                     {!notification.read ? <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
                     <h2 className={`text-lg break-words ${notification.read ? 'font-medium' : 'font-semibold'}`}>{notification.title}</h2>
@@ -331,6 +343,7 @@ function NotificationsPage() {
                       </time>
                     </Tooltip>
                   </p>
+                  {!notification.read && error?.retryId === notification.id ? errorAlert : null}
                 </div>
                 {!notification.read ? (
                   <Button
