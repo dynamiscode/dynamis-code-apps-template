@@ -319,7 +319,7 @@ function NotificationsPage() {
                 : 'border-l-4 border-primary bg-accent p-4'}
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="w-full min-w-0 sm:flex-1">
+                <div className="min-w-0 grow basis-72">
                   <div className="flex flex-wrap items-center gap-3">
                     {!notification.read ? <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-primary" /> : null}
                     <h2 className={`text-lg break-words ${notification.read ? 'font-medium' : 'font-semibold'}`}>{notification.title}</h2>
