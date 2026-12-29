@@ -287,8 +287,7 @@ for attempt in $(seq 1 40); do
 done
 test -s "$work/api-port"
 # Keep npm ci and Vite output away from concurrent checkout checks.
-mkdir -p "$work/ssr/scripts"
-cp scripts/generate-settings-manifest.mjs "$work/ssr/scripts/"
+mkdir -p "$work/ssr"
 tar -cf "$work/frontend.tar" --exclude=node_modules --exclude=.output --exclude=dist --exclude=.env --exclude='.env.*' frontend
 tar -xf "$work/frontend.tar" -C "$work/ssr"
 (cd "$work/ssr/frontend" && npm ci && npm run build)

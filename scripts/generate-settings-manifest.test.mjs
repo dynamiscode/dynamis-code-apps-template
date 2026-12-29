@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 
-const script = resolve(dirname(fileURLToPath(import.meta.url)), 'generate-settings-manifest.mjs')
+const script = resolve(dirname(fileURLToPath(import.meta.url)), '../frontend/scripts/generate-settings-manifest.mjs')
 const settingsRouteRoot = 'frontend/src/routes/workspaces/$workspaceId/settings'
 
 function write(root, relativePath, content) {

@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "settings:generate": "node ../scripts/generate-settings-manifest.mjs",
-    "settings:check": "node ../scripts/generate-settings-manifest.mjs --check",
+    "settings:generate": "node scripts/generate-settings-manifest.mjs",
+    "settings:check": "node scripts/generate-settings-manifest.mjs --check",
     "dev": "npm run --silent settings:generate && PUBLIC_ORIGIN=${PUBLIC_ORIGIN:-http://127.0.0.1:5173} vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "npm run --silent settings:generate && vite build",
     "start": "node .output/server/index.mjs",

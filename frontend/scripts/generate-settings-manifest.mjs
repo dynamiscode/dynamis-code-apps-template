@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 
-const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const defaultRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const routesRelative = 'frontend/src/routes'
 const settingsRoutesRelative = `${routesRelative}/workspaces/$workspaceId/settings`
 const coreScopesRelative = 'frontend/src/settings/core-scopes.ts'
