@@ -29,10 +29,16 @@ function streamComponent(element) {
   const stream = renderToPipeableStream(element, {
     onShellReady() { stream.pipe(out) },
     onError(error) { errors.push(String(error)) },
-    onShellError(error) { reject(error) },
+    onShellError(error) { out.destroy(error) },
   })
   return { done, getHtml: () => html, errors }
 }
+
+test('rejects with the original error when the shell cannot render', async () => {
+  const error = new Error('shell render failed')
+  function BrokenShell() { throw error }
+  await expect(streamComponent(createElement(BrokenShell)).done).rejects.toBe(error)
+})
 
 async function waitFor(check, message) {
   for (let i = 0; i < 200; i += 1) {

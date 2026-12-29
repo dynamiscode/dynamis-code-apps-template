@@ -130,7 +130,7 @@ function renderComponent(element) {
   })
   const stream = renderToPipeableStream(element, {
     onAllReady() { stream.pipe(out) },
-    onShellError(error) { reject(error) },
+    onShellError(error) { out.destroy(error) },
     onError() {},
   })
   return done
