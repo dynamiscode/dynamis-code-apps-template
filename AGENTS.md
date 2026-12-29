@@ -25,7 +25,7 @@ take precedence over skills. Review against [coding standards](docs/development/
 
 ## Change triggers
 
-- Browser journeys: follow [interaction design](docs/design/interaction.md)
+- Browser journeys: follow [interaction design](docs/design/interaction.md#choose-by-task)
   and use the [isolated fixture](docs/development/development.md#change-workflow).
   Keep synthetic fixtures out of production.
   For shared controls check [navigation](docs/design/visual-language.md#navigation-patterns)

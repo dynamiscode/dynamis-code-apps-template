@@ -196,8 +196,8 @@ test("rejects heavy targets wired into fast-check, lint, and pre-pr", (t) => {
   replaceFile(
     fastRoot,
     "Makefile",
-    "fast-check: ci-policy-check lint fast-tests test-go build deps-check",
-    "fast-check: ci-policy-check race lint fast-tests test-go build deps-check",
+    "fast-check: generated-parity ci-policy-check",
+    "fast-check: generated-parity ci-policy-check race",
   );
   let result = run(fastRoot);
   assert.notEqual(result.status, 0);
@@ -222,8 +222,8 @@ test("rejects heavy targets wired into fast-check, lint, and pre-pr", (t) => {
   replaceFile(
     prePrRoot,
     "scripts/pre-pr-check.sh",
-    'targets="lint fast-tests test-go build deps-check"',
-    'targets="lint fast-tests browser-smoke test-go build deps-check"',
+    'targets="generated-parity lint ',
+    'targets="generated-parity lint browser-smoke ',
   );
   result = run(prePrRoot);
   assert.notEqual(result.status, 0);

@@ -27,7 +27,9 @@ Choose one task. For product context see the [product brief](domain/product.md).
 | Maintain licensing, contribution, dependency attribution, or repository governance | [Governance](development/governance.md), [security](../SECURITY.md), [contribution guide](../CONTRIBUTING.md) | None |
 | Maintain formal verification after covered code changes | [Formal verification maintenance](agents/formal-verification.md) | None |
 | Propose a deferred capability | [Capabilities](template/capabilities.md), [decisions](decisions/README.md) | None; accept its trigger first |
-| Browser journeys and shared interactions | [Interaction design](design/interaction.md), [fixture](development/development.md#change-workflow) | [ux-workflow](../.agents/skills/ux-workflow/SKILL.md) |
+| Choose a browser interaction | [Choose by task](design/interaction.md#choose-by-task), [fixture](development/development.md#change-workflow) | [ux-workflow](../.agents/skills/ux-workflow/SKILL.md) |
+| Change a list or report | [Responsive layouts](design/interaction.md#responsive-lists-and-reports), [row actions](design/interaction.md#actions-in-compact-lists) | [ux-workflow](../.agents/skills/ux-workflow/SKILL.md) |
+| Change a form or settings screen | [Sensitive fields](design/interaction.md#forms-with-sensitive-fields), [conditional fields](design/interaction.md#forms-that-change-with-a-choice), [multiple editors](design/interaction.md#settings-with-multiple-editors) | [ux-workflow](../.agents/skills/ux-workflow/SKILL.md) |
 | Domain vocabulary | [Glossary](domain/glossary.md), [domain rules](agents/domain.md) | None |
 | Engagement requirements and outstanding decisions | [Workflow decisions](domain/engagement-workflow-decisions.md), [stage editor](design/stage-editor-ux-plan.md) | None |
 | Finance and inventory boundaries | [ADR 0034](decisions/0034-finance-inventory-boundaries.md) | None |

@@ -10,7 +10,7 @@ fi
 printf 'Checking commit %s (clean working tree)\n' "$head"
 case "${1:-}" in
   "")
-    targets="lint fast-tests test-go build deps-check"
+    targets="generated-parity lint fast-tests-after-parity test-go build deps-check"
     mode=fast
     ;;
   --full)
@@ -33,6 +33,7 @@ for target in $targets; do
     if [ "$target" = lint ]; then lint_passed=true; fi
   else
     failed="$failed $target"
+    if [ "$target" = generated-parity ]; then break; fi
   fi
 done
 if [ -n "${PR_BODY_FILE:-}" ]; then
