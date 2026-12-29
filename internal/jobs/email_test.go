@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 
 	"example.com/dynamis-code/apps-template/internal/identity"
 	"example.com/dynamis-code/apps-template/internal/platform/config"
-	"example.com/dynamis-code/apps-template/internal/platform/database"
 	"example.com/dynamis-code/apps-template/internal/platform/testdb"
 )
 
@@ -39,14 +37,7 @@ func TestEmailJobDeliveryAndRetries(t *testing.T) {
 	}{{"success", 0, "succeeded"}, {"retry", 1, "succeeded"}, {"exhaustion", MaxAttempts, "failed"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "jobs.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer db.Close()
-			if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-				t.Fatal(err)
-			}
+			db := testdb.SQLite(t)
 			workspace := insertJobsWorkspace(t, db)
 			queue := NewQueue(db, config.SQLite, nil)
 			sender := &testEmailSender{}
@@ -102,14 +93,7 @@ type emailTestSender struct {
 
 func TestQueuedEmailRetriesAndExhausts(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "email.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	workspaceID := insertJobsWorkspace(t, db)
 	queue := NewQueue(db, config.SQLite, nil)
 	sender := &emailTestSender{err: errors.New("private error")}
@@ -188,14 +172,7 @@ func TestEmailJobOutcomes(t *testing.T) {
 
 func TestEmailJobSendsEachRecipientEvenWhenOneFails(t *testing.T) {
 	ctx := context.Background()
-	db, err := database.Open(ctx, config.Database{Driver: config.SQLite, SQLitePath: filepath.Join(t.TempDir(), "batch.db"), MaxOpenConns: 1, MaxIdleConns: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if err := database.Migrate(ctx, db, config.SQLite); err != nil {
-		t.Fatal(err)
-	}
+	db := testdb.SQLite(t)
 	workspace := insertJobsWorkspace(t, db)
 	queue := NewQueue(db, config.SQLite, nil)
 	sender := &batchSender{}
