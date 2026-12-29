@@ -1,15 +1,27 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import ts from 'typescript'
 import { recordAction, entityAction, RECORD_ENTITY_OPERATIONS } from './record-actions.tsx'
 
-const spec = JSON.parse(readFileSync(new URL('../../../api/private-ui-openapi.json', import.meta.url), 'utf8'))
-const operationIds = new Set(
-  Object.values(spec.paths).flatMap((methods) =>
-    Object.values(methods).map((operation) => operation?.operationId).filter(Boolean),
-  ),
-)
+test('entity action operations exist in the generated private UI contract', () => {
+  const schema = new URL('../server/private-ui-schema.d.ts', import.meta.url)
+  const source = ts.createSourceFile(schema.pathname, readFileSync(schema, 'utf8'), ts.ScriptTarget.Latest)
+  const paths = source.statements.find((node) => ts.isInterfaceDeclaration(node) && node.name.text === 'paths')
+  expect(paths).toBeDefined()
 
-test('entity action operations exist in the generated private UI OpenAPI contract', () => {
+  const operationIds = new Set()
+  for (const path of paths.members) {
+    if (!path.type || !ts.isTypeLiteralNode(path.type)) continue
+    for (const method of path.type.members) {
+      const type = method.type
+      if (!type || !ts.isIndexedAccessTypeNode(type) || type.objectType.getText(source) !== 'operations') continue
+      const index = type.indexType
+      if (ts.isLiteralTypeNode(index) && ts.isStringLiteral(index.literal)) {
+        operationIds.add(index.literal.text)
+      }
+    }
+  }
+
   for (const [entity, operations] of Object.entries(RECORD_ENTITY_OPERATIONS)) {
     for (const [action, operationId] of Object.entries(operations)) {
       expect(operationIds.has(operationId), `${entity}.${action} -> ${operationId}`).toBe(true)

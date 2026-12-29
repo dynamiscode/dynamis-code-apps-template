@@ -363,7 +363,7 @@ func TestSettingsCapabilityMatrix(t *testing.T) {
 			if err := os.WriteFile(manifestPath, []byte(staleManifest), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			script := filepath.Join(destination, "scripts", "generate-settings-manifest.mjs")
+			script := filepath.Join(destination, "frontend", "scripts", "generate-settings-manifest.mjs")
 			if output, err := exec.Command(node, script, "--root", destination, "--quiet").CombinedOutput(); err != nil {
 				t.Fatalf("generate settings manifest: %v\n%s", err, output)
 			}
