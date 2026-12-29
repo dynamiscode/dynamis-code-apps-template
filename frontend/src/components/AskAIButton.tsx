@@ -1,5 +1,5 @@
 import { Button } from './ui/button'
-import { Sparkles } from 'lucide-react'
+import { Bot } from 'lucide-react'
 import { createLabels, useLabels } from '../lib/locale'
 import { cn } from '../lib/utils'
 import { useAssistantLauncher } from '../lib/assistant-launcher'
@@ -40,7 +40,7 @@ export function AskAIButton({ reference, label, summary, className }: AskAIButto
       aria-label={ariaLabel}
       onClick={() => launcher.openWithReference(reference, label, summary)}
     >
-      <Sparkles size={16} strokeWidth={2} aria-hidden="true" />
+      <Bot size={16} strokeWidth={2} aria-hidden="true" />
       <span>{text}</span>
     </Button>
   )

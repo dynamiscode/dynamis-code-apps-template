@@ -17,7 +17,7 @@ import type { IntakeEmailAuthorityContext } from '../../../../../server/private-
 
 
 const LABELS = withCommonLabels({
-    title: 'Intake email delivery', subtitle: 'Workspace setup',
+    title: 'Intake email delivery',
     signedOut: 'Sign in to view intake email delivery settings.',
     unavailable: 'Intake email delivery is not available.',
 intro: 'Choose an API token for intake email delivery.',
@@ -36,7 +36,7 @@ intro: 'Choose an API token for intake email delivery.',
     retryFailed: 'Some deliveries could not be retried. Check the delivery token and access, then try again.',
     communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
-    title: 'Envío de correos de admisión', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Envío de correos de admisión',
     signedOut: 'Inicia sesión para ver la configuración de correos de admisión.',
     unavailable: 'El envío de correos de admisión no está disponible.',
 intro: 'Elige un token de API para enviar correos de admisión.',
@@ -237,7 +237,7 @@ function IntakeEmailAuthorityContent({ routeWorkspaceId }: { routeWorkspaceId: n
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} />
 
       <HubTabs workspaceId={String(routeWorkspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/authorities/intake-email')} />
 

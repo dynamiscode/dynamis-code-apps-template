@@ -22,7 +22,7 @@ const LOCALES: WorkspaceLocale[] = ['', 'en', 'es']
 const NOTIFICATION_KINDS: NotificationKind[] = ['security', 'workspace', 'system']
 
 const LABELS = withCommonLabels({
-    title: 'General workspace settings', subtitle: 'Workspace setup',
+    title: 'General workspace settings',
     signedOut: 'Sign in to view workspace settings.',
 saved: 'Workspace settings saved.',
     languageFallback: 'Workspace language fallback',
@@ -47,7 +47,7 @@ saved: 'Workspace settings saved.',
     unableTerminology: 'Unable to save workspace terminology. Please try again.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
 }, {
-    title: 'Configuración general del espacio de trabajo', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Configuración general del espacio de trabajo',
     signedOut: 'Inicia sesión para ver la configuración del espacio de trabajo.',
 saved: 'Configuración del espacio de trabajo guardada.',
     languageFallback: 'Idioma alternativo del espacio de trabajo',
@@ -257,7 +257,7 @@ function WorkspaceGeneralSettingsContent({ routeWorkspaceId }: { routeWorkspaceI
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={<>{labels.subtitle}{general.workspaceName ? ` · ${general.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
+      <PageHeader title={labels.title} description={[general.workspaceName, roleLabel].filter(Boolean).join(', ')} />
 
       {saved ? (
         <Alert variant="success" role="status" ><span>{labels.saved}</span></Alert>

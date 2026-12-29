@@ -31,7 +31,7 @@ type ErrorKind = 'invalid' | 'stale' | 'denied' | 'confirm-required' | 'not-foun
 
 // Legacy roles.* strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'Roles', subtitle: 'Access & integrations', back: 'Back to roles',
+    title: 'Roles', back: 'Back to roles',
     intro: 'Manage workspace roles and their access.',
     signedOut: 'Sign in to view this role.',
     notFound: 'Role not found', notFoundBody: 'This role is not available.',
@@ -63,7 +63,7 @@ saved: 'Role saved.',
     reviewDraft: 'Review my draft against the current version',
     editDraft: 'Edit draft',
 }, {
-    title: 'Roles', subtitle: 'Acceso e integraciones', back: 'Volver a roles',
+    title: 'Roles', back: 'Volver a roles',
     intro: 'Administra los roles del espacio de trabajo y sus accesos.',
     signedOut: 'Inicia sesión para ver este rol.',
     notFound: 'Rol no encontrado', notFoundBody: 'Este rol no está disponible.',
@@ -491,7 +491,7 @@ function RoleDetailContent({ workspaceIdNum, roleId: routeRoleId }: { workspaceI
         <Link className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} to="/workspaces/$workspaceId/settings/roles" params={{ workspaceId: String(workspaceId) }}>{labels.back}</Link>
       </p>
 
-      <PageHeader title={labels.title} description={labels.subtitle} />
+      <PageHeader title={labels.title} />
       <p>{labels.intro}</p>
         {isCreate && sourceRole ? <p className="mt-2" role="status">{labels.duplicateHint}</p> : null}
         {!isCreate && context.canCreate ? (

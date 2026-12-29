@@ -169,6 +169,11 @@ func TestFileAPIRouteDecoders(t *testing.T) {
 		t.Fatal("get accepted query")
 	}
 
+	_, err = decodeUIReadFileID(pathRequest(http.MethodGet, "/", "1"))
+	if status, code, _ := httpadapter.ClassifyError(err); status != http.StatusNotFound || code != "file-not-found" {
+		t.Fatalf("invalid file link returned %d %s, want 404 file-not-found", status, code)
+	}
+
 	copyRequest := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/1/files/abc/copy", strings.NewReader(`{"operationId":"copy-op"}`))
 	copyRequest.Header.Set("Content-Type", "application/json")
 	copyRequest.SetPathValue("fileId", "abc")

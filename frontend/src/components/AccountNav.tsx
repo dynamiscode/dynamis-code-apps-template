@@ -1,7 +1,7 @@
 import { Link, getRouteApi, useLocation } from '@tanstack/react-router'
 import { createLabels, useLabels } from '../lib/locale'
 import { navHeadingClass, navListClass, navMenuLinkClass } from '../lib/table-classes'
-import { ArrowLeft, Bell, Languages, LayoutGrid, Monitor, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowLeft, Bell, Languages, LayoutGrid, Monitor, ShieldCheck, Bot } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { SectionMenu } from './SectionMenu'
 
@@ -29,7 +29,7 @@ const LABELS = createLabels({
 // { to: '/account/tokens', key: 'tokens', exact: false } here (plus labels).
 const NAV = [
   { to: '/account', requiresAI: false, key: 'overview', exact: true, icon: LayoutGrid },
-  { to: '/account/ai', key: 'ai', exact: false, icon: Sparkles, requiresAI: true },
+  { to: '/account/ai', key: 'ai', exact: false, icon: Bot, requiresAI: true },
   { to: '/account/language', requiresAI: false, key: 'language', exact: false, icon: Languages },
   { to: '/account/security', requiresAI: false, key: 'security', exact: false, icon: ShieldCheck },
   { to: '/account/sessions', requiresAI: false, key: 'sessions', exact: false, icon: Monitor },

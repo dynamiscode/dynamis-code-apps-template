@@ -21,11 +21,11 @@ import { PageHeader } from '../../../../components/PageHeader'
 
 // Legacy client-field strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'Custom fields', setup: 'Workspace setup', back: 'Back to clients',
-    help: 'Custom fields add your own information to every client. Archived fields leave forms and keep their values.',
+    title: 'Custom fields', back: 'Back to clients',
+    help: 'Fields apply to all clients. Archiving a field hides it from forms and keeps existing values.',
     signedOut: 'Sign in to manage custom fields.',
     readOnly: 'You can view custom fields. Owners and admins can change them.',
-    newField: 'New custom field', label: 'Field label', type: 'Type', addField: 'Add field', creating: 'Adding field…',
+    label: 'Field label', type: 'Type', addField: 'Add field', creating: 'Adding field…',
     typeText: 'Text', typeNumber: 'Number', typeDate: 'Date', typeYesNo: 'Yes/no', typeSingleChoice: 'Single choice',
     archive: 'Archive', restore: 'Restore', deleteField: 'Delete permanently',
     deleteConfirm: 'Permanently delete this field? Its value is removed from every client and its choices are deleted. This cannot be undone.',
@@ -44,11 +44,11 @@ const LABELS = withCommonLabels({
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No custom fields yet.',
 }, {
-    title: 'Campos personalizados', setup: 'Configuración del espacio de trabajo', back: 'Volver a clientes',
-    help: 'Los campos personalizados agregan tu propia información a cada cliente. Los campos archivados salen de los formularios y conservan sus valores.',
+    title: 'Campos personalizados', back: 'Volver a clientes',
+    help: 'Los campos se aplican a todos los clientes. Al archivar un campo, se oculta en los formularios y conserva sus valores.',
     signedOut: 'Inicia sesión para administrar los campos personalizados.',
     readOnly: 'Puedes ver los campos personalizados. Los propietarios y administradores pueden cambiarlos.',
-    newField: 'Nuevo campo personalizado', label: 'Etiqueta del campo', type: 'Tipo', addField: 'Agregar campo', creating: 'Agregando campo…',
+    label: 'Etiqueta del campo', type: 'Tipo', addField: 'Agregar campo', creating: 'Agregando campo…',
     typeText: 'Texto', typeNumber: 'Número', typeDate: 'Fecha', typeYesNo: 'Sí/no', typeSingleChoice: 'Opción única',
     archive: 'Archivar', restore: 'Restaurar', deleteField: 'Eliminar permanentemente',
     deleteConfirm: '¿Eliminar este campo de forma permanente? Su valor se quita de todos los clientes y sus opciones se eliminan. No se puede deshacer.',
@@ -241,10 +241,9 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
   return (
     <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/clients" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
-      <PageHeader eyebrow={labels.setup} title={labels.title} />
-      <Panel className="min-w-0" aria-labelledby="client-fields-heading">
-        <h2 id="client-fields-heading" className="text-xl font-bold">{labels.title}</h2>
-        <p className="mt-2">{labels.help}</p>
+      <PageHeader title={labels.title} />
+      <Panel className="min-w-0" aria-label={labels.title}>
+        <p>{labels.help}</p>
 
         {saved ? (
           <Alert variant="success" role="status" className="mt-4">
@@ -268,7 +267,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                   <field.TextField
                     id="client-field-new-label" name="label" type="text" maxLength={100} required autoComplete="off"
                     autoFocus={failedNew}
-                    label={`${labels.newField}: ${labels.label}`} labelClassName="block font-medium"
+                    label={labels.label} labelClassName="block font-medium"
                     aria-invalid={failedNew ? true : undefined}
                     aria-describedby={failedNew ? 'client-fields-error' : undefined}
                     className="mt-1 min-h-11 w-full"
@@ -332,7 +331,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                 return (
                   <li key={field.id} className="settings-record flex flex-col odd:bg-muted px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{field.label}</span>
+                      <span className="font-medium [overflow-wrap:anywhere]">{field.label}</span>
                       <span className={MUTED_TEXT}>{typeLabel(field.type)}</span>
                       <Badge variant="secondary" >{field.archived ? labels.archived : labels.active}</Badge>
                     </div>
@@ -347,9 +346,9 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                             {field.options.map((option) => {
                               return (
                                 <li key={option.id} className="flex flex-wrap items-center gap-2">
-                                  <span>{option.label}</span>
+                                  <span className="[overflow-wrap:anywhere]">{option.label}</span>
                                   {context.canDelete ? (
-                                    <Button type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'option', field, option })}>{labels.deleteOption}: {option.label}</Button>
+                                    <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'option', field, option })}>{labels.deleteOption}: {option.label}</Button>
                                   ) : null}
                                 </li>
                               )
@@ -384,7 +383,7 @@ function ClientFieldsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
                         </Button>
                       ) : null}
                       {context.canDelete ? (
-                        <Button type="button" variant="outline" className="min-h-11 border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'field', field })}>{labels.deleteField}: {field.label}</Button>
+                        <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] border-destructive text-destructive hover:text-destructive" disabled={busy !== null} onClick={() => setPendingDelete({ kind: 'field', field })}>{labels.deleteField}: {field.label}</Button>
                       ) : null}
                     </div>
                   </li>

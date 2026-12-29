@@ -214,10 +214,6 @@
   --ease-emphasized: cubic-bezier(.05, .7, .1, 1);
 }
 
-@utility bg-hero-glow {
-  background-image: radial-gradient(closest-side, oklch(76% .17 76/.28), transparent);
-}
-
 @utility grid-cols-filter-condition {
   grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr) auto;
 }

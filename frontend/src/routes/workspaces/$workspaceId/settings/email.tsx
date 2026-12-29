@@ -21,7 +21,7 @@ type Provider = 'smtp' | 'resend' | 'postmark'
 const PROVIDERS: Provider[] = ['smtp', 'resend', 'postmark']
 
 const LABELS = withCommonLabels({
-    title: 'Email delivery', subtitle: 'Workspace setup',
+    title: 'Email delivery',
     signedOut: 'Sign in to view email settings.',saved: 'Email settings saved.', save: 'Check and save', saving: 'Saving…',
     unable: 'Unable to load workspace email settings.', unableSave: 'The email settings could not be saved.',
     intro: 'Invitations for this workspace are sent through the provider you choose here. Settings are checked before they are saved, and nothing is saved if the check fails. Account email, such as verification and password reset, always uses the instance settings.',
@@ -58,7 +58,7 @@ const LABELS = withCommonLabels({
     passwordRequired: 'Enter the password or API key again when the provider, server, port, or username changes.',
     accountTokenRequired: 'Enter the Postmark account token on the first save. Nothing was saved.',
     stale: 'Email settings changed while you were saving. Review the current settings and try again.',
-    secretKey: 'Secret encryption is not configured. Set ENCRYPTION_KEY and restart the server.',
+    secretKey: 'Ask your administrator to enable encryption before saving credentials.',
     owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer',
     operationalTitle: 'Operational email approval', operationalIntro: 'Booking reminders, group reservation reminders and staff-reviewed operational client messages require an owner or administrator approved lawful basis. Operational email is suppressed until that approval is current.',
     operationalNotApproved: 'Not approved — operational email is suppressed.', operationalApproved: 'Approved — operational email is enabled under the recorded lawful basis.',
@@ -73,7 +73,7 @@ const LABELS = withCommonLabels({
     communicationsNav: 'Communications', tabEmail: 'Email', tabIntakeEmail: 'Intake email', tabReminders: 'Reminders',
 }, {
     communicationsNav: 'Comunicaciones', tabEmail: 'Correo electrónico', tabIntakeEmail: 'Correo de admisión', tabReminders: 'Recordatorios',
-    title: 'Entrega de correo', subtitle: 'Configuración del espacio de trabajo',
+    title: 'Entrega de correo',
     signedOut: 'Inicia sesión para ver la configuración de correo.',saved: 'Configuración de correo guardada.', save: 'Comprobar y guardar', saving: 'Guardando…',
     unable: 'No se pudo cargar la configuración de correo del espacio de trabajo.', unableSave: 'No se pudo guardar la configuración de correo.',
     intro: 'Las invitaciones de este espacio se envían con el proveedor que elijas aquí. La configuración se comprueba antes de guardarla y no se guarda nada si la comprobación falla. El correo de la cuenta, como la verificación y el restablecimiento de contraseña, siempre usa la configuración de la instancia.',
@@ -110,7 +110,7 @@ const LABELS = withCommonLabels({
     passwordRequired: 'Vuelve a escribir la contraseña o la clave de API cuando cambien el proveedor, el servidor, el puerto o el usuario.',
     accountTokenRequired: 'Escribe el Account API token de Postmark en el primer guardado. No se guardó nada.',
     stale: 'La configuración de correo cambió mientras guardabas. Revisa la configuración actual y vuelve a intentarlo.',
-    secretKey: 'La clave de cifrado de secretos no está configurada. Define ENCRYPTION_KEY y reinicia el servidor.',
+    secretKey: 'Pide al administrador que active el cifrado antes de guardar credenciales.',
     owner: 'Propietario', admin: 'Administrador', member: 'Miembro', viewer: 'Visualizador',
     operationalTitle: 'Aprobación de correo operativo', operationalIntro: 'Los recordatorios de reserva, los recordatorios de sesiones grupales y los mensajes operativos revisados por personal requieren una base legal aprobada por un propietario o administrador. El correo operativo se suprime hasta que esa aprobación esté vigente.',
     operationalNotApproved: 'No aprobado — el correo operativo está suprimido.', operationalApproved: 'Aprobado — el correo operativo está habilitado bajo la base legal registrada.',
@@ -319,7 +319,7 @@ function WorkspaceEmailSettingsContent({ routeWorkspaceId }: { routeWorkspaceId:
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={<>{labels.subtitle}{email.workspaceName ? ` · ${email.workspaceName}` : null}{roleLabel ? ` · ${roleLabel}` : null}</>} />
+      <PageHeader title={labels.title} description={[email.workspaceName, roleLabel].filter(Boolean).join(', ')} />
 
       <HubTabs workspaceId={String(workspaceId)} navLabel={labels.communicationsNav} tabs={communicationsTabs(labels, '/workspaces/$workspaceId/settings/email')} />
 

@@ -24,7 +24,7 @@ import { headingSectionClass, pageStackClass, textLinkClass } from '../../../../
 
 // Legacy SCIM strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'SCIM provisioning', settingsAccess: 'Access & integrations',
+    title: 'SCIM provisioning',
     description: 'Connect your identity provider to provision users and role groups in this workspace.',
     saved: 'Workspace settings saved.',
     endpoint: 'SCIM endpoint',
@@ -51,7 +51,7 @@ const LABELS = withCommonLabels({
     confirmRequired: 'Confirm credential revocation to continue.',
     failure: 'The request could not be processed. Review the current settings and try again.',
 }, {
-    title: 'Aprovisionamiento SCIM', settingsAccess: 'Acceso e integraciones',
+    title: 'Aprovisionamiento SCIM',
     description: 'Conecta tu proveedor de identidad para aprovisionar usuarios y grupos de roles en este espacio de trabajo.',
     saved: 'Configuración del espacio de trabajo guardada.',
     endpoint: 'Punto final SCIM',
@@ -232,7 +232,7 @@ function WorkspaceProvisioningContent({ routeWorkspaceId }: { routeWorkspaceId: 
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.settingsAccess} />
+      <PageHeader title={labels.title} />
       <p className="settings-intro">{labels.description}</p>
 
       {saved ? (

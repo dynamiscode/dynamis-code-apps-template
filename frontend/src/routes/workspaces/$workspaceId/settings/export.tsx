@@ -20,7 +20,7 @@ const rootApi = getRouteApi('__root__')
 
 
 const LABELS = withCommonLabels({
-    title: 'Export', subtitle: 'Data & activity',
+    title: 'Export',
     description: 'Download a bounded JSON copy of this workspace, including its members, items, and audit events.',
     slowGuidance: 'Large exports may take a while. Keep this page open until the download starts; if it fails, try again.',
     download: 'Download JSON', downloading: 'Preparing download…',
@@ -33,7 +33,7 @@ const LABELS = withCommonLabels({
     denied: 'Export not available',    unavailable: 'Export unavailable', unavailableBody: 'Workspace export is not available.',
     exportNav: 'Export', tabWorkspaceExport: 'Workspace export', tabFilesExport: 'Files export',
 }, {
-    title: 'Exportar', subtitle: 'Datos y actividad',
+    title: 'Exportar',
     description: 'Descarga una copia JSON limitada de este espacio de trabajo, incluidos sus miembros, elementos y eventos de auditoría.',
     slowGuidance: 'Las exportaciones grandes pueden tardar. Mantén esta página abierta hasta que comience la descarga; si falla, inténtalo de nuevo.',
     download: 'Descargar JSON', downloading: 'Preparando la descarga…',
@@ -158,7 +158,7 @@ function WorkspaceExportSettingsContent({ routeWorkspaceId }: { routeWorkspaceId
 
   return (
     <div className={pageStackClass}>
-      <PageHeader title={`${workspace.workspaceName} ${labels.title}`} description={labels.subtitle} />
+      <PageHeader title={`${workspace.workspaceName} ${labels.title}`} />
 
       <HubTabs workspaceId={workspaceId} navLabel={labels.exportNav} tabs={tabs} />
 

@@ -1,5 +1,5 @@
 import { ReviewActions, ReviewDetails } from '../../../../../components/TaskReview'
-import { useLocale } from '../../../../../lib/locale'
+import { formatTime, useLocale } from '../../../../../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -71,7 +71,7 @@ function Page() {
  }
  const setValue = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
  const canConvert = result.data.canConvert && !expense.payableId && Boolean(result.csrf)
- return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd>{expense.createdAt}</dd></dl>
+ return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd><time dateTime={expense.createdAt}>{formatTime(pageLocale, expense.createdAt)}</time></dd></dl>
   {expense.payableId ? <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(expense.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</Link></p> : <p>{t('This forecast has not recognized an expense or created a payable.', 'Esta previsión no ha reconocido un gasto ni creado una cuenta por pagar.')}</p>}
   {canConvert && phase === 'summary' && <Button type="button" onClick={() => setPhase('form')}>{t('Convert to bill','Convertir en factura')}</Button>}
   {canConvert && unknown && <section className="space-y-4"><h2>{t('Convert to supplier bill', 'Convertir en factura de proveedor')}</h2><h3>{t('Result unknown', 'Resultado desconocido')}</h3>

@@ -96,9 +96,9 @@ func decodeAPINoQueryFileID(r *http.Request) (json.RawMessage, error) {
 }
 
 func decodeUIReadFileID(r *http.Request) (json.RawMessage, error) {
-	fileID, err := filePathID(r)
-	if err != nil {
-		return nil, err
+	fileID := r.PathValue("fileId")
+	if _, err := ParseFileID(fileID); err != nil {
+		return nil, fileHTTPProblem{status: http.StatusNotFound, code: "file-not-found", detail: "The requested file was not found."}
 	}
 	return fileJSONInput(map[string]any{"fileId": fileID})
 }

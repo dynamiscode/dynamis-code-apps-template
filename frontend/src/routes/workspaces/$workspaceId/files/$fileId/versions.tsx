@@ -8,7 +8,7 @@ import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/local
 import { RoutePending, InvalidIdScreen } from '../../../../../lib/route-boundaries'
 import { DeniedScreen } from '../../../../../lib/status-screen'
 import { goToLogin, throwSignedOut } from '../../../../../lib/auth-redirects'
-import { formLabelClass, pageStackClass } from '../../../../../lib/table-classes'
+import { pageStackClass } from '../../../../../lib/table-classes'
 import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query'
 import {
   acknowledgeFileUpload,
@@ -27,7 +27,7 @@ const LABELS = withCommonLabels({
   bytes: 'bytes',
   download: 'Download',
   addVersion: 'Add a version',
-  choose: 'File',
+  choose: 'Choose file',
   removeFile: 'Remove',
   upload: 'Upload file',
   uploading: 'Uploading file…',
@@ -56,7 +56,7 @@ const LABELS = withCommonLabels({
   bytes: 'bytes',
   download: 'Descargar',
   addVersion: 'Añadir una versión',
-  choose: 'Archivo',
+  choose: 'Elegir archivo',
   removeFile: 'Quitar',
   upload: 'Cargar archivo',
   uploading: 'Subiendo archivo…',
@@ -326,7 +326,6 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
           ) : null}
 
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-            <label htmlFor="file-upload" className={formLabelClass}>{labels.choose}</label>
             <FileInput id="file-upload" name="file" required trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} disabled={busy} className="max-w-lg" />
             <Button type="submit" className="min-h-11 self-start" disabled={busy} aria-busy={busy}>
               {busy ? labels.uploading : labels.upload}

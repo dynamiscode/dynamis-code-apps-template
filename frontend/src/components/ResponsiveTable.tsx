@@ -15,7 +15,7 @@ export function ResponsiveTable({ name, columns, children, footer }: {
   const label = spanish ? 'Comparar en tabla' : 'Compare in table'
   return <div className="responsive-table">
     <button type="button" aria-pressed={compare} aria-label={`${label}: ${name}`}
-      className="min-h-11 text-sm underline aria-pressed:font-bold" onClick={() => setCompare(!compare)}>
+      className="min-h-11 text-sm underline underline-offset-4 aria-pressed:decoration-2 aria-pressed:text-primary" onClick={() => setCompare(!compare)}>
       {label}
     </button>
     <div className="overflow-x-auto" tabIndex={compare ? 0 : undefined}>
@@ -38,7 +38,7 @@ export function ResponsiveRow({ id, columns, cells, rowHeader, numeric = [] }: {
 }) {
   return <tr id={id} role="row">{columns.map(({ key, label }) => key === rowHeader
     ? <th role="rowheader" scope="row" key={key}>{cells[key]}</th>
-    : <td role="cell" key={key} className={numeric.includes(key) ? 'text-right' : undefined}>
+    : <td role="cell" key={key} className={numeric.includes(key) ? 'text-right tabular-nums' : undefined}>
         <span aria-hidden="true" className="hidden text-left text-sm">{label}</span>
         <div>{cells[key]}</div>
       </td>)}</tr>

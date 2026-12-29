@@ -19,7 +19,6 @@ import { BrandMarkIcon } from '../components/BrandMark'
 // so labels are indexed by loader locale, not the signed-in shell preference.
 const LABELS = createLabels({
   title: 'Sign in',
-  subtitle: 'Sign in to continue to your workspace.',
   email: 'Email',
   password: 'Password',
   showPassword: 'Show password',
@@ -33,7 +32,6 @@ const LABELS = createLabels({
   unavailable: 'Unable to sign in. Please try again.',
 }, {
   title: 'Iniciar sesión',
-  subtitle: 'Inicia sesión para continuar a tu espacio de trabajo.',
   email: 'Correo electrónico',
   password: 'Contraseña',
   showPassword: 'Mostrar contraseña',
@@ -163,7 +161,6 @@ function SignIn() {
           </p>
           <div className="p-6 sm:p-8">
             <h1 id="sign-in-heading" className={headingPageClass}>{labels.title}</h1>
-          <p className="mt-1">{labels.subtitle}</p>
 
           {error ? (
             <FocusAlert signal={error && !mfaEnded && !oidcFailed ? error : null} role="alert" variant="destructive" className="mt-4">

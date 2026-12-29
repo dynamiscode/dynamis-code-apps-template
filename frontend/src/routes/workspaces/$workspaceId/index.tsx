@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Badge } from '../../../components/ui/badge'
-import { createFileRoute, defer, getRouteApi, Link } from '@tanstack/react-router'
+import { createFileRoute, defer, Link } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { WorkspaceHome } from '../../../server/private-ui-types'
 import {
@@ -27,9 +27,7 @@ import {
   StoryRows,
   type HomeDashboardLabels,
 } from '../../../components/dashboard/HomeDashboard'
-import { cn } from '../../../lib/utils'
 
-const rootApi = getRouteApi('__root__')
 
 
 const LABELS = withCommonLabels({
@@ -43,7 +41,6 @@ const LABELS = withCommonLabels({
   onboardingTitle: 'Get started', onboardingDescription: 'New here? Set up your workspace in three steps.',
   onboardingCreateClient: 'Create your first client', onboardingCreateEngagement: 'Create your first engagement',
   onboardingRecordEntry: 'Record your first entry', onboardingProgress: '{done} of {total} done', onboardingDismiss: 'Dismiss',
-  greetingMorning: 'Good morning', greetingAfternoon: 'Good afternoon', greetingEvening: 'Good evening',
   glanceTitle: 'Today at a glance', openEngagements: 'Open engagements', moneyThisMonth: 'Money this month',
   files: 'Files', notAvailable: 'Not available', viewSchedule: 'View schedule', viewMoney: 'View money',
   nextUpTitle: 'Next up', createEngagementCta: 'Create engagement',
@@ -64,7 +61,6 @@ const LABELS = withCommonLabels({
   onboardingTitle: 'Primeros pasos', onboardingDescription: '¿Eres nuevo aquí? Configura tu espacio de trabajo en tres pasos.',
   onboardingCreateClient: 'Crea tu primer cliente', onboardingCreateEngagement: 'Crea tu primer compromiso',
   onboardingRecordEntry: 'Registra tu primera entrada', onboardingProgress: '{done} de {total} listo', onboardingDismiss: 'Descartar',
-  greetingMorning: 'Buenos días', greetingAfternoon: 'Buenas tardes', greetingEvening: 'Buenas noches',
   glanceTitle: 'Hoy de un vistazo', openEngagements: 'Compromisos abiertos', moneyThisMonth: 'Dinero este mes',
   files: 'Archivos', notAvailable: 'No disponible', viewSchedule: 'Ver agenda', viewMoney: 'Ver dinero',
   nextUpTitle: 'A continuación', createEngagementCta: 'Crear compromiso',
@@ -171,7 +167,6 @@ function WorkspaceHomeSummary({
       retryLabel={retryLabel}
       fallback={
         <span>
-          {' — '}
           <span role="status" aria-busy="true">
             <span className="sr-only">{loadingLabel}</span>
             <span aria-hidden="true" className="inline-block h-4 w-24 animate-pulse rounded-md bg-white/15 align-middle" />
@@ -179,14 +174,14 @@ function WorkspaceHomeSummary({
           {coreSummary ? ` · ${coreSummary}` : null}
         </span>
       }
-      errorFallback={coreSummary ? <span>{` — ${coreSummary}`}</span> : null}
+      errorFallback={coreSummary ? <span>{coreSummary}</span> : null}
     >
       {(extrasResult) => {
         const clientCount = extrasResult.status === 'ok' ? extrasResult.data.clientCount : null
         const parts = clientCount !== null
           ? [`${formatNumber(clientCount, locale)} ${clientsLabel.toLowerCase()}`, ...coreParts]
           : coreParts
-        return parts.length > 0 ? <span>{` — ${parts.join(' · ')}`}</span> : null
+        return parts.length > 0 ? <span>{parts.join(' · ')}</span> : null
       }}
     </DeferredSection>
   )
@@ -201,7 +196,6 @@ export function WorkspaceHomeContent({
 }) {
   const labels = useLabels(LABELS)
   const locale = useLocale()
-  const rootData = rootApi.useLoaderData()
   const [extrasRetry, setExtrasRetry] = useState<{
     source: Promise<WorkspaceHomeExtrasResult>
     promise: Promise<WorkspaceHomeExtrasResult>
@@ -231,9 +225,6 @@ export function WorkspaceHomeContent({
   ].filter((item): item is { href: string; label: string } => item !== null)
 
   const dashLabels: HomeDashboardLabels = {
-    greetingMorning: labels.greetingMorning!,
-    greetingAfternoon: labels.greetingAfternoon!,
-    greetingEvening: labels.greetingEvening!,
     glanceTitle: labels.glanceTitle!,
     clients: labels.clients!,
     openEngagements: labels.openEngagements!,
@@ -264,8 +255,6 @@ export function WorkspaceHomeContent({
     home.stagesAvailable && home.stages.length > 0 && home.stages.every((stage) => stage.count !== null)
       ? home.stages.reduce((sum, stage) => sum + (stage.count ?? 0), 0)
       : null
-  const displayName = rootData?.shell?.user.displayName?.trim() ?? ''
-  const firstName = displayName ? displayName.split(/\s+/)[0]! : home.workspaceName || labels.home!
   const summaryParts = [
     openEngagementCount !== null
       ? `${formatNumber(openEngagementCount, locale)} ${labels.openEngagements!.toLowerCase()}`
@@ -307,7 +296,6 @@ export function WorkspaceHomeContent({
     <div className="flex flex-col gap-8">
       <HomeHero
         workspaceName={home.workspaceName || labels.home!}
-        firstName={firstName}
         summary={summary}
         base={base}
         locale={locale}
@@ -397,10 +385,10 @@ export function WorkspaceHomeContent({
               return (
               <li
                 key={`${action.engagementId}-${action.dueDate}-${index}`}
-                className={cn('border-b border-border p-3 odd:bg-muted', index === 0 && 'border-l-4 border-l-warning')}
+                className="border-b border-border p-3 odd:bg-muted"
 
               >
-                {index === 0 ? <span className="sr-only">{labels.highestPriority}</span> : null}
+                {index === 0 ? <span className="text-sm font-medium text-warning-content">{labels.highestPriority}</span> : null}
                 <p className="font-medium">
                   <Link className="no-underline hover:underline" to={engagementHref}>{action.text}</Link>
                 </p>

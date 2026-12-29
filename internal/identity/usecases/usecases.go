@@ -314,6 +314,14 @@ func uiRoleDTO(role ident.WorkspaceRole, memberCount *int) map[string]any {
 	}
 }
 
+type missingRoleProblem struct{}
+
+func (missingRoleProblem) Error() string { return "The requested role was not found." }
+
+func (e missingRoleProblem) HTTPProblem() (int, string, string) {
+	return http.StatusNotFound, "role-not-found", e.Error()
+}
+
 func uiRoleDetailRole(role ident.WorkspaceRole) map[string]any {
 	parents := make([]string, 0, len(role.ParentIDs))
 	for _, parent := range role.ParentIDs {
@@ -818,6 +826,9 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 			ref := &usecases.Reference{Type: "workspace_role", ID: input.RoleID, WorkspaceID: int64(ex.WorkspaceID)}
 			if input.RoleID != "new" {
 				role, err := s.GetWorkspaceRole(ctx, ex.Actor, ident.WorkspaceRoleID(input.RoleID))
+				if errors.Is(err, ident.ErrNotFound) {
+					return usecases.Reply[map[string]any]{}, missingRoleProblem{}
+				}
 				if err != nil {
 					return usecases.Reply[map[string]any]{}, err
 				}

@@ -29,7 +29,7 @@ import { factsFromWorkspace } from '../../../../../settings/facts'
 
 // Legacy transaction category strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
-    title: 'Manage expense categories', setup: 'Workspace setup', back: 'Back to transactions',
+    title: 'Manage expense categories', back: 'Back to transactions',
     moneyNav: 'Money', settingsTab: 'Transaction settings', categoriesTab: 'Expense categories', paymentMethodsTab: 'Payment methods',
     help: 'Archived categories remain on past entries but cannot be used for new entries.',
     search: 'Search categories', noMatches: 'No matching categories.',
@@ -46,7 +46,7 @@ const LABELS = withCommonLabels({
     checkFields: 'Check the highlighted fields, then try again.',
     none: 'No expense categories yet.',
 }, {
-    title: 'Administrar categorías de gastos', setup: 'Configuración del espacio de trabajo', back: 'Volver a transacciones',
+    title: 'Administrar categorías de gastos', back: 'Volver a transacciones',
     moneyNav: 'Dinero', settingsTab: 'Configuración de transacciones', categoriesTab: 'Categorías de gastos', paymentMethodsTab: 'Métodos de pago',
     help: 'Las categorías archivadas se conservan en movimientos anteriores, pero no pueden usarse en movimientos nuevos.',
     search: 'Buscar categorías', noMatches: 'No hay categorías que coincidan.',
@@ -264,7 +264,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
     <div className={pageStackClass}>
       <Link className="cursor-pointer underline w-fit" to="/workspaces/$workspaceId/transactions" params={{ workspaceId: params.workspaceId }}>{labels.back}</Link>
       <SettingsTabs workspaceId={params.workspaceId} scope="transactions" facts={facts} navLabel={labels.moneyNav} variant="pill" />
-      <PageHeader eyebrow={labels.setup} title={labels.title} />
+      <PageHeader title={labels.title} />
       <section className={panelVariants({ className: 'min-w-0' })} aria-label={labels.categoriesTab}>
         <p className="mt-2">{labels.help}</p>
 

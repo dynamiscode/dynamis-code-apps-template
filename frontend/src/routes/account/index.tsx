@@ -21,8 +21,8 @@ type AccountLocale = '' | 'en' | 'es'
 const NOTIFICATION_TYPES: NotificationType[] = ['security', 'workspace', 'system']
 
 const LABELS = createLabels({
-    account: 'Account', pageDescription: 'Manage your profile, preferences, and sign-in security.',
-    profile: 'Profile and preferences', profileDescription: 'Set the name, language, time zone, and appearance used for your account.',
+    account: 'Account',
+    profile: 'Profile and preferences',
     displayName: 'Display name', optional: '(optional)', email: 'Email', timezone: 'Timezone',
     timezoneHint: 'Enter a valid time zone, such as America/New_York or UTC.',
     theme: 'Theme', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark',
@@ -34,8 +34,8 @@ const LABELS = createLabels({
     enabled: 'enabled', disabled: 'disabled', unableNotifications: 'Unable to save notification preferences. Please try again.',
     notificationInvalid: 'The notification preference is invalid.',
 }, {
-    account: 'Cuenta', pageDescription: 'Administra tu perfil, tus preferencias y la seguridad de inicio de sesión.',
-    profile: 'Perfil y preferencias', profileDescription: 'Define el nombre, el idioma, la zona horaria y la apariencia de tu cuenta.',
+    account: 'Cuenta',
+    profile: 'Perfil y preferencias',
     displayName: 'Nombre para mostrar', optional: '(opcional)', email: 'Correo electrónico', timezone: 'Zona horaria',
     timezoneHint: 'Ingresa una zona horaria válida, como America/New_York o UTC.',
     theme: 'Tema', themeSystem: 'Sistema', themeLight: 'Claro', themeDark: 'Oscuro',
@@ -181,7 +181,6 @@ function AccountPage() {
           {heroSubtitle ? (
             <p className="max-w-xl text-base text-muted-foreground">{heroSubtitle}</p>
           ) : null}
-          <p className="max-w-xl text-sm text-muted-foreground">{labels.pageDescription}</p>
         </div>
       </section>
 
@@ -190,7 +189,6 @@ function AccountPage() {
       <section aria-labelledby="account-profile-heading" className="border-t border-border">
         <div className="py-5">
           <h2 id="account-profile-heading" className={headingSectionClass}>{labels.profile}</h2>
-          <p className="mt-1">{labels.profileDescription}</p>
 
           {saved ? (
             <div role="status" className="mt-4 rounded-md border border-input p-3"><span>{labels.saved}</span></div>

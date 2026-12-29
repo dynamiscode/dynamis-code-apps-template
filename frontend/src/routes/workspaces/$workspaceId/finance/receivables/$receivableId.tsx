@@ -26,7 +26,7 @@ import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { ReceivableReminderSection } from '../../../../../components/finance-receivable-reminder'
 import { throwSignedOut } from '../../../../../lib/auth-redirects'
 import { normalizeDeferredRedirect } from '../../../../../lib/deferred-redirect'
-import { useLocale } from '../../../../../lib/locale'
+import { formatTime, useLocale } from '../../../../../lib/locale'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { ClosingReturn, closingSearch } from "../../../../../components/finance-closing-return"
@@ -544,7 +544,7 @@ function Page(){
    <section className="space-y-4 border-t pt-4"><h2>{t('Expected collection','Cobro previsto')}</h2><p>{t('Contractual due date','Vencimiento contractual')} · {v.dueOn||t('No due date','Sin vencimiento')}</p><p>{t('This date is informational only. It does not record a receipt, settle the receivable, initiate a charge, change balances or reschedule reminders.','Esta fecha es solo informativa. No registra un recibo, liquida la cuenta, realiza un cargo, cambia los saldos ni modifica los recordatorios.')}</p>
    {!secondary.collection?<p role="alert">{t('Collection schedule is unavailable.','El calendario de cobro no está disponible.')}</p>:<><p>{t('Expected collection date','Fecha prevista de cobro')}: {secondary.collection.expectedOn||t('Not set','Sin fecha')}</p>
    {search.saved==='collection'&&<p role="status">{t('Expected collection date saved.','Fecha prevista de cobro guardada.')}</p>}
-   <details><summary>{t('Schedule history','Historial del calendario')}</summary>{secondary.collection.history.length<secondary.collection.revision&&<p role="status">{t('Incomplete history','Historial incompleto')}</p>}{secondary.collection.history.length===0&&secondary.collection.revision===0?<p>{t('No schedule changes.','Sin cambios en el calendario.')}</p>:<ul>{secondary.collection.history.map(entry=><li key={entry.revision}>{t('Revision','Revisión')} {entry.revision}: {entry.expectedOn} · {entry.createdAt} · {entry.author||t('Author unavailable','Autor no disponible')}</li>)}</ul>}</details>
+   <details><summary>{t('Schedule history','Historial del calendario')}</summary>{secondary.collection.history.length<secondary.collection.revision&&<p role="status">{t('Incomplete history','Historial incompleto')}</p>}{secondary.collection.history.length===0&&secondary.collection.revision===0?<p>{t('No schedule changes.','Sin cambios en el calendario.')}</p>:<ul>{secondary.collection.history.map(entry=><li key={entry.revision}>{t('Revision','Revisión')} {entry.revision}: {entry.expectedOn} · <time dateTime={entry.createdAt}>{formatTime(locale, entry.createdAt)}</time> · {entry.author||t('Author unavailable','Autor no disponible')}</li>)}</ul>}</details>
    {secondary.collection.canUpdate&&result.csrf&&<CollectionScheduleForm collection={secondary.collection} workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} detail={detail}/>}</>}</section>
    <ProviderCollectionsSection history={secondary.providerHistory} pending={secondary.providerPending} categories={secondary.providerCategories} canReadStripe={secondary.canReadStripe} csrf={result.csrf} operationKey={result.operationKey} locale={locale} currency={v.currency} workspaceId={workspaceId} receivableId={receivableId} saved={search.saved} identifyHref={providerLink('identify')} settleHref={providerLink('accounts')} returnHref={detail} positionAsOf={search.positionAsOf}/>
    {secondary.providerHistory?.nextCursor&&<Link href={`${detailPath}?${new URLSearchParams({...Object.fromEntries(detailParams),collectionAfter:JSON.stringify(secondary.providerHistory.nextCursor)})}`}>{t('More collection history','Más historial de cobros')}</Link>}
@@ -571,7 +571,7 @@ function Page(){
    <div><details className="text-sm">
     <summary className="cursor-pointer py-3">{t('Audit details','Datos de auditoría')}</summary>
     <p>{h.amountMinor} {t('minor units','unidades menores')} {h.currency}</p>
-    <p>{t('Recorded','Registrada')}: {h.createdAt}</p>
+    <p>{t('Recorded','Registrada')}: <time dateTime={h.createdAt}>{formatTime(locale, h.createdAt)}</time></p>
    </details></div>
   </li>)}</ul>}
  </section>

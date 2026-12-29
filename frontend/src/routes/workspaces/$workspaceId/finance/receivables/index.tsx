@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { loadProviderCollectionsPage } from '../../../../../server/finance-provider-collections'
 import { ReceivableClient } from '../../../../../components/ReceivableClient'
 import { useEffect, useState } from 'react'
-import { useLocale } from '../../../../../lib/locale'
+import { formatTime, useLocale, type Locale } from '../../../../../lib/locale'
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadReceivables } from '../../../../../server/finance-receivables'
@@ -34,7 +34,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/receivabl
  },
  component: Page,
 })
-function ProcessorExceptions({workspaceId,base,locale}:{workspaceId:number;base:string;locale:string}) {
+function ProcessorExceptions({workspaceId,base,locale}:{workspaceId:number;base:string;locale:Locale}) {
  const t=(en:string,es:string)=>locale==='es'?es:en
  const [open,setOpen]=useState(false)
  const [after,setAfter]=useState('')
@@ -53,7 +53,7 @@ function ProcessorExceptions({workspaceId,base,locale}:{workspaceId:number;base:
    <ul className="divide-y">{rows.map(c=><li key={c.id} className="py-3">
     <Link href={`${base}/${encodeURIComponent(c.receivableId)}?${new URLSearchParams({reviewId:JSON.stringify(c.id)})}`}>{c.clientName} · {c.providerReference} · {c.amount}</Link>
     <p>{c.provider} · {c.providerEnvironment} · {c.collectedOn} · {t('Reconciliation required','Requiere conciliación')}</p>
-    {c.attestations?.map(a=><p key={a.id}>{a.evidenceReference} · {a.createdAt}</p>)}
+    {c.attestations?.map(a=><p key={a.id}>{a.evidenceReference} · <time dateTime={a.createdAt}>{formatTime(locale, a.createdAt)}</time></p>)}
    </li>)}</ul>
    {after&&<button type="button" onClick={()=>setAfter('')}>{t('First page','Primera página')}</button>}
    {data.nextCursor&&<button type="button" onClick={()=>setAfter(data.nextCursor)}>{t('Next page','Página siguiente')}</button>}

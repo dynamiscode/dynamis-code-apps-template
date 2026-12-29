@@ -75,7 +75,7 @@ const LABELS = withCommonLabels({
   statusAll: 'All records',
   archivedLegend: 'Archive status',
   emptyTitle: 'Add your first client',
-  emptyDescription: 'Clients hold your records with custom fields, filters, and saved views. Create your first client to get started.',
+  emptyReadOnly: 'No clients to show',
   noMatches: 'No clients match these filters.',
   noResults: 'No results',
   noArchived: 'No archived clients.',
@@ -145,7 +145,7 @@ const LABELS = withCommonLabels({
   statusAll: 'Todos los registros',
   archivedLegend: 'Estado de archivo',
   emptyTitle: 'Agrega tu primer cliente',
-  emptyDescription: 'Los clientes guardan tus registros con campos personalizados, filtros y vistas guardadas. Crea tu primer cliente para empezar.',
+  emptyReadOnly: 'No hay clientes para mostrar',
   noMatches: 'Ningún cliente coincide con estos filtros.',
   noResults: 'Sin resultados',
   noArchived: 'No hay clientes archivados.',
@@ -854,7 +854,7 @@ function WorkspaceClientsPage() {
       ) : null}
 
       {isEmptyList && !hasFilters && !search.q ? (
-        <EmptyState as="section" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription}>
+        <EmptyState as="section" className="flex flex-col items-center gap-4 px-4 py-6 text-center" title={context.canCreate ? labels.emptyTitle : labels.emptyReadOnly}>
           {context.canCreate ? (
             <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
               {labels.newClient}
@@ -1126,7 +1126,7 @@ function WorkspaceClientsPage() {
                 </a>
               </EmptyState>
             ) : (
-              <EmptyState title={labels.emptyTitle} description={labels.emptyDescription}>
+              <EmptyState title={context.canCreate ? labels.emptyTitle : labels.emptyReadOnly}>
                 {context.canCreate ? (
                   <a className={buttonVariants({ variant: 'default', className: 'min-h-11' })} href={`${pagePath}/new`} aria-haspopup="dialog" onClick={openNewClientDialog}>
                     {labels.newClient}

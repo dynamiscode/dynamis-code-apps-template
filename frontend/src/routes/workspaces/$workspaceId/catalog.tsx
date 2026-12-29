@@ -134,7 +134,7 @@ const LABELS = withCommonLabels({
   mode: 'Pricing mode', fixed: 'Fixed price', manual: 'Manual price',
   currency: 'Currency', currencyUnavailable: 'Not available in this workspace',
   decimals: 'decimal places', variant: 'Variant', eligibility: 'Eligibility (optional)',
-  emptyTitle: 'No items yet', emptyDescription: 'Add an item to start building your catalog.',
+  emptyTitle: 'No items yet',
   empty: 'No items yet.', emptyArchived: 'No archived items.',
   invalid: 'Check the required fields, use a positive duration if provided, and enter a non-negative fixed amount with no more decimal places than the selected currency allows.',
   lastPrice: 'An item must have at least one price.',
@@ -174,7 +174,7 @@ const LABELS = withCommonLabels({
   mode: 'Tipo de precio', fixed: 'Precio fijo', manual: 'Precio manual',
   currency: 'Moneda', currencyUnavailable: 'No disponible en este espacio de trabajo',
   decimals: 'decimales', variant: 'Variante', eligibility: 'Elegibilidad (opcional)',
-  emptyTitle: 'Aún no hay elementos', emptyDescription: 'Añade un elemento para empezar a crear tu catálogo.',
+  emptyTitle: 'Aún no hay elementos',
   empty: 'Aún no hay elementos.', emptyArchived: 'No hay elementos archivados.',
   invalid: 'Revisa los campos obligatorios, usa una duración positiva si corresponde e introduce un importe fijo no negativo con los decimales permitidos por la moneda seleccionada.',
   lastPrice: 'Un elemento debe tener al menos un precio.',
@@ -1243,7 +1243,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
       ) : null}
 
       {context?.canRead && !search.entry && allEntries.length === 0 && !includeArchived ? (
-        <EmptyState as="section" role="status" className="flex min-h-64 flex-col items-center justify-center gap-4 px-4 text-center" title={labels.emptyTitle} description={labels.emptyDescription} />
+        <EmptyState as="section" role="status" className="flex flex-col items-center gap-4 px-4 py-6 text-center" title={labels.emptyTitle} />
       ) : context?.canRead && !search.entry && visible.length === 0 ? (
         <EmptyState as="p" role="status" className={MUTED_TEXT} description={needle ? (locale === "es" ? "Sin coincidencias. Prueba otro nombre o cambia el filtro." : "No matches. Try another name or filter.") : includeArchived ? labels.emptyArchived : labels.empty} />
       ) : null}

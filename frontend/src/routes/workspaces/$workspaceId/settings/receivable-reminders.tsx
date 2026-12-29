@@ -225,7 +225,7 @@ function ReceivableReminderSettingsContent({ routeWorkspaceId }: { routeWorkspac
   const statusText = settings.status === 'approved' ? labels.statusApproved : labels.statusDisabled
   return (
     <div className={pageStackClass}>
-      <PageHeader title={labels.title} description={labels.settings} />
+      <PageHeader title={labels.title} />
       <p className="max-w-3xl text-sm text-muted-foreground">{labels.intro}</p>
       <p role="status" className="font-medium">{statusText}</p>
       {readOnly ? <p>{labels.statusReadOnly}</p> : null}

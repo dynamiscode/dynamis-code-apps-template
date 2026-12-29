@@ -14,8 +14,8 @@ import { assistantPreferencesOptions, saveAssistantPreferences } from '../../ser
 const rootApi = getRouteApi('__root__')
 
 const LABELS = createLabels({
-  title: 'AI preferences', eyebrow: 'Account',
-  description: 'Choose the approved model and supported reasoning level used for new AI conversations in each workspace. You can still override them in the chat header for a specific conversation.',
+  title: 'AI preferences',
+  description: 'Set the default model and reasoning level for each workspace. You can change both in each chat.',
   workspace: 'Workspace', noWorkspaces: 'AI is not available in your workspaces.',
   noWorkspacesBody: 'The optional AI capability is not configured for any workspace you belong to.',
   loading: 'Loading AI preferences…', unableLoad: 'Unable to load AI preferences.', denied: 'AI preferences are not available for this workspace.',
@@ -33,8 +33,8 @@ const LABELS = createLabels({
   unableSave: 'Unable to save AI preferences.', stale: 'Preferences changed while you were loading. Refresh and try again.',
   currentSelection: 'Effective new-conversation selection', savedSelection: 'Saved selection', workspaceHelp: 'Only models and reasoning levels approved by the workspace owner are shown.',
 }, {
-  title: 'Preferencias de IA', eyebrow: 'Cuenta',
-  description: 'Elige el modelo aprobado y el nivel de razonamiento admitido para las nuevas conversaciones de IA en cada espacio. Aún puedes cambiarlos en el encabezado del chat para una conversación concreta.',
+  title: 'Preferencias de IA',
+  description: 'Elige el modelo y el nivel de razonamiento predeterminados para cada espacio. Puedes cambiarlos en cada chat.',
   workspace: 'Espacio de trabajo', noWorkspaces: 'La IA no está disponible en tus espacios de trabajo.',
   noWorkspacesBody: 'La capacidad opcional de IA no está configurada en ningún espacio al que pertenezcas.',
   loading: 'Cargando preferencias de IA…', unableLoad: 'No se pudieron cargar las preferencias de IA.', denied: 'Las preferencias de IA no están disponibles para este espacio.',
@@ -72,7 +72,7 @@ function AccountAIPreferencesPage() {
 
   return (
     <div className={pageStackClass}>
-      <PageHeader eyebrow={labels.eyebrow} title={labels.title} description={labels.description} />
+      <PageHeader title={labels.title} description={labels.description} />
       {workspaces.length === 0 ? (
         <section className={panelVariants({ className: 'min-w-0' })} aria-labelledby="ai-prefs-empty-heading">
           <h2 id="ai-prefs-empty-heading" className={headingSectionClass}>{labels.noWorkspaces}</h2>

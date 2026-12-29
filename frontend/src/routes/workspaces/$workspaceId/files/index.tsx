@@ -1,7 +1,7 @@
 import { RecordViews } from '../../../../components/RecordViews'
 import { Alert } from '../../../../components/ui/alert'
 import { badgeVariants } from '../../../../components/ui/badge'
-import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, headingSectionClass, pageStackClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableSelectionActionsClass, useTableDensity } from '../../../../lib/table-classes'
+import { MUTED_TEXT, stickyTableHeadClass, headingPageClass, pageStackClass, tableDensityCellsClass, tableDensityClass, tableRowCellLinkClass, tableSelectionActionsClass, useTableDensity } from '../../../../lib/table-classes'
 import { parseRouteId } from '../../../../lib/route-id'
 import { Select } from '../../../../components/ui/select'
 import { useEffect, useRef, useState } from 'react'
@@ -56,10 +56,10 @@ declare module '@tanstack/react-router' {
 // Legacy file-list strings, kept word for word in both locales.
 const LABELS = withCommonLabels({
   title: 'Files',
-  description: 'Upload private workspace files.',
   recent: 'Workspace files',
   upload: 'Upload file',
-  choose: 'File',
+  choose: 'Choose file',
+  hideUpload: 'Hide upload form',
   uploading: 'Uploading file…',
   progress: 'Upload progress',
   success: 'Upload complete.',
@@ -93,11 +93,9 @@ const LABELS = withCommonLabels({
   versions: 'Version history',
   copy: 'Copy file',
   bytes: 'bytes',
-  none: 'No files yet.',
   noMatches: 'No files match these filters.',
   noResults: 'No results',
-  emptyTitle: 'Upload your first file',
-  emptyDescription: 'Files live here with their stored content. Use the upload panel to add the first one.',
+  emptyTitle: 'No files yet',
   recoveryHeading: 'Previous upload',
   recovered: 'An earlier upload is still pending. Check it again or cancel it before starting another.',
   completeConfirm: 'Upload complete. Select Done to continue.',
@@ -124,10 +122,10 @@ const LABELS = withCommonLabels({
   sortBy: 'Sort by {name}',
 }, {
   title: 'Archivos',
-  description: 'Carga archivos privados del espacio de trabajo.',
   recent: 'Archivos del espacio de trabajo',
   upload: 'Cargar archivo',
-  choose: 'Archivo',
+  choose: 'Elegir archivo',
+  hideUpload: 'Ocultar formulario de carga',
   uploading: 'Subiendo archivo…',
   progress: 'Progreso de carga',
   success: 'Carga completada.',
@@ -162,11 +160,9 @@ const LABELS = withCommonLabels({
   versions: 'Historial de versiones',
   copy: 'Copiar archivo',
   bytes: 'bytes',
-  none: 'Aún no hay archivos.',
   noMatches: 'Ningún archivo coincide con estos filtros.',
   noResults: 'Sin resultados',
-  emptyTitle: 'Sube tu primer archivo',
-  emptyDescription: 'Los archivos viven aquí con su contenido guardado. Usa el panel de subida para agregar el primero.',
+  emptyTitle: 'Aún no hay archivos',
   recoveryHeading: 'Carga anterior',
   recovered: 'Una carga anterior sigue pendiente. Compruébala de nuevo o cancélala antes de iniciar otra.',
   completeConfirm: 'Carga completada. Selecciona Listo para continuar.',
@@ -699,9 +695,9 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
             open={uploadOpen}
             onOpenChange={setUploadOverride}
             className="flex flex-col gap-4"
-            trigger={<span id="file-upload-heading">{labels.upload}</span>}
+            trigger={<span id="file-upload-heading">{uploadOpen ? labels.hideUpload : labels.upload}</span>}
             // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-            triggerClassName={buttonVariants({ variant: 'default', className: 'min-h-11 w-full cursor-pointer self-start sm:w-auto [&>svg:last-child]:hidden' })}
+            triggerClassName={buttonVariants({ variant: uploadOpen ? 'outline' : 'default', className: 'min-h-11 w-full cursor-pointer self-start sm:w-auto [&>svg:last-child]:hidden' })}
           >
 
           {recovery && recoveryText ? (
@@ -724,7 +720,6 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
           ) : null}
 
           <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-            <label htmlFor="file-upload" className="font-bold">{labels.choose}</label>
             <FileInput id="file-upload" name="file" required disabled={busy} value={uploadFiles} onValueChange={setUploadFiles} trigger={labels.choose} removeLabel={(fileName) => `${labels.removeFile}: ${fileName}`} className="max-w-lg" />
             {busy ? (
               <>
@@ -857,16 +852,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                 <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearHref}>{search.q && !search.mime && search.min_size === undefined && search.max_size === undefined ? labels.clearSearch : labels.clearFilters}</a>
               </EmptyState>
             ) : (
-              <div className="flex flex-col items-center gap-4 px-4 text-center">
-                <h3 className={headingSectionClass}>{labels.emptyTitle}</h3>
-                <p>{labels.emptyDescription}</p>
-                {context.canUpload ? (
-                  <Button type="button" className="min-h-11" disabled={busy} onClick={() => {
-                    setUploadOverride(true)
-                    requestAnimationFrame(() => document.getElementById('file-upload')?.focus())
-                  }}>{labels.upload}</Button>
-                ) : null}
-              </div>
+              <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.emptyTitle} />
             )
            ) : (
              <>
