@@ -41,6 +41,9 @@ language server for symbol references.
   After scaffold template edits run `make scaffold-smoke`.
 - Tests and CI: follow [test practices](docs/development/development.md#test-and-ci-practices).
   Run `make fast-check` by default, `make full-check` for releases.
+  Give each shared check one owner. Start long checks in the background once
+  their inputs settle. Continue independent work, then wait for the result
+  before reporting success. If inputs change, rerun the affected checks.
 - PRs: run `make pre-pr` on a clean commit. Use the [PR template](.github/pull_request_template.md)
   and [merge guidance](docs/development/development.md#pull-requests-and-merge-guidance).
   Validate UX records locally for UX-path changes or when a record is present.
