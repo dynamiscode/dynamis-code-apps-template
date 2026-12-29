@@ -39,11 +39,12 @@ jobs:
       - name: Run documentation checks
         if: needs.changes.outputs.docs == 'true'
         run: make doc-links
+      # Go changes are verified once by the go-* jobs; fast-check would repeat them.
       - name: Install frontend dependencies
-        if: needs.changes.outputs.docs != 'true'
+        if: needs.changes.outputs.docs != 'true' && needs.changes.outputs.go != 'true'
         run: make frontend-deps
       - name: Run fast checks
-        if: needs.changes.outputs.docs != 'true'
+        if: needs.changes.outputs.docs != 'true' && needs.changes.outputs.go != 'true'
         run: make fast-check
 
   go:
@@ -120,7 +121,7 @@ jobs:
         run: cd frontend && npm ci
       - name: Install Playwright Chromium
         run: cd frontend && npx playwright install --with-deps chromium
-      - run: make test-unit
+      - run: make test-unit test-go
 
   go-build:
     needs: [changes]
@@ -314,7 +315,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test -race -timeout 60m ./internal/uiapi ./internal/realtime ./internal/oidcflow ./internal/transfer
+      - run: go test -race -timeout 60m ./internal/uiapi
       - run: go test -race -tags oidcfixture -run '^Test(ExtractedOIDC|OIDCBegin|OIDCCallback)' ./internal/uiapi
 
   go-scaffold:
@@ -327,7 +328,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test -race ./internal/scaffold ./cmd/scaffold
+      - run: go test -race ./internal/scaffold
 
   postgres:
     if: always() && (needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true')
