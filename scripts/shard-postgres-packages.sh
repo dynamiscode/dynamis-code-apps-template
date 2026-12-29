@@ -2,11 +2,36 @@
 set -eu
 
 # Input: go list import path and test-file counts. Assign the largest packages first.
+# Optional third argument: TSV import path -> measured seconds; missing packages use test-file counts.
 input=$1
 output=$2
+weights=${3:-}
 mkdir -p "$output"
 awk 'NF != 3 || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ { exit 1 }' "$input"
-awk '{ print $1, $2 + $3 }' "$input" | LC_ALL=C sort -k2,2nr -k1,1 | awk -v output="$output" '
+if [ -n "$weights" ]; then
+  test -r "$weights"
+  awk -F '\t' '
+    /^#/ || NF == 0 { next }
+    NF != 2 || $1 == "" || $2 !~ /^[0-9]+$/ { print "invalid shard weight: " $0 > "/dev/stderr"; exit 1 }
+  ' "$weights"
+fi
+awk -v weights="$weights" '
+  BEGIN {
+    if (weights != "") {
+      while ((getline line < weights) > 0) {
+        if (line ~ /^#/ || line == "") continue
+        split(line, parts, "\t")
+        weight[parts[1]] = parts[2]
+      }
+      close(weights)
+    }
+  }
+  NF != 3 || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+$/ { exit 1 }
+  {
+    w = ($1 in weight) ? weight[$1] : ($2 + $3 + 1)
+    print $1, w
+  }
+' "$input" | LC_ALL=C sort -k2,2nr -k1,1 | awk -v output="$output" '
   BEGIN {
     uiapi = "example.com/dynamis-code/apps-template/internal/uiapi"
     scaffold = "example.com/dynamis-code/apps-template/internal/scaffold"
@@ -17,7 +42,7 @@ awk '{ print $1, $2 + $3 }' "$input" | LC_ALL=C sort -k2,2nr -k1,1 | awk -v outp
       close(file[i])
     }
   }
-  NF != 2 || $2 !~ /^[0-9]+$/ { print "invalid package input: " $0 > "/dev/stderr"; exit 1 }
+  NF != 2 || $2 !~ /^[0-9]+$/ { print "invalid package weight: " $0 > "/dev/stderr"; exit 1 }
   seen[$1]++ { print "duplicate package: " $1 > "/dev/stderr"; exit 1 }
   $1 == uiapi || $1 == scaffold { next }
   {
@@ -25,7 +50,7 @@ awk '{ print $1, $2 + $3 }' "$input" | LC_ALL=C sort -k2,2nr -k1,1 | awk -v outp
     for (i = 1; i < 3; i++) if (load[i] < load[shard]) shard = i
     print $1 >> file[shard]
     count[shard]++
-    load[shard] += $2 + 1
+    load[shard] += $2
   }
   END {
     if (!seen[uiapi] || !seen[scaffold] || !seen[database]) {

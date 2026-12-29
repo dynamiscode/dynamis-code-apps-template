@@ -401,7 +401,7 @@ jobs:
         run: |
           set -euo pipefail
           go list -f '{{.ImportPath}} {{len .TestGoFiles}} {{len .XTestGoFiles}}' ./... > "$RUNNER_TEMP/packages"
-          sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards"
+          sh scripts/shard-postgres-packages.sh "$RUNNER_TEMP/packages" "$RUNNER_TEMP/shards" scripts/postgres-shard-weights.tsv
           mapfile -t packages < "$RUNNER_TEMP/shards/$SHARD"
           go test -race -json -timeout 60m "${packages[@]}" | tee "$RUNNER_TEMP/postgres-test.jsonl"
           sh scripts/check-postgres-test-results.sh "$RUNNER_TEMP/postgres-test.jsonl" "$RUNNER_TEMP/shards/$SHARD"
