@@ -40,7 +40,8 @@ description: Check the private file lifecycle (pending, ready, failed), its quot
    `verification/tools/run-tlc.sh verification/files FileUpload`
    The pass line is `Model checking completed. No error has been found.`
 2. Run the Go checks against the real code:
-   `go test ./internal/files/ -run 'TestLocalFileLifecycleAndValidation|TestWorkspaceQuotaAndIsolation|TestStreamedS3UploadStaysPendingUntilComplete|TestStreamedWriteFailureReleasesPendingQuota|TestFileStateTransitions|TestQuotaCalculationCleanupStaleAndFailedFiles' -count=1`
+   `go test ./internal/files/ -run 'TestLocalFileLifecycleAndValidation|TestWorkspaceQuotaAndIsolation|TestStreamedS3UploadStaysPendingUntilComplete|TestStreamedWriteFailureReleasesPendingQuota|TestFileStateTransitions|TestQuotaCalculationCleanupStaleAndFailedFiles'`
+   Add `-count=1` for a fresh verification run and always use it for PostgreSQL checks.
 3. Both must pass. For the Postgres path, set `POSTGRES_TEST_URL` and run `TestPostgresFileStateTransitions` too.
 
 ## Read a failure

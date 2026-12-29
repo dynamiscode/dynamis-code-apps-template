@@ -35,7 +35,8 @@ Not covered: the HTTP response read and signature, the SSRF-safe dialer, Postgre
 
 ## Run the check
 
-1. `go test ./internal/webhooks/ -run 'TestDeliveryOutcomeRules|TestDeliveredRowIsNotOverwritten|TestEvaluateDeliveryOutcome' -count=1`
+1. `go test ./internal/webhooks/ -run 'TestDeliveryOutcomeRules|TestDeliveredRowIsNotOverwritten|TestEvaluateDeliveryOutcome'`
+   Add `-count=1` for a fresh verification run or when investigating intermittent failures.
 2. Expect `ok`. The sweep runs in about 10 ms.
 3. Run `verify-job-queue` too whenever the job lease or retry path changed.
 

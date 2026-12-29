@@ -518,6 +518,10 @@ action pins, generated OpenAPI, and the generated app's independent service
 smoke. Hosted CI selects automatic path tiers from changed files. During active
 iteration, run package-focused tests, such as
 `go test ./internal/scaffold ./cmd/scaffold` or `go test ./internal/uiapi`.
+Keep the package argument and omit `-count=1` for repeatable local unit
+checks so Go can reuse passing results. A `(cached)` result is not a fresh
+execution. Use `-count=1` for external services, flake investigations, or
+any check that requires a fresh run.
 Run `make scaffold-smoke` when changing the generator or starter. Use
 `make full-check` or `make verify` for release-level verification and before
 merge; hosted PRs run the tier matching their changed paths. For browser
