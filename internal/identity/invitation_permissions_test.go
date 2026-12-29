@@ -3,9 +3,36 @@ package identity
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestExpireInvitationsReturnsIterationError(t *testing.T) {
+	service, db := newTestService(t)
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+
+	// The first row scans successfully. SQLite evaluates the malformed JSON
+	// only when the iterator advances to the second row.
+	_, err = tx.ExecContext(ctx, `
+		CREATE TEMP VIEW invitations AS
+		SELECT 1 AS id, 1 AS workspace_id, 'invitee@example.com' AS active_email,
+		       NULL AS expired_at, '' AS expires_at
+		UNION ALL
+		SELECT json_extract('invalid', '$'), 1, 'invitee@example.com', NULL, ''
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.expireInvitations(ctx, tx, 1, "invitee@example.com", service.now()); err == nil || !strings.Contains(err.Error(), "malformed JSON") {
+		t.Fatalf("expireInvitations returned %v, want SQLite's iteration error", err)
+	}
+}
 
 func TestInvitationActionsAndIssuerAuthority(t *testing.T) {
 	service, db := newTestService(t)

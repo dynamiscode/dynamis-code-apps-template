@@ -1106,16 +1106,16 @@ func (s *Service) expireInvitations(
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	var ids []InvitationID
 	for rows.Next() {
 		var invitationID InvitationID
 		if err := rows.Scan(&invitationID); err != nil {
-			rows.Close()
 			return err
 		}
 		ids = append(ids, invitationID)
 	}
-	if err := rows.Close(); err != nil {
+	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, invitationID := range ids {

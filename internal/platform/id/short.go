@@ -104,9 +104,13 @@ func EncodeKey(code TypeCode, key int64) string {
 }
 
 // DecodeKey strictly decodes a short ID of type code to its integer key.
-// Malformed input and IDs of another type return ErrInvalidID.
+// Unregistered codes, malformed input, and IDs of another type return ErrInvalidID.
 func DecodeKey(code TypeCode, short string) (int64, error) {
-	value, err := entityCodecs[code].Decode(short)
+	codec, ok := entityCodecs[code]
+	if !ok {
+		return 0, ErrInvalidID
+	}
+	value, err := codec.Decode(short)
 	if err != nil || value == 0 || value > math.MaxInt64 {
 		return 0, ErrInvalidID
 	}

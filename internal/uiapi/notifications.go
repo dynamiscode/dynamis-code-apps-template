@@ -75,21 +75,10 @@ func (h *Handler) listNotifications(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	total := len(filtered)
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + pageSize - 1) / pageSize
-		if page > totalPages {
-			page = totalPages
-		}
-	}
+	totalPages := (total + pageSize - 1) / pageSize
+	page = min(page, max(1, totalPages))
 	start := (page - 1) * pageSize
-	end := start + pageSize
-	if start > total {
-		start = total
-	}
-	if end > total {
-		end = total
-	}
+	end := min(start+pageSize, total)
 	listed := make([]notificationJSON, 0, end-start)
 	for _, item := range filtered[start:end] {
 		listed = append(listed, notificationJSON{
