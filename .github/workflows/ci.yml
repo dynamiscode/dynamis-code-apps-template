@@ -61,7 +61,11 @@ jobs:
       - name: Require Go verification
         run: |
           test '${{ needs.go-lint.result }}' = success
-          test '${{ needs.go-test.result }}' = success
+          if [ '${{ needs.changes.outputs.full }}' = true ] || [ '${{ needs.changes.outputs.web }}' = true ]; then
+            test '${{ needs.go-test.result }}' = success
+          else
+            test '${{ needs.go-test.result }}' = skipped
+          fi
           test '${{ needs.go-checks.result }}' = success
           test '${{ needs.go-race.result }}' = success
           test '${{ needs.postgres.result }}' = success
@@ -88,7 +92,8 @@ jobs:
 
   go-test:
     needs: [changes]
-    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.go == 'true'
+    # Frontend unit tests are only needed on full runs or PRs that touch both Go and web.
+    if: needs.changes.outputs.full == 'true' || (needs.changes.outputs.web == 'true' && needs.changes.outputs.go == 'true')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
