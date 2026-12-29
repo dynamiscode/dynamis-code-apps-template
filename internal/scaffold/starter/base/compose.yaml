@@ -28,6 +28,15 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -n "$$NITRO_SSL_CERT" ] || [ -n "$$NITRO_SSL_KEY" ]; then
+          echo 'Bundled Compose requires plaintext Nitro behind Caddy; use a custom topology for direct Nitro TLS.' >&2
+          exit 1
+        fi
+        exec node server/index.mjs
     environment:
       HOST: 0.0.0.0
       NITRO_HOST: 0.0.0.0
@@ -48,12 +57,6 @@ services:
     depends_on:
       go:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/', {headers: {host: new URL(process.env.PUBLIC_ORIGIN).host}, signal: AbortSignal.timeout(2000)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 10s
-      timeout: 3s
-      start_period: 30s
-      retries: 3
     stop_grace_period: 20s
 
   edge:
