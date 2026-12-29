@@ -189,14 +189,14 @@ go_pid=
 
 start_go catalog-only "$catalog_only_port"
 grep -q '"/api/v1/workspaces/{workspaceId}/catalog' "$work/catalog-only-openapi.json"
-grep -q 'listSchedulingBookings' "$work/catalog-only-openapi.json"
 if grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/catalog-only-openapi.json" ||
-  grep -q 'setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
+  grep -qE 'listSchedulingBookings|setSchedulingEngagement' "$work/catalog-only-openapi.json"; then
   echo "Catalog-only app exposes Clients or composite scheduling routes" >&2
   exit 1
 fi
 expect_route_status catalog-only "$catalog_only_port" PATCH "/api/v1/workspaces/test-workspace/catalog" 405
 expect_route_status catalog-only "$catalog_only_port" PATCH "/api/v1/workspaces/test-workspace/clients" 404
+expect_route_status catalog-only "$catalog_only_port" POST "/api/v1/workspaces/test-workspace/scheduling/resources/test-resource/bookings" 404
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
@@ -206,6 +206,7 @@ grep -q '"/api/v1/workspaces/{workspaceId}/clients' "$work/clients-catalog-opena
 grep -q 'listSchedulingBookings' "$work/clients-catalog-openapi.json"
 grep -q 'setSchedulingEngagement' "$work/clients-catalog-openapi.json"
 expect_route_status clients-catalog "$clients_catalog_port" PATCH "/api/v1/workspaces/test-workspace/clients" 405
+expect_route_status clients-catalog "$clients_catalog_port" POST "/api/v1/workspaces/test-workspace/scheduling/resources/test-resource/bookings" 401
 kill "$go_pid"
 wait "$go_pid" 2>/dev/null || true
 go_pid=
