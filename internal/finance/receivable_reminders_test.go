@@ -541,9 +541,17 @@ func exerciseReceivableReminderLifecycle(t *testing.T, f *reminderFixture) {
 	if ambiguousReminder.Status != ReceivableReminderStatusUnknown || ambiguousReminder.Reason != "reconciliation-required" {
 		t.Fatalf("ambiguous reminder = %+v", ambiguousReminder)
 	}
+	// A failed dispatch can still be reconciled once its retry window expires.
+	if _, err := f.db.ExecContext(ctx, `UPDATE client_email_dispatches SET status='failed' WHERE workspace_id=$1 AND id=$2`, f.workspace, ambiguousReminder.DispatchID.Int64); err != nil {
+		t.Fatal(err)
+	}
 	ambiguousView, err := f.service.GetReceivableReminder(ctx, f.owner, f.workspace, ambiguousReceivable.ID)
-	if err != nil || !ambiguousView.ReconciliationRequired || !ambiguousView.CanReconcile {
+	if err != nil || !ambiguousView.ReconciliationRequired || !ambiguousView.CanReconcile || ambiguousView.Status != ReceivableReminderStatusUnknown {
 		t.Fatalf("ambiguous view = %+v, %v", ambiguousView, err)
+	}
+	listed, err := f.service.ListClientReceivableReminders(ctx, f.owner, f.workspace, int64(ambiguousClient.ID))
+	if err != nil || len(listed) != 1 || listed[0].ReceivableID != ambiguousReceivable.ID.String() || !listed[0].ReconciliationRequired || !listed[0].CanReconcile {
+		t.Fatalf("client reminder views = %+v, %v", listed, err)
 	}
 	reconciled, err := f.service.ReconcileReceivableReminder(ctx, f.owner, f.workspace, ambiguousReceivable.ID, ReceivableReminderReconcileInput{Note: "Checked provider: not sent", Confirmed: true}, identity.AuditContext{})
 	if err != nil {
