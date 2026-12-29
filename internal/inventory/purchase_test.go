@@ -70,11 +70,11 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 		t.Fatalf("cost precision: %v", err)
 	}
 	first, err := s.Purchase(ctx, actor, owner.WorkspaceID, entry, in)
-	if err != nil || first.TotalMinor != 250 || first.Stock.Quantity != 5 || first.PayableID == 0 || first.AccountMovementID != 0 {
+	if err != nil || first.TotalMinor != 250 || first.Stock.Quantity != 5 || first.PayableID == 0 || first.AccountID != 0 || first.AccountMovementID != 0 {
 		t.Fatalf("credit: %+v %v", first, err)
 	}
 	replay, err := s.Purchase(ctx, actor, owner.WorkspaceID, entry, in)
-	if err != nil || replay.ID != first.ID || replay.Stock.Quantity != 5 {
+	if err != nil || replay.ID != first.ID || replay.Stock.Quantity != 5 || replay.AccountID != 0 {
 		t.Fatalf("replay: %+v %v", replay, err)
 	}
 	purchaseBill, _, err := fs.GetPayable(ctx, actor, owner.WorkspaceID, first.PayableID)
@@ -127,8 +127,12 @@ func testPurchase(t *testing.T, db *sql.DB, driver config.DatabaseDriver) {
 	immediate.Quantity = 2
 	immediate.OperationKey = "cash"
 	paid, err := s.Purchase(ctx, actor, owner.WorkspaceID, entry, immediate)
-	if err != nil || paid.AccountMovementID == 0 || paid.Stock.Quantity != 7 || paid.Reference != "" {
+	if err != nil || paid.AccountID != account.ID || paid.AccountMovementID == 0 || paid.Stock.Quantity != 7 || paid.Reference != "" {
 		t.Fatalf("immediate without reference: %+v %v", paid, err)
+	}
+	paidReplay, err := s.Purchase(ctx, actor, owner.WorkspaceID, entry, immediate)
+	if err != nil || paidReplay.ID != paid.ID || paidReplay.AccountID != account.ID || paidReplay.AccountMovementID != paid.AccountMovementID || paidReplay.TotalMinor != 250 {
+		t.Fatalf("paid replay: %+v %v", paidReplay, err)
 	}
 	historical := immediate
 	historical.Quantity = 7

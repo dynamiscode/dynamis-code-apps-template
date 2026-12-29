@@ -118,7 +118,9 @@ func (s *Service) purchase(ctx context.Context, actor identity.Principal, worksp
 		if err = json.Unmarshal([]byte(body), &snapshot); err != nil {
 			return Purchase{}, err
 		}
-		return snapshot.purchase(), tx.Commit()
+		p := snapshot.purchase()
+		p.AccountID = in.AccountID
+		return p, tx.Commit()
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Purchase{}, err
@@ -195,7 +197,7 @@ func (s *Service) purchase(ctx context.Context, actor identity.Principal, worksp
 	if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_cost_lot_order(workspace_id,entry_id,source,source_id) VALUES($1,$2,'purchase',$3)`, workspace, entry, purchaseID); err != nil {
 		return Purchase{}, err
 	}
-	p := Purchase{ID: purchaseID, EntryID: entry, SupplierID: in.SupplierID, Quantity: in.Quantity, UnitCostMinor: unitCost, TotalMinor: unitCost * in.Quantity, Currency: in.Currency, EffectiveOn: in.EffectiveOn, DueOn: in.DueOn, Reference: in.Reference, PayableID: payableID, AccountMovementID: accountMovementID, Stock: v}
+	p := Purchase{ID: purchaseID, EntryID: entry, SupplierID: in.SupplierID, AccountID: in.AccountID, Quantity: in.Quantity, UnitCostMinor: unitCost, TotalMinor: unitCost * in.Quantity, Currency: in.Currency, EffectiveOn: in.EffectiveOn, DueOn: in.DueOn, Reference: in.Reference, PayableID: payableID, AccountMovementID: accountMovementID, Stock: v}
 	encoded, err := json.Marshal(p.snapshot())
 	if err != nil {
 		return Purchase{}, err

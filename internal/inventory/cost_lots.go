@@ -412,15 +412,34 @@ func (s *Service) writeCostLotTx(ctx context.Context, actor identity.Principal, 
 			return CostLot{}, err
 		}
 	}
+	firstClaimOn := in.AcquiredOn
+	if lotID != 0 {
+		firstClaimOn = in.EffectiveOn
+	}
 	for _, source := range in.Sources {
 		var available int64
-		err = tx.QueryRowContext(ctx, `SELECT m.quantity-COALESCE((SELECT SUM(s.quantity) FROM inventory_cost_lot_sources s
-			WHERE s.workspace_id=m.workspace_id AND s.movement_id=m.id AND s.lot_id<>$4
-			AND s.revision=(SELECT MAX(r.revision) FROM inventory_cost_lot_revisions r WHERE r.workspace_id=s.workspace_id AND r.lot_id=s.lot_id)),0)
+		// The new revision wins from its first eligible date. Existing claims can
+		// increase only when a revision attributing this source becomes eligible.
+		err = tx.QueryRowContext(ctx, `WITH movement AS (
+			SELECT m.quantity, CASE WHEN m.effective_on>$6 THEN m.effective_on ELSE $6 END AS first_day
 			FROM inventory_movements m WHERE m.workspace_id=$1 AND m.entry_id=$2 AND m.id=$3 AND m.quantity>0 AND m.effective_on<=$5
 			AND NOT EXISTS(SELECT 1 FROM inventory_purchases p WHERE p.workspace_id=m.workspace_id AND p.movement_id=m.id)
-			AND NOT EXISTS(SELECT 1 FROM inventory_cost_returns ret WHERE ret.workspace_id=m.workspace_id AND ret.movement_id=m.id)`,
-			workspace, entry, source.MovementID, lotID, day).Scan(&available)
+			AND NOT EXISTS(SELECT 1 FROM inventory_cost_returns ret WHERE ret.workspace_id=m.workspace_id AND ret.movement_id=m.id)
+		), claims AS (
+			SELECT s.lot_id,s.revision,s.quantity,CASE WHEN r.revision=1 THEN r.acquired_on ELSE r.effective_on END AS starts_on
+			FROM inventory_cost_lot_sources s JOIN inventory_cost_lot_revisions r
+			ON r.workspace_id=s.workspace_id AND r.lot_id=s.lot_id AND r.revision=s.revision
+			WHERE s.workspace_id=$1 AND s.entry_id=$2 AND s.movement_id=$3 AND s.lot_id<>$4
+		), dates AS (
+			SELECT first_day AS day FROM movement
+			UNION SELECT starts_on FROM claims,movement WHERE starts_on>first_day
+		)
+		SELECT m.quantity-(SELECT MAX(COALESCE((
+			SELECT SUM(c.quantity) FROM claims c WHERE c.revision=(
+				SELECT MAX(r.revision) FROM inventory_cost_lot_revisions r WHERE r.workspace_id=$1 AND r.lot_id=c.lot_id
+				AND ((r.revision=1 AND r.acquired_on<=dates.day) OR (r.revision>1 AND r.effective_on<=dates.day)))
+		),0)) FROM dates) FROM movement m`,
+			workspace, entry, source.MovementID, lotID, day, firstClaimOn).Scan(&available)
 		if errors.Is(err, sql.ErrNoRows) {
 			return CostLot{}, ErrInvalidInput
 		}
