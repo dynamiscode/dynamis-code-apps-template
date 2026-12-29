@@ -14,7 +14,7 @@ case "${1:-}" in
     mode=fast
     ;;
   --full)
-    targets="frontend-deps lint test-unit race test-go deps-check workflow-check generate-check build frontend-build secret-check scaffold-smoke"
+    targets="frontend-deps lint test-unit race deps-check workflow-check generate-check build secret-check scaffold-smoke"
     mode=full
     ;;
   *)
@@ -23,14 +23,10 @@ case "${1:-}" in
     ;;
 esac
 failed=""
-lint_passed=false
 for target in $targets; do
-  if [ "$target" = frontend-build ] && [ "$lint_passed" = true ]; then
-    continue
-  fi
   printf '\n=== %s ===\n' "$target"
   if make "$target"; then
-    if [ "$target" = lint ]; then lint_passed=true; fi
+    :
   else
     failed="$failed $target"
     if [ "$target" = generated-parity ]; then break; fi
