@@ -57,14 +57,18 @@ func TestSameIntegerDiffersAcrossTypeCodes(t *testing.T) {
 	t.Parallel()
 
 	codes := TypeCodes()
+	codecs := make([]*Codec, len(codes))
+	for i, code := range codes {
+		codec, err := NewCodec(code, "")
+		if err != nil {
+			t.Fatalf("NewCodec(%q) error = %v", code, err)
+		}
+		codecs[i] = codec
+	}
 	for n := uint64(0); n <= 50; n++ {
 		seen := make(map[string]TypeCode)
-		for _, code := range codes {
-			codec, err := NewCodec(code, "")
-			if err != nil {
-				t.Fatalf("NewCodec(%q) error = %v", code, err)
-			}
-			encoded, err := codec.Encode(n)
+		for i, code := range codes {
+			encoded, err := codecs[i].Encode(n)
 			if err != nil {
 				t.Fatalf("Encode(%d) for %q error = %v", n, code, err)
 			}
