@@ -40,3 +40,10 @@ take precedence over skills. Review against [coding standards](docs/development/
   and [merge guidance](docs/development/development.md#pull-requests-and-merge-guidance).
   Validate UX records locally for UX-path changes or when a record is present.
   In parallel worktrees leave CHANGELOG.md to merge or release aggregation.
+
+## Worktree lookup
+
+For branch and checkout paths, use `git worktree list --porcelain` instead
+of computing status for every worktree. Run `git status --short --branch`
+in the selected checkout before editing. Use the full Worktrunk listing
+when you need its conflict or merge checks.
