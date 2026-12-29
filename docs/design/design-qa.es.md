@@ -1,5 +1,27 @@
 # QA del lenguaje de diseño
 
+## Seguimiento de recorridos · 2026-12-29
+
+Esta lista complementa el inventario histórico. El orden refleja el impacto, la evidencia y la posibilidad de intervenir sin interferir con otros cambios. No hay datos de frecuencia de uso.
+
+| Prioridad e ID | Tarea y alcance | Estado, riesgo y siguiente prueba |
+| --- | --- | --- |
+| 1 · N04.1 | Marcar una notificación como leída en `/notifications`. El destinatario entra desde Cuenta o por enlace directo y vuelve a la lista filtrada. | Fallo reproducido en la aplicación y en el proyecto generado con Core e Identity. Impacto alto por confirmación falsa. Corrección local verificada, de esfuerzo y riesgo bajos. Se puede revertir el código. La lectura sigue sin opción de deshacer. Comprobar la recuperación sin instrucciones con personas que usan teclado y móvil. |
+| 2 · F05.1 | Retomar un gasto tras cerrar el formulario de Transacciones y visitar Clientes. | Hipótesis de pérdida de datos sin enviar. Impacto alto, esfuerzo y riesgo medios. Coordinar con el trabajo de listas en curso. Probar Cerrar, cambiar de módulo y volver con Atrás antes de decidir si hace falta un aviso de salida. |
+| 3 · N04.2 | Volver de un cliente a una bandeja con varias páginas cargadas. | Sin verificar. Impacto medio, esfuerzo y riesgo por estimar. Usar dos avisos de admisión parecidos, volver tras un cambio de permisos y comprobar filtro, posición y foco. Mantener la paginación de la aplicación y la del proyecto generado. |
+
+### N04.1 · Recuperación de una lectura
+
+Base [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit/395dae2bcd99dde2568b6554ea377f1c5a1d051c). [Cambio y prueba de regresión](https://github.com/dynamiscode/dynamis-code-apps-template/blob/e99011094f0a9990256cc255cb06ac800f0dbfc2/frontend/ssr-regression.test.mjs#L699-L785). Chrome 159.0.8154.113 a 360 × 880 y 1280 × 880, datos sintéticos en SQLite local, sesión de propietario y movimiento reducido. Prueba controlada de teclado y tacto, sin participantes.
+
+- Con doce avisos sin leer, marcar el noveno y devolver un 503 sin cuerpo. Antes, la interfaz anunciaba éxito y los doce seguían pendientes. Volver al botón requería doce pulsaciones de Tab. Un aviso de error al inicio conservaba ese recorrido.
+- En la misma tarea, el aviso en la fila deja el botón a una pulsación de Tab. La actualización mantiene el botón deshabilitado mientras comprueba el estado. Tras reintentar y recibir 204, el aviso sale de pendientes y se puede consultar en Leídas. Se comprobó la persistencia en la base de datos.
+- Al perder la respuesta tras guardar, la bandeja orienta a Leídas sin reenviar. Si el aviso ya no está disponible, el mensaje recibe el foco fuera de la fila. Sin sesión, el enlace directo abre el acceso.
+- En ambas versiones, se abrió una bandeja vacía y se probó el menú de Cuenta con un título largo en español a 320 × 880. Atrás y Adelante conservaron el filtro. Tras interrumpir la respuesta, axe no detectó infracciones en ese estado. A 768 × 1024, con 25 avisos, Cargar más mostró los 25 en la aplicación y Siguiente mostró los cinco restantes en el proyecto generado.
+- Se conservan las acciones explícitas y los enlaces. No se marca por mera exposición ni se repite la escritura automáticamente. No se midieron tiempos de usuario ni se probó un lector de pantalla.
+
+## Revisión histórica de `transaction-fixes`
+
 Base local `transaction-fixes` en `75a69f62d0ab7b1264cad4544e9f28a6254d7d77` con cambios sin confirmar. Sesión de propietario, datos de prueba, interfaz en español. W representa /workspaces/1.
 
 De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio y móvil (360 px). Las 93 direcciones incluyen variantes de una misma pantalla. «Carga y ancho» indica inspección de carga y desbordamiento de página. No certifica acciones, permisos, persistencia ni accesibilidad completa. Las columnas horizontales del tablero y la tabla completa se desplazan dentro de su contenedor.
