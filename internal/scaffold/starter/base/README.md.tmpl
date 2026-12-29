@@ -60,8 +60,9 @@ never be published directly. Edge only forwards to the frontend and rejects
 `/_internal/ui/v1`. Set `PUBLIC_ORIGIN` to the exact public origin and
 `HTTP_SECURE=true` on Go. For public HTTPS with bundled Compose, terminate TLS
 at an HTTPS reverse proxy in front of Caddy and preserve the public Host header.
-Caddy and the Compose readiness probe use HTTP to Nitro, so the bundled
-frontend refuses to start if either `NITRO_SSL_CERT` or `NITRO_SSL_KEY` is set.
+Caddy uses HTTP to Nitro, so the bundled frontend refuses to start if either
+`NITRO_SSL_CERT` or `NITRO_SSL_KEY` is set. Compose uses the frontend image's
+readiness probe.
 
 For direct Nitro HTTPS, run the frontend image outside the bundled topology.
 Mount a certificate and key, set `NITRO_SSL_CERT` and `NITRO_SSL_KEY` to their
