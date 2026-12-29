@@ -7,6 +7,15 @@ import (
 	"testing"
 )
 
+func TestDecodeKeyRejectsUnregisteredType(t *testing.T) {
+	t.Parallel()
+
+	short := EncodeKey(TypeNotification, 1)
+	if key, err := DecodeKey(TypeCode("unregistered"), short); key != 0 || !errors.Is(err, ErrInvalidID) {
+		t.Fatalf("DecodeKey returned (%d, %v), want (0, ErrInvalidID)", key, err)
+	}
+}
+
 func TestTypeRegistryCodesAreUniqueAndNonEmpty(t *testing.T) {
 	t.Parallel()
 

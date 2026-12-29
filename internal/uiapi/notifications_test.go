@@ -28,6 +28,32 @@ func seedNotifications(t *testing.T, f accountFixture, count int) []identity.Not
 	return created
 }
 
+func TestNotificationsListNormalizesPageToMatchingResults(t *testing.T) {
+	f := newAccountFixture(t)
+	seedNotifications(t, f, 1)
+
+	for _, tc := range []struct {
+		name, query       string
+		total, totalPages int
+	}{
+		{"empty filter", "filter=read&page=2&pageSize=100", 0, 0},
+		{"last matching page", "filter=unread&page=2147483647&pageSize=100", 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := f.request(http.MethodGet, "/notifications?"+tc.query, "", "", true)
+			if response.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", response.Code, response.Body.String())
+			}
+			body := decodeJSON(t, response)
+			items, ok := body["notifications"].([]any)
+			if !ok || len(items) != tc.total || body["total"] != float64(tc.total) ||
+				body["page"] != float64(1) || body["totalPages"] != float64(tc.totalPages) {
+				t.Fatalf("body = %v, want page 1, %d notifications, and %d total pages", body, tc.total, tc.totalPages)
+			}
+		})
+	}
+}
+
 func TestNotificationsListFiltersPaginatesAndMarksRead(t *testing.T) {
 	f := newAccountFixture(t)
 	ctx := context.Background()
