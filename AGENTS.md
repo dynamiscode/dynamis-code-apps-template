@@ -5,6 +5,11 @@ to open the relevant contract and skill. Trace callers and tests before editing.
 Implemented contracts, migrations and accepted [decisions](docs/decisions/README.md)
 take precedence over skills. Review against [coding standards](docs/development/standards.md).
 
+For known strings, use a package-scoped text search. If semantic search reports
+`ranking budget expired` or a provider usage limit, switch to `git grep` or
+`rg` in the relevant package instead of retrying the failed service. Use the
+language server for symbol references.
+
 ## Boundaries
 
 - Follow [architecture](docs/architecture/architecture.md). Pass workspace scope explicitly.
