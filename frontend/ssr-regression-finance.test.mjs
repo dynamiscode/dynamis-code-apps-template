@@ -1622,7 +1622,6 @@ for (const app of ['root', 'generated-finance']) {
   test(`SSR expected expense journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
-      run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
       const [context, page] = await openPage(375, 812)
       try {
         await page.route('**/*', route => requestAllowed(route, origin))
@@ -1649,6 +1648,14 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Forecast saved.') && document.body.textContent.includes('Rent forecast')`, 'forecast creation failed')
         await assertNoOverflow(page, 'forecast detail overflowed at 375px')
         const forecastURL = page.url().split('?')[0]
+        assert.equal(await page.getByRole('button', { name: 'Convert to bill' }).count(), 0)
+        const setup = page.getByRole('link', { name: 'Manage expense categories (new tab)' })
+        assert.equal(await setup.getAttribute('href'), `/workspaces/${workspace}/settings/transactions/categories`)
+        assert.equal(await setup.getAttribute('target'), '_blank')
+        run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
+        await page.getByRole('button', { name: 'Check categories' }).click()
+        await page.getByRole('button', { name: 'Convert to bill' }).waitFor()
+        assert.equal(page.url(), forecastURL)
         await go(page, `${base}/payables`)
         await wait(page, `document.body.textContent.includes('No visible supplier bills.')`, 'forecast created a payable')
         await go(page, `${base}/position?asOf=2020-02-01`)

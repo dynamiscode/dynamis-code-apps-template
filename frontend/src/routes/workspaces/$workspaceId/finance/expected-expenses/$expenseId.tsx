@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { submitExpectedExpense, loadExpectedExpense, type ExpectedExpenseReview } from '../../../../../server/finance-expected-expenses'
-import { loadPayableOptions } from '../../../../../server/finance-payables'
+import { loadExpenseCategories } from '../../../../../server/expense-categories'
 import { loadSupplierDetail } from '../../../../../server/finance-suppliers'
 import { throwSignedOut, goToLogin } from '../../../../../lib/auth-redirects'
 import { Button } from '../../../../../components/ui/button'
@@ -20,8 +20,17 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/expected-
   const result = await loadExpectedExpense({ data: { workspaceId, id: params.expenseId } })
   if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/expected-expenses/${encodeURIComponent(params.expenseId)}` })
   if (result.status !== 'ok') return result
-  const [supplier, options] = await Promise.all([loadSupplierDetail({ data: { workspaceId, supplierId: result.data.expectedExpense.supplierId } }), loadPayableOptions({ data: { workspaceId } })])
-  return { ...result, supplier: supplier.status === 'ok' ? supplier.data.supplier.name : result.data.expectedExpense.supplierId, categories: options.categories }
+  const [supplier, options] = await Promise.all([
+   loadSupplierDetail({ data: { workspaceId, supplierId: result.data.expectedExpense.supplierId } }),
+   result.data.canConvert ? loadExpenseCategories({ data: { workspaceId } }) : null,
+  ])
+  if (options?.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${workspaceId}/finance/expected-expenses/${encodeURIComponent(params.expenseId)}` })
+  const access = options?.status === 'ok' && options.context.canRead ? options.context : null
+  return {
+   ...result, supplier: supplier.status === 'ok' ? supplier.data.supplier.name : result.data.expectedExpense.supplierId,
+   categories: access?.categories.filter(category => !category.archived) ?? [],
+   canCreateCategory: access?.canCreate ?? false,
+  }
  },
  component: Page,
 })
@@ -73,7 +82,18 @@ function Page() {
  const canConvert = result.data.canConvert && !expense.payableId && Boolean(result.csrf)
  return <div className="max-w-2xl space-y-6"><Link href={back}>{t('Back to expected expenses', 'Volver a gastos previstos')}</Link><h1>{expense.concept}</h1>{search.saved === '1' && <p role="status">{t('Forecast saved.', 'Previsión guardada.')}</p>}<dl><dt>{t('Supplier', 'Proveedor')}</dt><dd>{result.supplier}</dd><dt>{t('Expected amount', 'Importe previsto')}</dt><dd>{expense.amount} {expense.currency}</dd><dt>{t('Expected due date', 'Vencimiento previsto')}</dt><dd>{expense.dueOn}</dd><dt>{t('Status', 'Estado')}</dt><dd>{expense.status === 'converted' ? t('Converted', 'Convertido') : t('Expected', 'Previsto')}</dd><dt>{t('Created', 'Creado')}</dt><dd><time dateTime={expense.createdAt}>{formatTime(pageLocale, expense.createdAt)}</time></dd></dl>
   {expense.payableId ? <p><Link href={`/workspaces/${encodeURIComponent(workspaceId)}/finance/payables/${encodeURIComponent(expense.payableId)}`}>{t('View supplier bill', 'Ver factura del proveedor')}</Link></p> : <p>{t('This forecast has not recognized an expense or created a payable.', 'Esta previsión no ha reconocido un gasto ni creado una cuenta por pagar.')}</p>}
-  {canConvert && phase === 'summary' && <Button type="button" onClick={() => setPhase('form')}>{t('Convert to bill','Convertir en factura')}</Button>}
+  {canConvert && phase === 'summary' && (result.categories.length > 0
+   ? <Button type="button" onClick={() => setPhase('form')}>{t('Convert to bill','Convertir en factura')}</Button>
+   : <section className="space-y-3">
+    <h2 className="font-semibold">{t('Convert to bill', 'Convertir en factura')}</h2>
+    <p>{result.canCreateCategory
+     ? t('Create an expense category, then return here to check for it.', 'Crea una categoría de gasto y vuelve aquí para comprobar que esté disponible.')
+     : t('Ask a workspace administrator to make an expense category available for this bill.', 'Pide a un administrador del espacio de trabajo que habilite una categoría de gasto para esta factura.')}</p>
+    <div className="flex flex-wrap gap-3">
+     {result.canCreateCategory && <a className="inline-flex min-h-11 items-center underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/settings/transactions/categories`} target="_blank" rel="noopener">{t('Manage expense categories (new tab)', 'Administrar categorías de gastos (otra pestaña)')}</a>}
+     <Button type="button" variant="outline" onClick={() => window.location.replace(returnTo)}>{t('Check categories', 'Comprobar categorías')}</Button>
+    </div>
+   </section>)}
   {canConvert && unknown && <section className="space-y-4"><h2>{t('Convert to supplier bill', 'Convertir en factura de proveedor')}</h2><h3>{t('Result unknown', 'Resultado desconocido')}</h3>
    <div ref={alertRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 outline-none">{t('Verify the forecast before continuing. Nothing will be resubmitted.', 'Verifica la previsión antes de continuar. No se reenviará la operación.')}</div>
    {unknown.details.length > 0 && <dl className="grid gap-3 break-words">{unknown.details.map(row => <div key={row.label}><dt className="font-medium">{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
