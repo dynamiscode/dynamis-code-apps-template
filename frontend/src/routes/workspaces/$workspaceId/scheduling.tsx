@@ -75,7 +75,7 @@ const LABELS = withCommonLabels({
   day_4: 'Thursday', day_5: 'Friday', day_6: 'Saturday',
   invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
   bookings: 'Schedule', history: 'Move history', move: 'Move booking', noBookings: 'No bookings yet.',
-  book: 'Book', entry: 'Item', engagement: 'Engagement', noEngagement: 'No engagement',
+  book: 'Book', entry: 'Item', engagement: 'Engagement', viewClient: 'View client', noEngagement: 'No engagement',
   resumeBooking: 'Resume booking', discardDraft: 'Discard draft',
   invalidBooking: 'Enter a valid start time.',
   noDuration: 'This item has no duration.',
@@ -113,7 +113,7 @@ const LABELS = withCommonLabels({
   day_4: 'Jueves', day_5: 'Viernes', day_6: 'Sábado',
   invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
   bookings: 'Agenda', history: 'Historial de cambios', move: 'Mover reserva', noBookings: 'Todavía no hay reservas.',
-  book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', noEngagement: 'Sin gestión',
+  book: 'Reservar', entry: 'Elemento', engagement: 'Gestión', viewClient: 'Ver cliente', noEngagement: 'Sin gestión',
   resumeBooking: 'Continuar reserva', discardDraft: 'Descartar borrador',
   invalidBooking: 'Introduce una hora de inicio válida.',
   noDuration: 'Este elemento no tiene duración.',
@@ -652,12 +652,15 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                 </Collapsible>
                               ) : null}
                               {booking.engagementId && booking.engagementLabel ? (
-                                <p className="break-words">
-                                  {engagementUrls.get(booking.engagementId) ? (
-                                    <a className="text-primary underline underline-offset-4 hover:text-primary/80" href={engagementUrls.get(booking.engagementId)}>
-                                      {booking.engagementLabel}
+                                <p className="flex flex-wrap items-center gap-x-3 [overflow-wrap:anywhere]">
+                                  <a className="text-primary underline underline-offset-4" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/engagements/${encodeURIComponent(booking.engagementId)}`}>
+                                    {booking.engagementLabel}
+                                  </a>
+                                  {engagementUrls.has(booking.engagementId) && (
+                                    <a className="text-primary underline underline-offset-4" href={engagementUrls.get(booking.engagementId)}>
+                                      {labels.viewClient}
                                     </a>
-                                  ) : booking.engagementLabel}
+                                  )}
                                 </p>
                               ) : null}
                               {booking.canMove && enabled ? (
