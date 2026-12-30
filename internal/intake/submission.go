@@ -205,8 +205,10 @@ func (s *Service) Submit(ctx context.Context, token string, input Submission, au
 		}
 	}
 	if s.queue != nil && len(emails) > 0 {
+		// Email uses a distinct path because a short workspace ID can contain only digits.
+		emailURL := s.publicURL + "/intake-client/" + workspace.String() + "/" + client.ID.String()
 		if err := jobs.EnqueueIntakeEmailTx(ctx, s.queue, tx, workspace, int64(client.ID), hashToken(token), jobs.Email{
-			Recipients: emails, Subject: "New intake submission", Body: s.publicURL + path,
+			Recipients: emails, Subject: "New intake submission", Body: emailURL,
 		}, time.Now().UTC()); err != nil {
 			return err
 		}
