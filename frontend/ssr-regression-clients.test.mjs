@@ -1934,6 +1934,10 @@ test('due action returns to the filtered action queue and rejects external retur
       for (let index = 1; index <= 21; index += 1) {
         const engagement = insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, ?, '') RETURNING id`, workspace, client, stage, `Queue engagement ${index}`)
         runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, ?, ?, ?, 1)`, workspace, engagement, `Queue due action ${index}`, today, user)
+        if (index !== 21) continue
+        for (let call = 1; call <= 51; call++) {
+          runSql(db, `INSERT INTO engagement_action_history (workspace_id, engagement_id, action_text, due_date, owner_id, outcome, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?, 'completed', ?, ?)`, workspace, engagement, `Prior call ${call}`, today, user, user, new Date(Date.now() - call * 60000).toISOString())
+        }
       }
       return { workspace, ownerID: user }
     })
@@ -1951,6 +1955,9 @@ test('due action returns to the filtered action queue and rejects external retur
       await wait(page, `location.pathname === ${JSON.stringify(detailUrl.pathname)} && document.body.innerText.includes('Queue engagement 21')`, 'due action detail did not open')
       const back = page.getByRole('link', { name: 'Back to action queue', exact: true })
       await waitVisible(page, back)
+      assert.equal(await back.getAttribute('href'), queuePath)
+      await page.locator('a[href*="activity_page=2"]').click()
+      await waitVisible(page, page.getByText(/Prior call 51/))
       assert.equal(await back.getAttribute('href'), queuePath)
       await back.click()
       await wait(page, `location.pathname + location.search === ${JSON.stringify(queuePath)}`, 'queue return did not preserve filters and page')
