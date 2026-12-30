@@ -115,6 +115,17 @@ La pérdida de trabajo se reprodujo antes de integrar la corrección. No hay dat
 - En `b5195576`, ocho de ocho regresos seleccionaron el movimiento exacto y el importe. El selector quedó entre 611 y 772 px. Cuatro entradas de dinero de sentido contrario quedaron sin seleccionar y el aviso explicó la incompatibilidad. En las cuatro pruebas, Atrás, Adelante y recargar descartaron la propuesta. Se pudo cambiar el movimiento y liquidar la deuda tras confirmarla. Sin prueba con lectores de pantalla ni dispositivos físicos.
 - Frecuencia desconocida. Prioridad alta por el riesgo de elegir otro movimiento. Sin cambios de datos ni de permisos. Revertir el cambio de interfaz restaura la selección manual.
 
+## E01.5 · Mantener la posición al abrir una gestión
+
+Prioridad alta por el riesgo de activar otro control al repetir un toque. Frecuencia desconocida. Prueba con propietario, Chrome, movimiento reducido y datos sintéticos. Desde la segunda página de acciones de hoy se abrió la gestión 21 con 51 entradas de historial. Se retrasó la carga de los scripts y se centró «Edit agreement» antes de liberarlos.
+
+| Pantalla | Antes, en `0683ee57` | Con la corrección |
+| --- | --- | --- |
+| 360 × 840, toque simulado | La página volvió al inicio desde 988 px. El botón salió de la pantalla. | Conservó los 988 px. Un segundo toque en el mismo punto abrió el formulario. |
+| 1280 × 840, ratón | La página volvió al inicio desde 799 px. «Clear next action» ocupó el punto anterior. | Conservó los 799 px. Un segundo clic abrió el formulario. |
+
+El salto también se produjo sin tocar el botón. No se activó ninguna acción de borrado. En ambas pantallas se cerró el formulario con el teclado y se comprobó el regreso a la cola filtrada, Atrás, Adelante y la apertura de `#main-content`. El primer toque antes de cargar los scripts sigue sin abrir el formulario. Falta comprobar el comportamiento en dispositivos físicos.
+
 ## Cobertura por pantalla
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
