@@ -75,18 +75,23 @@ export const Route = createFileRoute('/notifications')({
   validateSearch: notificationsSearchSchema,
 
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  loader: async ({ deps, context }) => {
-    // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
-    // the first page (the SSR ?page=N page, 1 by default) so SSR
-    // render is unchanged and the suspense read in the component resolves
-    // synchronously at commit; later pages append client-side only.
-    // Signed-out first page still redirects here (never reaches the
-    // component); a failed load propagates to the error boundary as before.
-    const result = await context.queryClient.infiniteQuery(
-      notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
-    )
-    if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
-    return result
+  // Recheck visibility before restoring a cached inbox on Back.
+  staleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ deps, context }) => {
+      // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
+      // the first page (the SSR ?page=N page, 1 by default) so SSR
+      // render is unchanged and the suspense read in the component resolves
+      // synchronously at commit; later pages append client-side only.
+      // Signed-out first page still redirects here (never reaches the
+      // component); a failed load propagates to the error boundary as before.
+      const result = await context.queryClient.infiniteQuery(
+        notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
+      )
+      if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
+      return result
+    },
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
   pendingComponent: RoutePending,

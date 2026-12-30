@@ -67,10 +67,15 @@ export const Route = createFileRoute('/notifications')({
     }
   },
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  loader: async ({ deps }) => {
-    const result = await loadNotifications({ data: { filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE } })
-    if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
-    return result
+  // Recheck visibility before restoring a cached inbox on Back.
+  staleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ deps }) => {
+      const result = await loadNotifications({ data: { filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE } })
+      if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
+      return result
+    },
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
   component: NotificationsPage,
