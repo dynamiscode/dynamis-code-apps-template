@@ -1163,7 +1163,7 @@ for (const app of ['root', 'generated-finance']) {
 
         await page.getByRole('link', { name: 'Record a principal movement first', exact: true }).click()
         await page.locator('#accountId').selectOption({ label: 'Debt cash · USD' })
-        await page.locator('#direction').selectOption({ value: 'out' })
+        assert.equal(await page.locator('#direction').inputValue(), 'out', 'repaying an amount we owe should suggest money out')
         await page.locator('#amount').fill('12.34')
         await page.locator('#effectiveOn').fill('2024-01-02')
         await page.locator('#reference').fill('Repayment evidence')
@@ -1176,6 +1176,11 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Record principal repayment') && !!document.querySelector('select[name="movementId"] option:not([disabled])')`, 'principal movement was not available for repayment')
 
         const movementID = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
+        assert.equal(await page.locator('#movementId').inputValue(), movementID)
+        assert.equal(await page.locator('#amount').inputValue(), '12.34')
+        await page.getByText('Movement saved. Review and confirm the repayment separately.').waitFor({ timeout: 5000 })
+        await go(page, page.url())
+        assert.equal(await page.locator('#movementId').inputValue(), '', 'refresh reused a saved movement')
         await page.locator('#movementId').selectOption({ value: movementID })
         await page.locator('#amount').fill('13.00')
         await page.getByRole('button', { name: 'Review repayment' }).click()
@@ -1243,9 +1248,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('button[value="save"]').click()
         await wait(page, `!!document.querySelector('#movementId option:not([disabled])')`, 'large repayment movement was unavailable')
 
-        const repaymentMovement = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
-        await page.locator('#movementId').selectOption({ value: repaymentMovement })
-        await page.locator('#amount').fill('90071992547409.93')
+        assert.equal(await page.locator('#amount').inputValue(), '90,071,992,547,409.93', 'repayment amount lost precision')
         await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('0.00')`, 'large repayment preview was not exact')
         await page.getByRole('button', { name: 'Confirm repayment' }).click()

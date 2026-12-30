@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -22,6 +22,13 @@ import { buttonVariants } from '../../../../../components/ui/button'
 import { Input } from '../../../../../components/ui/input'
 import { FinanceEvidence } from '../../../../../components/FinanceEvidence'
 import { obligationsSearch, ObligationsReturn } from '../../../../../components/finance-obligations-return'
+
+declare module '@tanstack/react-router' {
+ interface HistoryState {
+  repaymentDirection?: 'in' | 'out'
+  savedPrincipal?: { workspaceId: string; debtId: string; movementId: string }
+ }
+}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/$debtId')({
  validateSearch: z.object({ ...obligationsSearch, positionAsOf: z.string().optional().catch(undefined), saved: z.union([z.string(),z.number()]).transform(String).optional().catch(undefined) }),
@@ -47,9 +54,23 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
  const debtRevision = result.status === 'ok' ? result.data.debt.revision : 0
  const [revision,setRevision]=useState(debtRevision)
  useEffect(()=>{ setRevision(debtRevision) },[debtRevision])
+ const handoff = useLocation({ select: location => location.state.savedPrincipal })
+ const [saved, setSaved] = useState(handoff)
+ const returnedId = saved?.workspaceId === workspaceParam && saved.debtId === debtId ? saved.movementId : undefined
+ const receiptRef = useRef<HTMLParagraphElement>(null)
+ useEffect(() => {
+  if (!returnedId) return
+  // Consume the handoff once so refresh and Back cannot select an old movement.
+  if (handoff) {
+   void navigate({ to: '.', search: true, replace: true, resetScroll: false, state: previous => ({ ...previous, savedPrincipal: undefined }) })
+   return
+  }
+  receiptRef.current?.focus()
+ }, [returnedId, handoff, navigate])
  if (result.status !== 'ok') return <div><h1>Debt unavailable</h1><p>You cannot view this debt or its related records, or it does not exist.</p><a href={back}>Back to debts</a></div>
  const {debt,history,movements,canRepay,locale}=result.data; const es=locale==='es'; const csrf=result.csrf ?? ''; const operationKey=result.operationKey
  const eligible=movements.filter(m=>m.currency===debt.currency && m.effectiveOn>=debt.startOn && m.direction===(debt.direction==='owe'?'out':'in'))
+ const savedMovement = eligible.find(m => m.movementId === returnedId)
  const loginPath=`/workspaces/${encodeURIComponent(workspaceParam)}/finance/debts/${encodeURIComponent(debtId)}`
  const savedHref=()=>{
   const params=new URLSearchParams({saved:'1'})
@@ -59,6 +80,7 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
   return `/workspaces/${encodeURIComponent(workspaceParam)}/finance/debts/${encodeURIComponent(debtId)}?${params}`
  }
  async function refresh(saved:boolean) {
+  setSaved(undefined)
   await queryClient.invalidateQueries({ queryKey: ['finance-debt', { workspaceId, id: debtId }] })
   if (saved) await navigate({ href: savedHref() })
  }
@@ -72,7 +94,13 @@ function DebtDetailContent({ workspaceId, workspaceParam, debtId, loaderData }: 
   </section>
   <section className="space-y-3"><h2 className="text-xl font-semibold">{es?'Historial de pagos del principal':'Principal repayment history'}</h2>{history.length===0?<p>{es?'No hay pagos registrados.':'No repayments recorded.'}</p>:<ul className="space-y-4">{history.map(payment=><li key={payment.id}><p>{payment.effectiveOn} · {payment.amount} · {es?'Movimiento':'Movement'} {payment.movementId}{payment.reversed && (es?' · Revertido':' · Reversed')}</p>{canRepay && !payment.reversed && csrf && result.data.installments.length>0 && <details><summary>{es?'Corregir asignaciones':'Correct allocations'}</summary><AllocationForm key={`allocation-${payment.id}-${operationKey}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} repaymentId={payment.id} installments={result.data.installments} locale={locale} loginPath={loginPath} onSaved={()=>refresh(true)}/></details>}</li>)}</ul>}</section>
   <section className="space-y-3"><h2 className="text-xl font-semibold">{es?'Historial de asignaciones':'Allocation history'}</h2>{history.every(payment=>payment.allocationHistory.length===0)?<p>{es?'No hay asignaciones registradas.':'No allocations recorded.'}</p>:<ul className="space-y-3">{history.flatMap(payment=>payment.allocationHistory.map(entry=><li key={`${payment.id}-${entry.id}`}><p>{es?'Pago':'Repayment'} {payment.id} · {entry.createdAt}{entry.reason && ` · ${entry.reason}`}</p>{entry.allocations.length===0?<p>{es?'Asignaciones eliminadas':'Allocations cleared'}</p>:<ul>{entry.allocations.map(allocation=><li key={allocation.installmentId}>{es?'Cuota':'Installment'} {allocation.installmentId}: {allocation.amount}</li>)}</ul>}</li>))}</ul>}</section>
-  {canRepay && debt.outstandingMinor!=='0' && csrf && <section id="record-principal-repayment" className="space-y-3"><h2 className="text-xl font-semibold">{es?'Registrar pago del principal':'Record principal repayment'}</h2><p><a href={`${back}/movement?returnTo=${debt.id}`}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</a></p>{eligible.length===0?<p>{es?'No hay movimientos de principal elegibles disponibles.':'No eligible principal movements are available.'}</p>:<RepaymentForm key={`repayment-${operationKey}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} eligible={eligible} installments={result.data.installments} locale={locale} loginPath={loginPath} onCurrent={(current)=>{ setRevision(current.revision) }} onSaved={()=>refresh(true)}/>}</section>}
+  {canRepay && debt.outstandingMinor!=='0' && csrf && <section id="record-principal-repayment" className="space-y-3"><h2 className="text-xl font-semibold">{es?'Registrar pago del principal':'Record principal repayment'}</h2>
+   <p><Link to="/workspaces/$workspaceId/finance/debts/movement" params={{ workspaceId: workspaceParam }} search={{ returnTo: String(debt.id) }} state={{ repaymentDirection: debt.direction === 'owe' ? 'out' : 'in' }}>{es?'Registrar primero un movimiento de principal':'Record a principal movement first'}</Link></p>
+   {returnedId && <p role="status" tabIndex={-1} ref={receiptRef}>{savedMovement
+    ? (es ? 'Movimiento guardado. Revisa y confirma el pago por separado.' : 'Movement saved. Review and confirm the repayment separately.')
+    : (es ? 'Movimiento guardado. No está disponible para este pago. Revisa la dirección, la fecha y la moneda.' : 'Movement saved. It is unavailable for this repayment. Check the direction, date and currency.')}</p>}
+   {eligible.length===0?<p>{es?'No hay movimientos de principal elegibles disponibles.':'No eligible principal movements are available.'}</p>:<RepaymentForm initialMovement={savedMovement} key={`repayment-${operationKey}-${savedMovement?.movementId ?? ''}`} workspaceId={workspaceId} debtId={debtId} csrf={csrf} operationKey={operationKey} revision={revision} eligible={eligible} installments={result.data.installments} locale={locale} loginPath={loginPath} onCurrent={(current)=>{ setRevision(current.revision) }} onSaved={()=>refresh(true)}/>}
+  </section>}
  </div>
 }
 
@@ -189,13 +217,15 @@ function AllocationForm({ workspaceId, debtId, csrf, operationKey, revision, rep
  </form>
 }
 
-function RepaymentForm({ workspaceId, debtId, csrf, operationKey, revision, eligible, installments, locale, loginPath, onCurrent, onSaved }: {
+function RepaymentForm({ workspaceId, debtId, csrf, operationKey, revision, eligible, initialMovement, installments, locale, loginPath, onCurrent, onSaved }: {
+ initialMovement?: DebtDetail['movements'][number]
  workspaceId: number; debtId: string; csrf: string; operationKey: string; revision: number
  eligible: DebtDetail['movements']; installments: DebtDetail['installments']; locale: string; loginPath: string
  onCurrent: (current: DebtCurrent) => void; onSaved: () => Promise<void>
 }) {
  const es = locale === 'es'; const t: Translate = (en, spanish) => es ? spanish : en
- const [movementId,setMovementId]=useState(''); const [amount,setAmount]=useState('')
+ const [movementId,setMovementId]=useState(initialMovement?.movementId ?? '')
+ const [amount,setAmount]=useState(initialMovement?.amount.replace(initialMovement.currency+' ','') ?? '')
  const [values,setValues]=useState<Record<number,string>>(()=>Object.fromEntries(installments.map(item=>[item.id,''])))
  const [review,setReview]=useState<DebtRepaymentPreview|null>(null); const [current,setCurrent]=useState<DebtCurrent|null>(null)
  const [busy,setBusy]=useState(false); const [error,setError]=useState<string|null>(null); const errorRef=useRef<HTMLParagraphElement>(null)
