@@ -101,6 +101,32 @@ type fileRecoveryView struct {
 	CleanupPending bool   `json:"cleanupPending"`
 }
 
+type fileVersionsView struct {
+	WorkspaceID int64             `json:"workspaceId"`
+	FileID      string            `json:"fileId"`
+	Name        string            `json:"name"`
+	Size        int64             `json:"size"`
+	CanUpload   bool              `json:"canUpload"`
+	OperationID string            `json:"operationId,omitempty"`
+	Recovery    *fileRecoveryView `json:"recovery"`
+	Versions    []FileVersion     `json:"versions"`
+}
+
+func (s *Service) uploadContext(ctx context.Context, ex usecases.Execution) (string, *fileRecoveryView, error) {
+	if ex.Surface != usecases.SurfacePrivateUI || !ex.Actor.Permissions["files:create"] {
+		return "", nil, nil
+	}
+	recoveryID, status, err := s.BrowserUnacknowledged(ctx, ex.Actor, ex.WorkspaceID)
+	if err != nil {
+		return "", nil, fileUseCaseError(err)
+	}
+	operationID, err := id.New()
+	if err != nil || recoveryID == 0 {
+		return operationID, nil, err
+	}
+	return operationID, &fileRecoveryView{FileID: recoveryID.String(), State: status.State, CleanupPending: status.CleanupPending}, nil
+}
+
 // fileListView is the private-UI files screen context (FilesListContext);
 // the API surface returns its own bounded map above.
 // shortcut: creator-without-read (upload-only) legacy state is unreachable here because the kernel requires files:read for this descriptor; restore only if that mode returns.
@@ -362,19 +388,9 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				Search: parsed.Input.Search, MIME: parsed.Input.MIME, Sort: parsed.Sort, Match: parsed.Input.Match,
 				MinSize: parsed.Input.MinSize, MaxSize: parsed.Input.MaxSize,
 			}
-			if view.CanUpload && ex.Surface == usecases.SurfacePrivateUI {
-				recoveryID, status, err := s.BrowserUnacknowledged(ctx, ex.Actor, ex.WorkspaceID)
-				if err != nil {
-					return usecases.Reply[any]{}, fileUseCaseError(err)
-				}
-				operationID, err := id.New()
-				if err != nil {
-					return usecases.Reply[any]{}, err
-				}
-				view.OperationID = operationID
-				if recoveryID != 0 {
-					view.Recovery = &fileRecoveryView{FileID: recoveryID.String(), State: status.State, CleanupPending: status.CleanupPending}
-				}
+			view.OperationID, view.Recovery, err = s.uploadContext(ctx, ex)
+			if err != nil {
+				return usecases.Reply[any]{}, err
 			}
 			return usecases.Reply[any]{
 				Data:    view,
@@ -640,6 +656,24 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 				}
 				return usecases.Reply[any]{
 					Data:      map[string]any{"versions": items},
+					Summary:   fmt.Sprintf("Listed %d ready version(s).", len(items)),
+					Reference: fileReference(fileID),
+				}, nil
+			}
+			if ex.Surface == usecases.SurfacePrivateUI {
+				file, err := s.Get(ctx, ex.Actor, ex.WorkspaceID, fileID)
+				if err != nil {
+					return usecases.Reply[any]{}, fileAPISurfaceError(ex.Surface, err, true)
+				}
+				operationID, recovery, err := s.uploadContext(ctx, ex)
+				if err != nil {
+					return usecases.Reply[any]{}, err
+				}
+				return usecases.Reply[any]{
+					Data: fileVersionsView{
+						WorkspaceID: int64(ex.WorkspaceID), FileID: fileID.String(), Name: file.OriginalName, Size: file.Size,
+						CanUpload: ex.Actor.Permissions["files:create"], OperationID: operationID, Recovery: recovery, Versions: items,
+					},
 					Summary:   fmt.Sprintf("Listed %d ready version(s).", len(items)),
 					Reference: fileReference(fileID),
 				}, nil
