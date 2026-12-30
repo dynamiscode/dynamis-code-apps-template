@@ -19,7 +19,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     markRead: 'Mark as read', markingRead: 'Marking as read…',
     markedRead: 'Notification marked as read.',
     markReadUnavailable: 'This notification is no longer available.',
-    unableMarkRead: 'Unable to mark this notification as read. Please try again.',
+    unableMarkRead: 'We couldn’t confirm this change. Try again.',
+    checkRead: 'We couldn’t confirm this change. Check the Read list.',
     emptyAll: 'No notifications.',
     emptyUnread: 'No unread notifications.',
     emptyRead: 'No read notifications.',
@@ -37,7 +38,8 @@ const LABELS: Record<Locale, Record<string, string>> = {
     markRead: 'Marcar como leída', markingRead: 'Marcando como leída…',
     markedRead: 'Notificación marcada como leída.',
     markReadUnavailable: 'Esta notificación ya no está disponible.',
-    unableMarkRead: 'No se pudo marcar esta notificación como leída. Inténtalo de nuevo.',
+    unableMarkRead: 'No pudimos confirmar el cambio. Inténtalo de nuevo.',
+    checkRead: 'No pudimos confirmar el cambio. Revisa la lista de leídas.',
     emptyAll: 'No hay notificaciones.',
     emptyUnread: 'No hay notificaciones no leídas.',
     emptyRead: 'No hay notificaciones leídas.',
@@ -89,12 +91,16 @@ function NotificationsPage() {
   const csrf = data.csrf ?? ''
 
   const [markingID, setMarkingID] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; retryId?: string } | null>(null)
   const [markedRead, setMarkedRead] = useState(false)
   const errorRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
   const initialCursor = useRef(data.context.notifications[0]?.id ?? 'invalid')
 
+  useEffect(() => {
+    setError(null)
+    setMarkedRead(false)
+  }, [search.filter, search.page])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
   useEffect(() => {
@@ -109,19 +115,21 @@ function NotificationsPage() {
     if (markingID) return
     setError(null)
     setMarkedRead(false)
+    const retry = { message: labels.unableMarkRead, retryId: notification.id }
     setMarkingID(notification.id)
     try {
-      const result = await markNotificationRead({ data: { notificationId: notification.id, csrf } })
-      if (result.status === 401) { window.location.href = LOGIN_RETURN; return }
-      if (result.problem === null) {
+      const result = await markNotificationRead({ data: { notificationId: notification.id, csrf } }).catch(() => null)
+      if (result?.status === 401) { window.location.href = LOGIN_RETURN; return }
+      await router.invalidate({ sync: true })
+      if (result?.status === 204) {
         setMarkedRead(true)
-        await router.invalidate()
-        return
+      } else if (result?.problem?.code === 'forbidden' || result?.problem?.code === 'notification-forbidden') {
+        setError({ message: labels.markReadUnavailable })
+      } else {
+        setError(retry)
       }
-      setError(result.problem.code === 'notification-forbidden' ? labels.markReadUnavailable : labels.unableMarkRead)
-      await router.invalidate()
     } catch {
-      setError(labels.unableMarkRead)
+      setError(retry)
     } finally {
       setMarkingID(null)
     }
@@ -134,6 +142,12 @@ function NotificationsPage() {
     { value: 'read', label: labels.read },
   ]
   const emptyTitle = filter === 'unread' ? labels.emptyUnread : filter === 'read' ? labels.emptyRead : labels.emptyAll
+  const canRetry = error?.retryId && notifications.some(item => item.id === error.retryId && !item.read)
+  const errorAlert = error ? (
+    <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'mt-2 scroll-mb-24' })}>
+      <span>{error.retryId && !canRetry ? labels.checkRead : error.message}</span>
+    </div>
+  ) : null
 
   return (
     <div className="flex flex-col gap-8">
@@ -148,11 +162,7 @@ function NotificationsPage() {
         <span className={badgeVariants({ variant: 'default' })}>{unreadCount}</span>
       </p>
 
-      {error ? (
-        <div ref={errorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>
-          <span>{error}</span>
-        </div>
-      ) : null}
+      {!canRetry ? errorAlert : null}
       {markedRead && !error ? (
         <div ref={successRef} tabIndex={-1} role="status" className={alertVariants({ variant: 'success', className: 'outline-none' })}>
           <span>{labels.markedRead}</span>
@@ -188,7 +198,7 @@ function NotificationsPage() {
           {notifications.map((notification) => (
             <li key={notification.id} className={`${cardClass} p-5`}>
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 grow basis-72">
                   <div className="flex flex-wrap items-center gap-3">
                     <h2 className="text-lg font-semibold break-words">{notification.title}</h2>
                     {notification.read ? (
@@ -209,6 +219,7 @@ function NotificationsPage() {
                       <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
                     </Tooltip>
                   </p>
+                  {!notification.read && error?.retryId === notification.id ? errorAlert : null}
                 </div>
                 {!notification.read ? (
                   <button

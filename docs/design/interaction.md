@@ -124,6 +124,12 @@ For a new list or a change to an existing list, trace one real record at
 - Preserve the selected identifiers across layout changes. Show scope and
   count beside bulk actions. Test changing page and filtering separately.
   When the set changes, explain what remains selected before a write.
+- Confirm a row action only on the documented success response. An empty
+  error body does not confirm a write. For an idempotent action such as
+  marking a notification as read, refresh before offering a retry. Keep
+  the error beside the same record and the action next in keyboard order.
+  If the record leaves the filter, explain where to check the outcome
+  without offering a retry on a different row.
 - If Clear removes the focused toolbar, return focus to Select or the
   first visible enabled row checkbox in that list. Never move focus on a
   background refresh or override a choice the user has already made.
