@@ -636,6 +636,10 @@ for (const app of ['root', 'generated-full']) {
         await waitForInteractiveShell(page)
         const row = page.getByRole('listitem').filter({ hasText: 'Intake 33' })
         const link = row.getByRole('link', { name: 'View client' })
+        await page.evaluate(() => {
+          // Simulate leaving before the router collects the inbox scroll event.
+          window.addEventListener('scroll', event => event.stopImmediatePropagation(), { capture: true, once: true })
+        })
         await link.evaluate(element => element.scrollIntoView({ block: 'center' }))
         await link.press('Enter')
         await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
