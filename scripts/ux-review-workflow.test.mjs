@@ -306,6 +306,7 @@ test("PR CI runs fast checks by default and gates heavy jobs on automatic path t
 
 test("source security and UX review use automatic path tiers without labels", () => {
   const security = workflow("source-security.yml");
+  assert.match(security, /^  merge_group:$/m);
   assert.match(security, /^  workflow_dispatch:$/m);
   assert.match(security, /^  release:$/m);
   assert.match(security, /^  push:\n    branches: \[main\]$/m);
