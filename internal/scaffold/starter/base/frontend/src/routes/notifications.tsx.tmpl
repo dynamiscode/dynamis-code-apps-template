@@ -4,7 +4,7 @@ import { badgeVariants } from '../components/ui/badge'
 import { buttonVariants } from '../components/ui/button'
 import { Tooltip } from '../components/ui/tooltip'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect, useHydrated, useRouter } from '@tanstack/react-router'
 import { loadNotifications, markNotificationRead } from '../server/notifications'
 import type { NotificationFilter } from '../server/notifications'
 import type { Notification } from '../server/private-ui-types'
@@ -77,8 +77,11 @@ export const Route = createFileRoute('/notifications')({
   component: NotificationsPage,
 })
 
-function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+function formatDate(locale: Locale, iso: string, hydrated: boolean): string {
+  const date = new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: hydrated ? undefined : 'UTC',
+  }).format(new Date(iso))
+  return hydrated ? date : `${date} UTC`
 }
 
 
@@ -89,6 +92,7 @@ function NotificationsPage() {
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const hydrated = useHydrated()
   const csrf = data.csrf ?? ''
 
   const [markingID, setMarkingID] = useState<string | null>(null)
@@ -233,19 +237,19 @@ function NotificationsPage() {
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
-                  <p className="mt-2 text-sm opacity-70">
-                    <Tooltip label={formatDate(locale, notification.createdAt)}>
-                      <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                  <div className="mt-2 text-sm opacity-70">
+                    <Tooltip label={formatDate(locale, notification.createdAt, hydrated)}>
+                      <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt, hydrated)}</time>
                     </Tooltip>
-                  </p>
+                  </div>
                   {!notification.read && error?.retryId === notification.id ? errorAlert : null}
                 </div>
                 {!notification.read ? (
                   <button
                     type="button"
-                    className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
+                    className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0 disabled:opacity-50' })}
                     onClick={() => void onMarkRead(notification)}
-                    disabled={markingID !== null}
+                    disabled={!hydrated || markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
                   >
                     {markingID === notification.id ? labels.markingRead : labels.markRead}
