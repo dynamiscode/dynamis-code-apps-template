@@ -70,6 +70,35 @@ function nonvisualUpdate(reviewed, head) {
   }
 }
 
+const initiativeFields = [
+  "Initiative", "Level", "Previous model", "Replacement model", "Affected workflows",
+  "Operations removed", "Capabilities preserved", "Alternatives", "Before evidence",
+  "After evidence", "Migration", "Remaining work", "Independent review",
+];
+
+function checkInitiative(visible, errors) {
+  const sections = visible.split(/^## UX transformation[ \t]*\r?$/m);
+  if (sections.length !== 2) {
+    errors.push("Expected exactly one ## UX transformation section");
+    return;
+  }
+  const section = sections[1].split(/^## /m, 1)[0];
+  const fields = new Map();
+  for (const [, key, raw] of section.matchAll(/^- ([^:\r\n]+):([^\r\n]*)/gm)) {
+    if (!initiativeFields.includes(key)) continue;
+    if (fields.has(key)) errors.push(`Duplicate transformation field: ${key}`);
+    fields.set(key, raw.trim());
+  }
+  for (const key of initiativeFields) {
+    if (missing(fields.get(key))) errors.push(`Missing transformation field: ${key}`);
+  }
+  if (!["L4", "L5", "L6"].includes(fields.get("Level"))) errors.push("Expected transformation level L4, L5 or L6");
+  if (fields.get("Previous model") === fields.get("Replacement model")) errors.push("Transformation models must differ");
+  for (const key of ["Before evidence", "After evidence"]) {
+    if (!validLink(fields.get(key) ?? "")) errors.push(`Expected HTTPS link for ${key}`);
+  }
+}
+
 export function checkReview(body, head, resolveRevision = (revision) => git(["rev-parse", "--verify", `${revision}^{commit}`]), describeChanges = changedPaths) {
   let visible = body ?? "";
   let previous;
@@ -101,6 +130,9 @@ export function checkReview(body, head, resolveRevision = (revision) => git(["re
     fields.set(key, value);
   }
   const status = fields.get("status")?.toLowerCase();
+  if (/^<!-- ux-transformation-hunt:v2 -->[ \t]*\r?$/m.test(body ?? "")) {
+    checkInitiative(visible, errors);
+  }
   if (status !== "reviewed" && status !== "exempt") {
     errors.push("UX review status must be reviewed or exempt; blocked reviews cannot pass");
     return errors.join("\n");

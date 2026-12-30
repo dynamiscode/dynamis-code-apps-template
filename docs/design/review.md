@@ -1,5 +1,39 @@
 # Browser UX review
 
+## Transformation Hunt initiatives
+
+For each new Hunt PR, include the standalone marker and section below in addition to the
+browser record. Replace every example with real evidence. Keep one line per field.
+The level describes the parent initiative. Identify partial delivery under remaining work.
+Use the same initiative ID throughout migration. Ordinary PRs and existing v1 PRs keep
+their current review format.
+
+```markdown
+<!-- ux-transformation-hunt:v2 -->
+## UX transformation
+- Initiative: contextual-booking
+- Level: L4
+- Previous model: Leave the booking and search the client directory to edit contact details.
+- Replacement model: Edit contact details in the booking and resume the pending change.
+- Affected workflows: Booking creation and rescheduling
+- Operations removed: Directory search and manual booking re-entry
+- Capabilities preserved: Full client editor, cancellation and permission checks
+- Alternatives: Link to comparison of five designs and reasons for rejecting four
+- Before evidence: https://example.org/before
+- After evidence: https://example.org/after
+- Migration: Keep direct editor links and roll back by restoring the original action.
+- Remaining work: Migrate rescheduling after booking creation.
+- Independent review: Reviewer identity, verdict, rationale and review reference
+```
+
+Use L4 for a replaced or consolidated workflow, L5 for a shared interaction model
+replaced across surfaces, and L6 for eliminating a previously required workflow.
+An independent reviewer compares the same task before and after, checks preserved
+capabilities and challenges the level. Restoring intended behavior alone is maintenance.
+The validator checks structure. Reviewers verify claims and artifacts.
+
+## Browser evidence
+
 Required for new browser journeys and meaningful interaction or visual changes
 when running the deep/release UX gate. Backend-only changes and copy-only
 changes without usability impact are exempt; state why. This is a completion
