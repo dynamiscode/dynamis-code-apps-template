@@ -1,11 +1,12 @@
 import { RecordViews } from '../../../components/RecordViews'
+import { useTransactionDraftExit } from '../../../components/use-transaction-draft-exit'
 import { TransactionOption } from '../../../components/TransactionOption'
 import { decimalAmount, pendingCreate, refundBalance, restoreCreate, selectionTotals, transactionScope, uncertainWrite, type FrozenCreate } from '../../../lib/transaction-flow'
 import { Select } from '../../../components/ui/select'
 import { badgeVariants } from '../../../components/ui/badge'
 import { alertVariants } from '../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect, useBlocker } from '@tanstack/react-router'
 import { useQuery, useSuspenseQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -947,15 +948,11 @@ function TransactionList() {
   const submitting = useSelector(createForm.store, (state) => state.isSubmitting)
   const createBusy = submitting || checking
   const dirty = useSelector(createForm.store, state => state.isDirty)
-  useEffect(() => {
-    if (frozen || (!dirty && !formDraft.replacesEntryId && !formDraft.refundOfEntryId)) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = true
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, frozen, formDraft.replacesEntryId, formDraft.refundOfEntryId])
+  const correction = Boolean(formDraft.refundOfEntryId || formDraft.replacesEntryId)
+  const unsaved = Boolean(txnsForForm?.canCreate) && !frozen && (dirty || correction)
+  // Keep the option editor mounted until Back to entry so it retains its write status.
+  useBlocker({ disabled: !option || !txnsForForm?.canCreate, shouldBlockFn: () => true })
+  const exitPrompt = useTransactionDraftExit(unsaved && !option, workspace, es)
   const [columnPrefs, setColumnPrefs] = useSyncedListColumns(
     routeWorkspaceId,
     'transactions',
@@ -1226,7 +1223,6 @@ function TransactionList() {
       ;(link ?? document.getElementById('entry-' + detail?.id) ?? document.getElementById('txn-search'))?.focus()
     })
   }
-  const correction = Boolean(formDraft.refundOfEntryId || formDraft.replacesEntryId)
   const decimals = usableCurrencies.find(c => c.code === formDraft.currency)?.decimals
   const hasDraft = correction || dirty || Boolean(frozen)
   // A ledger match or an empty page cannot identify the original request.
@@ -1503,6 +1499,7 @@ function TransactionList() {
 
   return (
     <div className={pageStackClass}>
+      {exitPrompt}
       <div className="hidden print:block">
         <p className="text-lg font-semibold">{printWorkspaceName || labels.title}</p>
         {printSubtitle ? <p className="text-sm">{printSubtitle}</p> : null}
@@ -1861,7 +1858,7 @@ function TransactionList() {
       ) : null}
 
       {search.details && !detail && !createOnly && <p role="alert">{labels.unavailable}</p>}
-      {detail && !createOnly && !createOpen ? (
+      {detail && !createOnly && !createOpen && !exitPrompt ? (
         <Dialog surface="panel" key={detail.id} open onClose={closeDetail} title={detail.description || labels.detailsActions} closeLabel={labels.closeDetails}
           size="form" preventClose={detailBusy}>
           <div id="transactions-entry-details" className="wrap-anywhere">
@@ -2023,7 +2020,7 @@ function TransactionList() {
       {txns.canCreate ? (
         <>
 
-        <Dialog surface="panel" open={createOpen} onClose={closeCreate} title={createTitle} closeLabel={labels.close} size="form" preventClose={createBusy || optionBusy}>
+        <Dialog surface="panel" open={createOpen && !exitPrompt} onClose={closeCreate} title={createTitle} closeLabel={labels.close} size="form" preventClose={createBusy || optionBusy}>
           <div className="flex flex-col gap-4">
             {createError || verificationPath ? (
               <div ref={createErrorRef} tabIndex={-1} role="alert" className={alertVariants({ variant: 'destructive', className: 'outline-none' })}>{verificationPath ? unknown : createError}</div>
