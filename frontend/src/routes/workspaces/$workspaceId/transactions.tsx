@@ -1157,7 +1157,7 @@ function TransactionList() {
   const pageSelected = selectedEntries.length
   const entrySelection = (entry: TransactionEntry) => (
     <Checkbox
-      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details + ' #' + entry.id)}
+      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details) + ' #' + entry.id}
       checked={Boolean(selectedIds[entry.id])}
       onChange={(event) => {
         const checked = event.target.checked
@@ -1680,7 +1680,13 @@ function TransactionList() {
               <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
                 href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
                   selection: selecting && entrySelection(item),
-                  context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
+                  context: [
+                    formatDate(item.occurredOn, locale),
+                    item.clientName,
+                    methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }),
+                    item.voidedAt ? labels.statusVoided : labels.statusNotVoided,
+                    '#' + item.id,
+                  ],
                   value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
                 }))}>
                 <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>

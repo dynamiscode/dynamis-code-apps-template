@@ -26,6 +26,19 @@ test('compact records pair names and values and preserve access to full actions'
   expect(markup).toContain('Full actions')
 })
 
+test('equal amounts retain ordered identity without separators for absent fields', () => {
+  const records = [
+    { href: '/transactions?details=7', context: ['Hoy', 'Ana', 'Anulado', '#7'], voided: true },
+    { href: '/transactions?details=8', context: ['Ayer', '', 'No anulado', '#8'] },
+    { href: '/transactions?details=9', context: [] },
+  ].map(record => ({ ...record, name: 'Taxi', value: '− USD 25' }))
+  const markup = renderToStaticMarkup(createElement(RecordViews, { locale: 'es', records }))
+  const links = markup.match(/<a .*?<\/a>/g)
+  expect(links[0]).toContain('Hoy · Ana · Anulado · #7')
+  expect(links[1]).toContain('Ayer · No anulado · #8')
+  expect(links[2]).not.toContain('text-muted-foreground')
+})
+
 test('compact file selection and actions are separate from the preview link', () => {
   const record = {
     href: '/files/7', name: 'Report.txt', context: 'text/plain', value: '13 bytes',

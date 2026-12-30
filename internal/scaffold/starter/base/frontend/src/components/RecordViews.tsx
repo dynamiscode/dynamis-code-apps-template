@@ -3,12 +3,17 @@ import { useState, type ReactNode } from 'react'
 type RecordSummary = {
   href: string
   name: string
-  context: string
+  context: string | string[]
   value: string
   voided?: boolean
   onClick?: React.MouseEventHandler<HTMLAnchorElement>
   selection?: ReactNode
   actions?: ReactNode
+}
+
+function RecordContext({ context }: Pick<RecordSummary, 'context'>) {
+  const text = Array.isArray(context) ? context.filter(Boolean).join(' · ') : context
+  return text ? <span className="block text-sm text-muted-foreground">{text}</span> : null
 }
 
 export function RecordViews({ locale, records, children }: {
@@ -33,7 +38,7 @@ export function RecordViews({ locale, records, children }: {
               <a href={record.href} onClick={record.onClick} className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-2 py-3 hover:bg-accent">
                 <span className="min-w-0 flex-auto basis-32 wrap-anywhere">
                   <strong className="block font-semibold">{record.name}</strong>
-                  <span className="block text-sm text-muted-foreground">{record.context}</span>
+                  <RecordContext context={record.context} />
                 </span>
                 <span className={'ml-auto max-w-full wrap-anywhere text-right text-sm font-semibold tabular-nums ' + (record.voided ? 'line-through' : '')}>{record.value}</span>
               </a>
