@@ -78,6 +78,8 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | --- | --- | --- |
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
 | Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| S02.2 · De una reserva a la gestión o al cliente | Chrome, 360×840 táctil y 1280×840 con teclado. Impacto alto, frecuencia desconocida | En `0683ee57` dos gestiones del mismo cliente y etapa se distinguían solo por código. Ninguno de los cuatro enlaces abrió la gestión ni conservó el espacio en la ruta del cliente. En la aplicación y la plantilla, el propietario abrió la gestión por nombre y la ficha por separado, y volvió con Atrás en 8 de 8 pruebas. |
+| S02.2 · Límites de acceso y lectura | Verificación local con datos sintéticos | El lector de agenda vio los horarios sin datos del cliente ni enlaces de gestión. Un recurso vacío mostró que no había reservas. Un nombre de 96 letras acentuadas sin espacios se ajustó a 360 px en ambas versiones. La aplicación avisó al abrir una reserva inexistente. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
 | Transacciones · `W/transactions` | Carga y ancho. F05.1 verificado en PR 852, sin integrar | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
 | Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |

@@ -657,7 +657,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                                     {booking.engagementLabel}
                                   </a>
                                   {engagementUrls.has(booking.engagementId) && (
-                                    <a className="text-primary underline underline-offset-4" href={engagementUrls.get(booking.engagementId)}>
+                                    <a className="text-primary underline underline-offset-4" href={engagementUrls.get(booking.engagementId)} aria-label={`${labels.viewClient}: ${booking.engagementLabel}`}>
                                       {labels.viewClient}
                                     </a>
                                   )}

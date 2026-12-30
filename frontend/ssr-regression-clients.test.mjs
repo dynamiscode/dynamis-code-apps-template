@@ -466,7 +466,7 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       const selectedBooking = page.locator('li[aria-current="true"][id^="booking-"]')
       assert.equal(await selectedBooking.getByRole('link', { name: /Open work/ }).getAttribute('href'),
         `/workspaces/${workspace}/engagements/${encodeKey('engagement', nextActionEngagement)}`)
-      assert.equal(await selectedBooking.getByRole('link', { name: 'View client' }).getAttribute('href'),
+      assert.equal(await selectedBooking.getByRole('link', { name: /^View client: .*Open work/ }).getAttribute('href'),
         `/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
       const bookRoom = name => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) }).getByRole('button', { name: 'Book', exact: true })
       const dialog = page.getByRole('dialog')
