@@ -284,12 +284,12 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         ) : null}
 
         {context?.canCreate && !blocked ? (
-          <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => {
+          <form className="mt-4 flex max-w-xl flex-col" noValidate aria-busy={savingCreate} onSubmit={(event) => {
             event.preventDefault()
             if (busy !== null || createForm.state.isSubmitting) return
             void createForm.handleSubmit()
           }}><createForm.AppForm>
-            <div>
+            <div className="contents">
               <createForm.AppField
                 name="name"
                 validators={{
@@ -326,6 +326,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                   <field.TextField
                     id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
                     readOnly={savingCreate}
+                    errorClassName="order-last mt-1 text-sm text-destructive"
                     autoFocus={failedNew}
                     label={labels.name} labelClassName="block font-medium"
                     aria-invalid={failedNew ? true : undefined}
@@ -335,7 +336,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                 )}
               </createForm.AppField>
             </div>
-            <div>
+            <div className="mt-3">
               <createForm.SubmitButton className="min-h-11" disabled={busy !== null} pendingChildren={labels.creating}>
                 {labels.create}
               </createForm.SubmitButton>

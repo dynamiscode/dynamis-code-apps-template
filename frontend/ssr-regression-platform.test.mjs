@@ -209,6 +209,15 @@ for (const app of ['root', 'generated-full']) {
       else await page.locator('#transactions-category-error[role="alert"]').waitFor()
       assert.equal(await input.inputValue(), 'Materials')
       assert.equal(count.get(workspace_id).n, 1)
+      if (app === 'root') {
+        const duplicatePosition = await submit.boundingBox()
+        await input.fill('Supplies')
+        await input.blur()
+        await page.locator('#transactions-new-category-error').waitFor({ state: 'hidden' })
+        assert.equal((await submit.boundingBox()).y, duplicatePosition.y)
+        await submit.click()
+        await page.getByRole('button', { name: 'Supplies', exact: true }).waitFor()
+      }
       const grants = ['workspace:read', 'expense_categories:read'].map(Permission => ({ Permission }))
       db.prepare("UPDATE workspace_roles SET grants=? WHERE workspace_id=? AND id='browser-member'").run(JSON.stringify(grants), workspace_id)
       await context.clearCookies()
