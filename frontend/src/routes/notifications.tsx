@@ -199,6 +199,13 @@ function NotificationsPage() {
   }, [search.filter, search.page])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  useEffect(() => {
+    const origin = history.state?.notificationOrigin
+    if (!origin?.key || origin.key !== history.state.__TSR_key) return
+    const link = document.getElementById(`notification-client-${origin.id}`)
+    if (link) link.focus({ preventScroll: true })
+    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
+  }, [search.filter, search.page])
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
   // to one invalidateQueries; a single event refreshes after <=500ms. The hook
   // cancels/aborts a pending trailing run on unmount.
@@ -287,6 +294,7 @@ function NotificationsPage() {
           {filters.map((item) => (
             <Link
               key={item.value}
+              id={`notification-filter-${item.value}`}
               to="/notifications"
               activeOptions={{ exact: true, includeSearch: true }}
               search={{ filter: item.value, page: 1 }}
@@ -333,6 +341,12 @@ function NotificationsPage() {
                     <p className="mt-2">
                       {/* Intake stores a short workspace ID. Browser routes use the numeric workspace ID. */}
                       <Link
+                        id={`notification-client-${notification.id}`}
+                        onClick={(event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id }
+                          history.replaceState({ ...history.state, notificationOrigin }, '')
+                        }}
                         to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
                         className={buttonVariants({ variant: 'outline', size: 'sm' })}
                       >{labels.viewClient}</Link>

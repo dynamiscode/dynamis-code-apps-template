@@ -104,6 +104,13 @@ function NotificationsPage() {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
   useEffect(() => {
+    const origin = history.state?.notificationOrigin
+    if (!origin?.key || origin.key !== history.state.__TSR_key) return
+    const link = document.getElementById(`notification-client-${origin.id}`)
+    if (link) link.focus({ preventScroll: true })
+    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
+  }, [search.filter, search.page])
+  useEffect(() => {
     const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
     const refresh = () => { void router.invalidate() }
     events.addEventListener('notification.created', refresh)
@@ -174,6 +181,7 @@ function NotificationsPage() {
           {filters.map((item) => (
             <Link
               key={item.value}
+              id={`notification-filter-${item.value}`}
               to="/notifications"
               search={{"{{"}} filter: item.value, page: 1 {{"}}"}}
               aria-current={filter === item.value ? 'page' : undefined}
@@ -211,6 +219,12 @@ function NotificationsPage() {
                     <p className="mt-2">
                       {/* Intake stores a short workspace ID. Browser routes use the numeric workspace ID. */}
                       <Link
+                        id={`notification-client-${notification.id}`}
+                        onClick={(event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id }
+                          history.replaceState({ ...history.state, notificationOrigin }, '')
+                        }}
                         to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
                         className={buttonVariants({ variant: 'outline', size: 'sm' })}
                       >{labels.viewClient}</Link>
