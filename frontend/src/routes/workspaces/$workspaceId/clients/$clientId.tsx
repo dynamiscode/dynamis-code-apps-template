@@ -679,7 +679,7 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
+      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} clientList={search.list} reminders={data.receivableReminders} locale={locale} /> : null}
 
       <section aria-labelledby="client-timeline-heading" className="flex flex-col border-t border-border py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

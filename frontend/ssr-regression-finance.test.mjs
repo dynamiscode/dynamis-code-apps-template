@@ -4440,10 +4440,21 @@ for (const app of ['root', 'generated-finance']) {
         await waitVisible(page, page.getByText(app === 'root' ? 'Document eligible' : 'Eligible', { exact: true }))
         await assertNoOverflow(page, 'receivable reminder detail overflow at 390px')
 
-        await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}`)
+        const directory = 'q=Reminder&page=2'
+        await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}?${new URLSearchParams({ list: directory })}`)
         await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
         assert.ok((await page.locator('body').innerText()).includes('Pending'), 'client context reminder status missing')
         await assertNoOverflow(page, 'client reminder context overflow at 390px')
+        await page.locator('section[aria-labelledby="receivable-reminders-heading"] a').first().press('Enter')
+        const clientLink = page.getByRole('link', { name: 'Reminder client', exact: true })
+        await waitVisible(page, clientLink)
+        if (app === 'root') {
+          const review = page.getByRole('link', { name: /Review recipient and permission/ })
+          assert.equal(await review.getAttribute('href'), await clientLink.getAttribute('href'))
+        }
+        await clientLink.press('Enter')
+        await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
+        assert.equal(new URL(page.url()).searchParams.get('list'), directory)
 
         const reader = get(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT 'reminder-reader@example.com', password_hash, email_verified_at, ? FROM users WHERE email = ? RETURNING id`, now, owner).id
         run(db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, workspace, reader, now)

@@ -66,6 +66,15 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 19. Alternar vista compacta y tabla en móvil. Comprobar descripción e importe de la misma fila.
 20. Revisar permisos financieros con pruebas simuladas. Falta una sesión real de permisos reducidos.
 
+### C08.1 · Identificar al cliente de una cuenta por cobrar y volver a la búsqueda
+
+Un propietario buscó `River` en Clientes, abrió la ficha de Ada River y siguió el enlace del recordatorio a una cuenta de USD 25. Volvió por el enlace del cliente y después por «Volver a clientes». Usamos datos sintéticos en Chrome, con toque a 360 × 840 e Intro a 1280 × 840, tanto en la aplicación como en el proyecto generado con Finanzas.
+
+- En `0683ee57`, el detalle mostraba el número 1 y los cuatro recorridos perdían la búsqueda.
+- En [ffdc2714](https://github.com/dynamiscode/dynamis-code-apps-template/commit/ffdc27141a63a2f9eb451a8f9812cf6f82dbdc71), los cuatro mostraron Ada River y recuperaron la búsqueda. En ambos proyectos, un enlace directo sin filtro conservó su destino con un nombre de 105 caracteres a 320 px, sin desbordamiento horizontal.
+- Mostrar el nombre con los mismos permisos que en la lista evita abrir la ficha solo para identificar al cliente. El enlace conserva la consulta de Clientes separada de los filtros de Finanzas. Depender de Atrás impediría recuperar la búsqueda desde otra pestaña.
+- No se midieron la frecuencia del problema ni el descubrimiento sin instrucciones. Queda por comprobar el regreso tras expirar la sesión.
+
 ## Otros recorridos
 
 - Catálogo a 1126 × 861. La primera fila pasó de y=658 a y=345. Caben siete filas completas frente a dos. Buscar zzz devuelve 0 de 26, Stándard y USD devuelven 26 y service 01 devuelve uno. Abrir el detalle y volver conserva el filtro. Se abrió el formulario de alta.
