@@ -1817,6 +1817,21 @@ test('Home opens the selected booking on the schedule', { timeout: 900_000 }, as
   }, true)
 })
 
+async function resumeQueueItem(page, link) {
+  const target = new URL(await link.getAttribute('href'), page.url())
+  await page.context().clearCookies({ name: 'session' })
+  await link.press('Enter')
+  await page.waitForURL(url => url.pathname === '/login')
+  const destination = new URL(new URL(page.url()).searchParams.get('return_to'), page.url())
+  assert.equal(destination.pathname, target.pathname)
+  assert.equal(destination.searchParams.get('booking'), target.searchParams.get('booking'))
+  await waitForSignIn(page)
+  await page.locator('#email').fill(owner)
+  await page.locator('#password').fill(password)
+  await page.locator('form:has(#email) button[type="submit"]').click()
+  await page.waitForURL(url => url.pathname === target.pathname)
+}
+
 test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
@@ -1885,8 +1900,7 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
         `Review should be filtered out. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`)
       const booking = page.getByRole('link', { name: 'Queue appointment' })
       await waitVisible(page, booking)
-      await booking.focus()
-      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await resumeQueueItem(page, booking)
       await page.waitForURL((url) => url.pathname.endsWith('/scheduling') && url.searchParams.has('booking'))
       assert.ok(new URL(page.url()).searchParams.get('booking'), 'booking destination lost its record')
       assert.ok(!(await bodyText(page)).includes('This booking is no longer available on the schedule.'))
@@ -1923,13 +1937,15 @@ test('action queue categories retain filters and safe return navigation', { time
       await go(page, `${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
       await page.locator('#queue-category').selectOption('reviewCases')
       await page.locator('#queue-category').locator('..').locator('..').getByRole('button', { name: 'Apply filters' }).click()
+      await page.waitForURL(url => url.searchParams.get('category') === 'reviewCases')
       assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
       assert.equal(new URL(page.url()).searchParams.get('owner'), 'unassigned')
       assert.equal(new URL(page.url()).searchParams.get('category'), 'reviewCases')
       assert.equal(new URL(page.url()).searchParams.get('page'), '2')
       const review = page.getByRole('link', { name: /Queue review/ })
+      await review.and(page.locator('a[href*="reviewCases"]')).waitFor()
       assert.equal(await review.count(), 1, `Review link missing. Rendered page:\n${await bodyText(page)}`)
-      await review.click()
+      await resumeQueueItem(page, review)
       const back = page.getByRole('link', { name: 'Back to action queue' })
       assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('category'), 'reviewCases')
       assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('page'), '2')

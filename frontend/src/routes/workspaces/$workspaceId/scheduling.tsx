@@ -148,9 +148,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   }),
   loaderDeps: ({ search }) => ({ client: search.client, groupSession: search.groupSession, groupClientSearch: search.groupClientSearch }),
   head: () => ({ meta: [{ title: 'Bookable resources' }] }),
-  loader: async ({ params, context, deps }) => {
+  loader: async ({ params, context, deps, location }) => {
     const workspaceId = parseRouteId(params.workspaceId)
-    const returnTo = `/workspaces/${encodeURIComponent(params.workspaceId)}/scheduling`
+    const returnTo = location.pathname + location.searchStr
     if (workspaceId === null) return { status: 'denied' as const }
     // QUERY-17: scheduling is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before.

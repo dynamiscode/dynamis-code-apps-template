@@ -12,11 +12,11 @@ import { actionQueueReturn } from '../../../../lib/action-queue-return'
 const searchSchema = z.object({ status: z.enum(['open', 'resolved']).catch('open').prefault('open'), assigneeId: z.string().catch('').prefault(''), clientId: z.string().catch('').prefault(''), page: z.coerce.number().int().positive().catch(1).prefault(1), returnTo: z.string().optional().catch(undefined) })
 export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/$caseId')({
   validateSearch: searchSchema,
-  loader: async ({ params, context }) => {
+  loader: async ({ params, context, location }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
     const result = await context.queryClient.query(reviewDetailOptions({ workspaceId, caseId: params.caseId }))
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases/${params.caseId}` })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: location.pathname + location.searchStr })
     return result
   },
   component: ReviewCasePage,

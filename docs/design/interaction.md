@@ -45,6 +45,7 @@ where state changes. Assert what the user can see or do after that transition.
 |---|---|---|
 | Navigation menu | Expand a group on a narrow screen and tap a destination once. Repeat with keyboard and Escape. | The first tap navigates. Escape closes the open group and restores focus to its trigger. |
 | View switcher | Filter a list, open a peer view, interrupt loading and retry. | Retry is keyboard reachable. The requested view and supported filters survive recovery. |
+| Queue link | Expire the session before opening a booking or case from a filtered queue. Sign in and return. | The destination keeps the selected record. The return link restores the same workspace, category, filters and page. Recheck access for the signed-in user. |
 | Selection toolbar | Select records, change the filter, then switch workspace. | The count describes the actual targets. No selection survives the workspace change. |
 | Record lookup | Enter a draft, interrupt a lookup and retry it. | Other inputs survive. A late result cannot replace a newer choice. |
 | Confirmation | Open the dialog at short viewport height and tab to the final action. | The action stays visible and identifies the effect even when the heading scrolls away. |
