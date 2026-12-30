@@ -5,7 +5,7 @@ import { formLabelClass } from '../../../../../lib/table-classes'
 import { uncertainWrite } from '../../../../../lib/transaction-flow'
 import { accountPreview } from '../../../../../lib/account-preview'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { saveFinanceAccount, loadFinanceDetail } from '../../../../../server/finance-accounts'
 import { loadMovementForm, previewMovement, saveMovement, type MovementDraft, type MovementFormContext, type MovementReview } from '../../../../../server/finance-movements'
@@ -56,6 +56,7 @@ function AccountContent() {
   const pageLocale = useLocale()
   const navigate = useNavigate()
   const router = useRouter()
+  const hash = useLocation({ select: (location) => location.hash })
   const [movementTrigger, setMovementTrigger] = useState<MovementTrigger | null>(null)
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
@@ -80,6 +81,17 @@ function AccountContent() {
     }
   }
   const movements = result.status === 'ok' ? result.data.movements : []
+  const lastScrolledHash = useRef<string | null>(null)
+  useEffect(() => {
+    if (!hash) { lastScrolledHash.current = null; return }
+    if (lastScrolledHash.current === hash) return
+    let targetId: string
+    try { targetId = decodeURIComponent(window.location.hash.slice(1)) } catch { return }
+    const target = document.getElementById(targetId)
+    if (!target) return
+    lastScrolledHash.current = hash
+    target.scrollIntoView({ block: 'nearest' })
+  }, [hash, movements])
   function movementLink(targetAccount: string, movementId: string, label: string, source = false) {
     const path = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(targetAccount)}`
     const hash = `#movement-${encodeURIComponent(movementId)}`

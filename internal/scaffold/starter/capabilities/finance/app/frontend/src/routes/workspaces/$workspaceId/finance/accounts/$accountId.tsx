@@ -1,7 +1,7 @@
 import { sourceKindLabel } from '../../../../../lib/finance-source'
 import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { saveFinanceAccount, loadFinanceDetail } from '../../../../../server/finance-accounts'
 import { loadMovementForm, previewMovement, saveMovement, type MovementDraft, type MovementFormContext, type MovementReview } from '../../../../../server/finance-movements'
@@ -38,22 +38,35 @@ function AccountPage() {
   const pageLocale = useLocale()
   const navigate = useNavigate()
   const router = useRouter()
-  const params = new URLSearchParams()
-  if (search.archived === '1') params.set('archived', '1')
-  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
-  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
-  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
-  const es = locale === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
-  const csrf = result.csrf ?? ''
-  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
-  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
+  const hash = useLocation({ select: (location) => location.hash })
   const [movementTrigger, setMovementTrigger] = useState<MovementTrigger | null>(null)
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
   const [panelKey, setPanelKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const lastScrolledHash = useRef<string | null>(null)
+  const movements = result.status === 'ok' ? result.data.movements : []
+  useEffect(() => {
+    if (!hash) { lastScrolledHash.current = null; return }
+    if (lastScrolledHash.current === hash) return
+    let targetId: string
+    try { targetId = decodeURIComponent(window.location.hash.slice(1)) } catch { return }
+    const target = document.getElementById(targetId)
+    if (!target) return
+    lastScrolledHash.current = hash
+    target.scrollIntoView({ block: 'nearest' })
+  }, [hash, movements])
+  const params = new URLSearchParams()
+  if (search.archived === '1') params.set('archived', '1')
+  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
+  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
+  const { account, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const csrf = result.csrf ?? ''
+  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
+  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
   const movementColumns = [
