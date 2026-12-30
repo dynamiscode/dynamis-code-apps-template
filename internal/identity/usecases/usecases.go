@@ -477,6 +477,10 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 		return nil
 	}
 
+	if err := registerAssignments(s, add); err != nil {
+		return nil, err
+	}
+
 	// Members.
 	descriptor, err := usecases.Define(
 		useCaseMeta("workspace_members_list", "List workspace members",
@@ -542,6 +546,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 			}
 			for _, member := range filtered {
 				assignedRoles := []string{}
+				assignments := []map[string]string{}
 				if roleNames != nil {
 					assigned, err := s.ListMemberWorkspaceRoles(ctx, ex.Actor, member.ID)
 					if err != nil {
@@ -550,6 +555,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 					for _, roleID := range assigned {
 						if name, ok := roleNames[roleID]; ok {
 							assignedRoles = append(assignedRoles, name)
+							assignments = append(assignments, map[string]string{"id": string(roleID), "name": name})
 						}
 					}
 				}
@@ -557,6 +563,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 					"id": int64(member.ID), "shortId": member.ID.String(), "userId": int64(member.UserID),
 					"email": member.Email, "role": string(member.Role),
 					"createdAt": member.CreatedAt.Format(time.RFC3339), "workspaceRoles": assignedRoles,
+					"assignments": assignments,
 				})
 			}
 			pendingOwnership := ""
@@ -772,6 +779,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 					"canCreate":   ex.Actor.Permissions[ident.RolesCreate],
 					"canUpdate":   ex.Actor.Permissions[ident.RolesUpdate],
 					"canDelete":   ex.Actor.Permissions[ident.RolesDelete],
+					"canAssign":   counts != nil && ex.Actor.Permissions[ident.RolesAssign],
 					"roles":       items,
 				},
 				Summary:   fmt.Sprintf("Listed %d workspace role(s).", len(items)),

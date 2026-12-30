@@ -184,4 +184,25 @@ func TestMemberRoleReview(t *testing.T) {
 	if success != 7 || denied != 1 {
 		t.Fatalf("audit events = %d changes and %d denials", success, denied)
 	}
+
+	// A scoped reader cannot pass on access to records they cannot read.
+	delegator := create(WorkspaceRoleDraft{Name: "Delegate", Grants: []RoleGrant{
+		{Permission: RolesAssign}, {Permission: MembersRead}, {Permission: WorkspaceRead},
+	}})
+	set(delegator.ID, conditional.ID)
+	scoped := mustAuthorize(t, s, user, b.WorkspaceID, RolesAssign)
+	if err := s.SetMemberWorkspaceRoles(ctx, owner, holder, []WorkspaceRoleID{support.ID}, AuditContext{}); err != nil {
+		t.Fatal(err)
+	}
+	full := create(WorkspaceRoleDraft{Name: "Read all clients", Grants: []RoleGrant{{Permission: "clients:read"}}})
+	changeGrant := MemberRoleChange{MemberID: holder, RoleID: full.ID, Action: "add"}
+	if _, err := s.PreviewMemberRoleChange(ctx, scoped, changeGrant); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("unconditional delegation from scoped reader = %v", err)
+	}
+	changeGrant.RoleID = support.ID
+	changeGrant.Action = "remove"
+	last, err := s.PreviewMemberRoleChange(ctx, scoped, changeGrant)
+	if err != nil || !last.Member.BecomesRoleless || !last.Member.BecomesPermissionless {
+		t.Fatalf("last-role removal did not report loss of access: %v", err)
+	}
 }

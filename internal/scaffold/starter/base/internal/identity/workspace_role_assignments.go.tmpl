@@ -209,6 +209,7 @@ type RoleHolder struct {
 	ID     MemberID
 	Email  string
 	Status Role
+	Self   bool
 }
 
 func (s *Service) assignmentPrincipal(ctx context.Context, tx *sql.Tx, actor Principal) (Principal, error) {
@@ -243,7 +244,9 @@ func (s *Service) InspectWorkspaceRole(ctx context.Context, actor Principal, rol
 	result := WorkspaceRoleInspection{Role: role, EffectiveGrants: grants}
 	for _, member := range snapshot.Members {
 		if slices.Contains(member.Roles, roleID) {
-			result.DirectMembers = append(result.DirectMembers, RoleHolder{ID: member.ID, Email: member.Email, Status: member.Status})
+			result.DirectMembers = append(result.DirectMembers, RoleHolder{
+				ID: member.ID, Email: member.Email, Status: member.Status, Self: member.UserID == actor.UserID,
+			})
 		}
 	}
 	return result, nil
@@ -269,6 +272,9 @@ func (s *Service) PreviewMemberRoleChange(ctx context.Context, actor Principal, 
 
 func (s *Service) ApplyMemberRoleChange(ctx context.Context, actor Principal, change MemberRoleChange, previewToken string, audit AuditContext) error {
 	_, err := s.reviewMemberRoleChange(ctx, actor, change, &previewToken, audit)
+	if isAdmissionSerializationFailure(err) {
+		return ErrRoleConflict
+	}
 	if errors.Is(err, ErrForbidden) {
 		s.auditMembershipDenial(ctx, actor, "workspace_member", int64(change.MemberID), "member.roles.change", audit)
 	}

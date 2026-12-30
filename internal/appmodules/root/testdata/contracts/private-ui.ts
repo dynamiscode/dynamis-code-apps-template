@@ -23503,6 +23503,140 @@ export const privateUIContract: PrivateUIContract = {
       }
     },
     {
+      "useCase": "workspace_assignment_apply",
+      "useCaseVersion": "v1",
+      "title": "Confirm one member role assignment",
+      "description": "Confirm one member role assignment",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/assignments/apply",
+      "successStatus": 200,
+      "permissions": [
+        "members:read",
+        "roles:assign"
+      ],
+      "risk": "write",
+      "classification": {
+        "class": "high_risk",
+        "category": "access_policy",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "integer"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "roleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roleId",
+          "memberId",
+          "action"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_assignment_preview",
+      "useCaseVersion": "v1",
+      "title": "Review one member role assignment",
+      "description": "Review one member role assignment",
+      "method": "POST",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/assignments/preview",
+      "successStatus": 200,
+      "permissions": [
+        "members:read",
+        "roles:assign"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "integer"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "roleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "roleId",
+          "memberId",
+          "action"
+        ],
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
+      "useCase": "workspace_role_holders",
+      "useCaseVersion": "v1",
+      "title": "Inspect assigned members and effective grants",
+      "description": "Inspect assigned members and effective grants",
+      "method": "GET",
+      "path": "/_internal/ui/v1/workspaces/{workspaceId}/settings/roles/{roleId}/assignments",
+      "successStatus": 200,
+      "permissions": [
+        "members:read",
+        "roles:assign"
+      ],
+      "risk": "read",
+      "classification": {
+        "class": "ordinary",
+        "version": "2026-12-16"
+      },
+      "idempotent": false,
+      "requiresIdempotencyKey": false,
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "roleId": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputSchema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    {
       "useCase": "workspace_role_get",
       "useCaseVersion": "v1",
       "title": "Get workspace role",
