@@ -53,7 +53,7 @@ Re-enumerated all 158 TypeScript route sources against the ledger. No missing pa
 
 **Start with finding the right record, acting on it and getting back.** Use Transactions, Clients and Catalog as the first comparison. Include Files immediately for return-path regression testing. Keep financial decisions and permissions in the modules that own them.
 
-This is an execution backlog for `ux-dense-lists` at `a1cc838d0b4643085ed25688bcde04f9c9b0795c` plus the uncommitted UX changes. It describes work to implement or verify. It does not authorize releases, sends, data changes or new product features.
+This backlog started at `a1cc838d`. The branch now incorporates `origin/main` through `a64d557a`. Earlier execution records describe the pre-rebase build. Upstream supplies the Files history and focus handling, including distinct filename and menu targets. Use its route-local return helper. Client links retain the upstream return query when showing a fallback label.
 
 - [Evidence and priorities](#evidence-and-priorities)
 - [Implementation sequence](#implementation-sequence)
@@ -253,7 +253,7 @@ All implementation paths below are relative to `frontend/src/` unless otherwise 
 
 ## Route ledger
 
-Each line is a work item to verify, then implement the missing behavior. The ledger includes 158 TypeScript sources beneath `frontend/src/routes/`. The generated tree imports 148, including endpoints and layout routes. The other ten are colocated helpers. These are not 158 independent user screens.
+The ledger includes 160 TypeScript sources beneath `frontend/src/routes/`. The generated tree imports 149, including endpoints and layout routes. The other eleven are colocated helpers.
 
 **Path key.** `W/` expands to `workspaces/$workspaceId/`. Preserve TanStack filenames exactly, including underscores. Use router-generated URLs for navigation. Files with a leading hyphen support other routes.
 
@@ -280,6 +280,7 @@ Each line is a work item to verify, then implement the missing behavior. The led
 | `customer-grants.tsx` | customer-grants\* | FE | B1 | Show grant subject, workspace and effect of revocation. Check expired access. |
 | `dev-gallery.tsx` | — | PDREX | Q2 | Add long labels, identical names, narrow container and short-height panel examples to the gallery. |
 | `index.tsx` | tmpl | FRE | N1 | Distinguish similar workspaces and recoverable items. Check truncated names and pending invitations. |
+| `intake-client/$workspaceShortId/$clientId.tsx` | clients | R | B1 | Preserve the intake notification destination across sign-in. Match numeric-looking short IDs only against workspace short IDs. Test missing access and malformed client IDs. |
 | `intake/$token.tsx` | tmpl | — | B1 | Test public intake with missing required data, stale link, failed submission and successful return. |
 | `intake_.tsx` | tmpl | — | B1 | Inspect parent route behavior for invalid intake links. Preserve public context. |
 | `invitations/$token.tsx` | tmpl | RE | A1 | Identify inviting workspace and role. Separate expired, already joined and wrong-account states. |
@@ -335,6 +336,7 @@ Each line is a work item to verify, then implement the missing behavior. The led
 | `W/files/$fileId/index.tsx` | base | R | D1 | Preserve originating Files query in named Back action. Distinguish current version from history. |
 | `W/files/$fileId/versions.tsx` | tmpl | FRE | D1 | Keep existing history restoration. Verify returning after add, clear and permission change. |
 | `W/files/$fileId/versions_.$versionFileId.download.ts` | tmpl | — | D1 | Download only. Ensure selected revision, file name and denied state agree with the trigger. |
+| `W/files/-return.ts` | base | R | D1 | Return through history only for matching Files origins. Preserve normal navigation for direct visits and modified clicks. |
 | `W/files/index.tsx` | tmpl | LPSFREX | D1 | Row, Open and Copy return covered. Verify version and metadata distinguish same-name files. |
 
 ### Finance and document flows
