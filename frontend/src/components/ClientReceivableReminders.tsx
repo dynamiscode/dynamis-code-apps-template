@@ -42,7 +42,8 @@ export interface ClientReceivableReminder {
   reconciliationRequired: boolean
 }
 
-export function ClientReceivableReminders({ workspaceId, reminders, locale }: {
+export function ClientReceivableReminders({ workspaceId, reminders, locale, clientList }: {
+  clientList?: string
   workspaceId: number | string
   reminders: ClientReceivableReminder[]
   locale: string
@@ -60,7 +61,7 @@ export function ClientReceivableReminders({ workspaceId, reminders, locale }: {
       <ul className="flex flex-col gap-3">
         {reminders.map((reminder) => (
           <li key={reminder.receivableId} className="border-t pt-3 text-sm">
-            <a className="font-medium underline underline-offset-2" href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/receivables/${encodeURIComponent(reminder.receivableId)}`}>
+            <a className="font-medium underline underline-offset-2" href={`/workspaces/${encodeURIComponent(String(workspaceId))}/finance/receivables/${encodeURIComponent(reminder.receivableId)}${clientList ? `?${new URLSearchParams({ clientList })}` : ''}`}>
               {t('Receivable', 'Cuenta por cobrar')} {reminder.receivableId}
             </a>
             <p>{t('Due date', 'Vencimiento')}: {reminder.dueOn || t('None', 'Sin fecha')} · {label(STATUS_LABELS, reminder.status || 'not-scheduled')}</p>

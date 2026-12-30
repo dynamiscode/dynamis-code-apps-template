@@ -34,7 +34,7 @@ import { InternalLink as Link } from '../-internal-link'
 
 const numericQuery = z.union([z.string(), z.number().int().nonnegative().safe()]).transform(String)
 const queryId = numericQuery.optional().catch(undefined)
-const schema=z.object({...closingSearch,positionAsOf:z.string().optional().catch(undefined),asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,age:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),saved:queryId,receipt:z.enum(['select','record']).optional().catch(undefined),provider:z.enum(['identify','accounts','settle']).optional().catch(undefined),accountPage:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),accountId:z.string().optional().catch(undefined),collectionAfter:numericQuery.pipe(z.string().regex(/^\d+$/)).optional().catch(undefined),reviewId:numericQuery.pipe(z.string().regex(/^[1-9]\d*$/)).optional().catch(undefined)})
+const schema=z.object({...closingSearch,clientList:z.string().optional().catch(undefined),positionAsOf:z.string().optional().catch(undefined),asOf:z.string().optional().catch(undefined),clientId:queryId,engagementId:queryId,age:queryId,status:z.string().optional().catch(undefined),page:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),saved:queryId,receipt:z.enum(['select','record']).optional().catch(undefined),provider:z.enum(['identify','accounts','settle']).optional().catch(undefined),accountPage:z.coerce.number().int().min(1).max(10000).optional().catch(undefined),accountId:z.string().optional().catch(undefined),collectionAfter:numericQuery.pipe(z.string().regex(/^\d+$/)).optional().catch(undefined),reviewId:numericQuery.pipe(z.string().regex(/^[1-9]\d*$/)).optional().catch(undefined)})
 export const Route=createFileRoute('/workspaces/$workspaceId/finance/receivables/$receivableId')({
  validateSearch:schema,
  loaderDeps:({search})=>({asOf:search.asOf??'',receiptMode:search.receipt??'',providerMode:search.provider??'',accountPage:search.accountPage??1,accountId:search.accountId??'',collectionAfter:search.collectionAfter??'',reviewId:search.reviewId??'',saved:search.saved??''}),
@@ -476,7 +476,8 @@ function Page(){
  const result=Route.useLoaderData();const {workspaceId,receivableId}=Route.useParams();const search=Route.useSearch();const locale=useLocale();const t=(en:string,es:string)=>locale==='es'?es:en
  const base=`/workspaces/${encodeURIComponent(workspaceId)}`;const params=new URLSearchParams();for(const key of ['asOf','clientId','engagementId','age','status','page'] as const){const value=search[key];if(value)params.set(key,String(value))};const back=`${base}/finance/receivables${params.toString()?`?${params}`:''}`
  const returnTo=`${base}/finance/receivables/${encodeURIComponent(receivableId)}`
- const detailPath=`${base}/finance/receivables/${encodeURIComponent(receivableId)}`;const detailParams=new URLSearchParams(params);if(search.reportReturn)detailParams.set('reportReturn',search.reportReturn);if(search.positionAsOf)detailParams.set('positionAsOf',search.positionAsOf);if(search.collectionAfter)detailParams.set('collectionAfter',JSON.stringify(search.collectionAfter));const detail=`${detailPath}${detailParams.size?`?${detailParams}`:''}`
+ const detailPath=`${base}/finance/receivables/${encodeURIComponent(receivableId)}`;const detailParams=new URLSearchParams(params);if(search.clientList)detailParams.set('clientList',search.clientList);if(search.reportReturn)detailParams.set('reportReturn',search.reportReturn);if(search.positionAsOf)detailParams.set('positionAsOf',search.positionAsOf);if(search.collectionAfter)detailParams.set('collectionAfter',JSON.stringify(search.collectionAfter));const detail=`${detailPath}${detailParams.size?`?${detailParams}`:''}`
+ const clientQuery=search.clientList?`?${new URLSearchParams({list:search.clientList})}`:''
  const receiptLink=(mode:string,accountId='',accountPage=1)=>{const q=new URLSearchParams(detailParams);q.set('receipt',mode);if(accountId)q.set('accountId',accountId);if(accountPage>1)q.set('accountPage',String(accountPage));return `${detailPath}?${q}`}
  const providerLink=(mode:string,accountId='',accountPage=1)=>{const q=new URLSearchParams(detailParams);q.set('provider',mode);if(accountId)q.set('accountId',accountId);if(accountPage>1)q.set('accountPage',String(accountPage));return `${detailPath}?${q}`}
  if(result.status!=='ok')return <div><h1>{t('Receivable unavailable','Cuenta por cobrar no disponible')}</h1><p>{t('You cannot view this receivable, or it does not exist.','No puedes ver esta cuenta por cobrar o no existe.')}</p><Link href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</Link><ClosingReturn workspaceId={workspaceId} search={search} locale={locale}/></div>
@@ -530,7 +531,7 @@ function Page(){
   <div><dt>{t('Status','Estado')}</dt><dd>{status[v.status]??v.status}</dd></div>
   <div><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{v.issueOn}</dd></div>
   <div><dt>{t('Due date','Vencimiento')}</dt><dd>{v.dueOn||t('No due date','Sin vencimiento')}</dd></div>
-  <div><dt>{t('Client','Cliente')}</dt><dd><Link href={`${base}/clients/${v.clientId}`} className="underline">{v.clientName||v.clientId}</Link></dd></div>
+  <div><dt>{t('Client','Cliente')}</dt><dd><Link href={`${base}/clients/${v.clientId}${clientQuery}`} className="underline">{v.clientName||v.clientId}</Link></dd></div>
   <div><dt>{t('As of','A fecha de')}</dt><dd>{v.asOf}</dd></div>
   {v.engagementId&&<div><dt>{t('Engagement','Gestión')}</dt><dd><Link href={`${base}/engagements/${v.engagementId}`}>{v.engagementId}</Link></dd></div>}
  </dl>
@@ -554,7 +555,7 @@ function Page(){
   </>}
  </DeferredSection>
  <FinanceEvidence workspaceId={workspaceId} locale={locale}/>
- <ReceivableReminderSection workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf ?? undefined} locale={locale}/>
+ <ReceivableReminderSection clientQuery={clientQuery} workspaceId={workspaceId} receivableId={receivableId} reminder={result.data.reminder} csrf={result.csrf ?? undefined} locale={locale}/>
  <section className="space-y-3 border-t pt-4">
   <h2>{t('History','Historial')}</h2>
   {history.length===0?<p>{t('No changes.','Sin cambios.')}</p>:<ul className="divide-y">{history.map(h=><li className="space-y-3 py-3" key={h.revision}>
