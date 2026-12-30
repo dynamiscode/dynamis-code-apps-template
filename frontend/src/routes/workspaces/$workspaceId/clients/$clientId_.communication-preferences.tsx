@@ -15,6 +15,7 @@ const searchSchema = z.object({
   view: z.enum(['history', 'dispatches']).optional(),
   page: z.coerce.number().int().min(1).max(1000000).catch(1),
   dispatchPage: z.coerce.number().int().min(1).max(1000000).catch(1),
+  list: z.string().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId_/communication-preferences')({
@@ -103,8 +104,10 @@ function CommunicationPreferencesPage() {
 
 
   }
-  const clientPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
-  const pagePath = `${clientPath}/communication-preferences`
+  const clientURL = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(params.clientId)}`
+  const listQuery = search.list ? new URLSearchParams({ list: search.list }).toString() : ''
+  const clientPath = listQuery ? `${clientURL}?${listQuery}` : clientURL
+  const pageQuery = `${clientURL}/communication-preferences?${listQuery ? `${listQuery}&` : ''}`
   const current = search.purpose ? preferences.current[search.purpose] : undefined
   const action = search.purpose && search.decision && preferences.canRecord
   const csrfValue = csrf ?? ''
@@ -131,7 +134,7 @@ function CommunicationPreferencesPage() {
     setBusy(true)
     try {
       const outcome = await recordCommunicationPreference({ data: { workspaceId: Number(params.workspaceId), clientId: params.clientId, csrf: csrfValue, body } })
-      if (outcome.status >= 200 && outcome.status < 300) { void navigate({ to: '/workspaces/$workspaceId/clients/$clientId', params: { workspaceId: params.workspaceId, clientId: params.clientId } }); return }
+      if (outcome.status >= 200 && outcome.status < 300) { void navigate({ to: '/workspaces/$workspaceId/clients/$clientId', params: { workspaceId: params.workspaceId, clientId: params.clientId }, search: { list: search.list } }); return }
       if (outcome.status === 412) { setError(labels.conflict); await router.invalidate(); return }
       setError(outcome.status === 422 ? labels.invalid : outcome.status === 403 ? labels.forbidden : labels.invalid)
     } catch { setError(labels.invalid) } finally { setBusy(false) }
@@ -171,8 +174,8 @@ function CommunicationPreferencesPage() {
         <section className="flex flex-col gap-4" aria-labelledby="preference-history">
           <h2 id="preference-history" className="text-xl font-semibold">{labels.history}</h2>
           {preferences.history.length === 0 ? <p>{labels.none}</p> : <ol className="flex flex-col gap-4">{preferences.history.map((event) => <li key={event.version} className="border-b pb-4"><p className="font-medium">{event.purpose === 'operational' ? labels.operational : labels.promotional}: {event.decision === 'granted' ? labels.granted : labels.withdrawn}</p><p>{event.createdAt} — {event.source}{event.actorId ? ` — ${labels.recordedBy} ${event.actorId}` : ''}</p><p>{labels.address}: {event.address || labels.unset}</p><p>{labels.policy}: {event.policyVersion}</p><p className="whitespace-pre-wrap">{event.wording}</p></li>)}</ol>}
-          <nav aria-label={labels.history} className="flex gap-4">{preferences.page > 1 ? <a className="underline" href={`${pagePath}?view=history&page=${preferences.page - 1}`}>{labels.previous}</a> : null}{preferences.hasMore ? <a className="underline" href={`${pagePath}?view=history&page=${preferences.page + 1}`}>{labels.next}</a> : null}</nav>
-          <p><a className="underline" href={`${pagePath}?view=dispatches`}>{labels.viewDeliveries}</a></p>
+          <nav aria-label={labels.history} className="flex gap-4">{preferences.page > 1 ? <a className="underline" href={`${pageQuery}view=history&page=${preferences.page - 1}`}>{labels.previous}</a> : null}{preferences.hasMore ? <a className="underline" href={`${pageQuery}view=history&page=${preferences.page + 1}`}>{labels.next}</a> : null}</nav>
+          <p><a className="underline" href={`${pageQuery}view=dispatches`}>{labels.viewDeliveries}</a></p>
         </section>
       ) : search.view === 'dispatches' ? (
         <section className="flex flex-col gap-4" aria-labelledby="dispatch-history">
@@ -180,14 +183,14 @@ function CommunicationPreferencesPage() {
           <p>{labels.deliveryNote}</p>
           {dispatchesUnavailable ? <p role="status">{labels.deliveryUnavailable}</p> : null}
           {dispatches.length === 0 ? <p>{labels.deliveryEmpty}</p> : <ol className="flex flex-col gap-4">{dispatches.map((item) => <li key={item.id} className="border-b pb-4"><p className="font-medium">{item.purpose === 'operational' ? labels.operational : labels.promotional} — {dispatchStatusLabels[item.status] ?? item.status}</p><p>{labels.recipient}: {item.recipientAddress || labels.unset} — {labels.attempts}: {item.attemptCount}</p><p>{item.template} — {item.sourceType} {item.sourceId}</p><p>{labels.updated}: {item.updatedAt}</p>{item.lastError ? <p>{labels.reason}: {dispatchReasonLabels[item.lastError] ?? item.lastError}</p> : null}</li>)}</ol>}
-          <nav aria-label={labels.deliveryHistory} className="flex flex-wrap gap-4">{dispatchPage > 1 ? <a className="underline" href={`${pagePath}?view=dispatches&dispatchPage=${dispatchPage - 1}`}>{labels.previousDispatch}</a> : null}{dispatchesHasMore ? <a className="underline" href={`${pagePath}?view=dispatches&dispatchPage=${dispatchPage + 1}`}>{labels.nextDispatch}</a> : null}</nav>
-          <p><a className="underline" href={`${pagePath}?view=history`}>{labels.viewHistory}</a></p>
+          <nav aria-label={labels.deliveryHistory} className="flex flex-wrap gap-4">{dispatchPage > 1 ? <a className="underline" href={`${pageQuery}view=dispatches&dispatchPage=${dispatchPage - 1}`}>{labels.previousDispatch}</a> : null}{dispatchesHasMore ? <a className="underline" href={`${pageQuery}view=dispatches&dispatchPage=${dispatchPage + 1}`}>{labels.nextDispatch}</a> : null}</nav>
+          <p><a className="underline" href={`${pageQuery}view=history`}>{labels.viewHistory}</a></p>
         </section>
       ) : (
         <section className="flex flex-col gap-4" aria-labelledby="preference-current">
           <h2 id="preference-current" className="text-xl font-semibold">{labels.currentDecisions}</h2>
-          {(['operational', 'promotional'] as const).map((purpose) => { const event = preferences.current[purpose]; return <div key={purpose} className="border-b pb-4"><h3 className="font-semibold">{purpose === 'operational' ? labels.operational : labels.promotional}</h3><p>{event ? `${event.decision === 'granted' ? labels.granted : labels.withdrawn} — ${event.createdAt} — ${event.source}` : labels.unset}</p>{preferences.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${pagePath}?purpose=${purpose}&decision=granted`}>{labels.grant}</a><a className="underline" href={`${pagePath}?purpose=${purpose}&decision=withdrawn`}>{labels.withdraw}</a></p> : null}</div> })}
-          <p><a className="underline" href={`${pagePath}?view=history`}>{labels.viewHistory}</a> · <a className="underline" href={`${pagePath}?view=dispatches`}>{labels.viewDeliveries}</a></p>
+          {(['operational', 'promotional'] as const).map((purpose) => { const event = preferences.current[purpose]; return <div key={purpose} className="border-b pb-4"><h3 className="font-semibold">{purpose === 'operational' ? labels.operational : labels.promotional}</h3><p>{event ? `${event.decision === 'granted' ? labels.granted : labels.withdrawn} — ${event.createdAt} — ${event.source}` : labels.unset}</p>{preferences.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${pageQuery}purpose=${purpose}&decision=granted`}>{labels.grant}</a><a className="underline" href={`${pageQuery}purpose=${purpose}&decision=withdrawn`}>{labels.withdraw}</a></p> : null}</div> })}
+          <p><a className="underline" href={`${pageQuery}view=history`}>{labels.viewHistory}</a> · <a className="underline" href={`${pageQuery}view=dispatches`}>{labels.viewDeliveries}</a></p>
         </section>
       )}
     </div>
