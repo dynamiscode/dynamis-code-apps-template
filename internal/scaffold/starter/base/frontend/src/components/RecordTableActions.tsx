@@ -127,10 +127,12 @@ export function RecordSelectionBar({
           type="button"
           variant="outline"
           size="sm"
-          className="min-h-9"
-          disabled={disabled || exceedsLimit}
+          className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground"
+          disabled={disabled}
+          aria-disabled={exceedsLimit || undefined}
           aria-describedby={exceedsLimit ? limitId : undefined}
           onClick={() => {
+            if (exceedsLimit) return
             for (const item of askAI) launcher.openWithReference(item.reference, item.label, item.summary)
           }}
         >
