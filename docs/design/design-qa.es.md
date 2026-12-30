@@ -6,8 +6,8 @@ Esta lista complementa el inventario histórico. El orden refleja el impacto, la
 
 | Prioridad e ID | Tarea y alcance | Estado, riesgo y siguiente prueba |
 | --- | --- | --- |
-| 1 · N04.2 | Abrir un cliente desde la segunda página de avisos sin leer y volver con Atrás. | Impacto alto. El enlace falla antes de poder volver. Corrección local de bajo esfuerzo y riesgo, reversible sin migración. Verificar destino, filtro, foco y permisos en ambas versiones. |
-| 2 · N04.3 | Abrir el mismo cliente desde el correo de admisión como propietario o administrador. | Impacto alto, riesgo medio. El correo usa la misma ruta corta. Probar el enlace directo antes de cambiar los envíos. Conservar la comprobación de destinatarios. |
+| 1 · N04.2 | Abrir un cliente desde la segunda página de avisos sin leer y volver con Atrás. | Impacto alto, riesgo medio. Se comprobó la vuelta en ambos proyectos. Repetir con un aviso que cambie de página mientras se consulta el cliente. |
+| 2 · N04.3 | Abrir el mismo cliente desde el correo de admisión como propietario o administrador. | Impacto alto, riesgo medio. El enlace corto dio «Page not found» al propietario. Hace falta resolver el espacio con la sesión autenticada sin publicar su clave interna en el correo. |
 | 3 · F05.1 | Retomar un gasto después de consultar Clientes. | [Integrado en 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852). Probar si se descubre cómo retomar el borrador. |
 | 4 · N04.1 | Recuperarse de un error al marcar un aviso como leído. | [Integrado en 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Probar la recuperación sin instrucciones con teclado y móvil. |
 
@@ -18,6 +18,14 @@ En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0
 - En `/notifications?filter=unread&page=2`, se activó «Ver cliente» en el aviso 33 con un toque o con Intro. La aplicación mostró «Page not found» en ambos tamaños. Las capturas del proyecto generado aún mostraban la bandeja al comprobar el destino.
 - En la aplicación, abrir directamente `/workspaces/1/clients/hdsy` mostró a Ada River en ambos tamaños. El enlace original usaba `njuz` en lugar de `1`.
 - La [corrección local](https://github.com/dynamiscode/dynamis-code-apps-template/commit/16be31de636ed55ae9e89cf77e61ba8dd6a8b9a0) usa el espacio numérico de la API al crear el enlace. Se conserva la clave del cliente. Cambiar el aviso almacenado impediría que el servicio comprobara su visibilidad. Una redirección general afectaría otras rutas.
+
+#### Resultado de la prueba de navegación
+
+- En la [prueba de regresión](https://github.com/dynamiscode/dynamis-code-apps-template/blob/703211df59da087c994a1b41911a4389c1774575/frontend/ssr-regression.test.mjs#L483-L518), un propietario abrió el aviso 33 con Intro y volvió con Atrás en ambos proyectos. El enlace quedó visible y enfocado. Tab llevó a «Marcar como leído» en la misma fila. Los 40 avisos siguieron sin leer.
+- Con el miembro de prueba, un toque o Intro abrió a Ada River en las cuatro combinaciones de proyecto y ancho. Atrás conservó la segunda página y el filtro. Antes de restaurar el foco, Tab desplazaba la bandeja al principio en la aplicación. El proyecto generado ahora usa la restauración de desplazamiento del enrutador, igual que la aplicación.
+- Al retirar el permiso durante la consulta, el proyecto generado llegó a mostrar 20 enlaces antes de recibir la respuesta. Vaciar la caché no bastó. Al comprobar el acceso antes de montar la bandeja, el observador del DOM registró cero enlaces en ambas versiones y los dos anchos. El foco volvió a «No leídas». La bandeja siguió vacía al recargar.
+- Abrir directamente el cliente sin permiso mostró «Client not found.» en la aplicación y «Workspace not available» en el proyecto generado. Ninguna pantalla mostró el nombre de la persona. Al restablecer el permiso, un título largo en español se ajustó al ancho disponible en las cuatro pruebas.
+- Chrome informó de una diferencia de hidratación al entrar directamente en la bandeja con datos. El recorrido funcionó tras la hidratación. Falta aislar la causa. No se probaron un lector de pantalla, dispositivos físicos ni la comprensión de los enlaces con participantes.
 
 ### N04.1 · Recuperación de una lectura
 
