@@ -30,6 +30,7 @@ async function waitForInteractiveShell(page) {
 for (const app of ['root', 'generated-finance']) test(`mobile exception defer and confirmed match ${app}`, { timeout: 900_000 }, async () => {
   await appFixture(app, false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)
+    db.exec('PRAGMA busy_timeout = 5000')
     const workspace = db.prepare(`SELECT wm.workspace_id AS id FROM workspace_members wm JOIN users u ON u.id=wm.user_id WHERE u.email=?`).get(owner).id
     const now = new Date().toISOString()
     const client = db.prepare(`INSERT INTO clients(workspace_id,display_name,version,created_at,updated_at) VALUES(?, 'Exception client', 1, ?, ?) RETURNING id`).get(workspace, now, now).id
