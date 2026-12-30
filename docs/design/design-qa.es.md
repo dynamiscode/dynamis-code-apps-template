@@ -74,10 +74,23 @@ Prioridad alta por pérdida reproducida de trabajo. Esta prueba sustituye la hip
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
 
+### Consultar fichas antes de confirmar una reserva
+
+Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Aplicación y proyecto generado con Core, Identity, Agent, Clients, Catalog y GroupSessions. Desde la segunda página de 21 reservas próximas, el propietario abrió la sesión de las 10:00 y eligió pasar la reserva a las 15:00. Se probaron el teclado a 1280 × 880 y el tacto simulado a 360 × 880, con movimiento reducido.
+
+- En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), consultar al cliente y volver con Atrás borró la revisión y el destino en cuatro de cuatro casos. Había que volver a elegir la sesión y pedir la revisión. Consultar la sesión original ocultó el enlace de vuelta a las reservas hasta pulsar Atrás en los otros cuatro casos.
+- En [f6c5af9a](https://github.com/dynamiscode/dynamis-code-apps-template/blob/f6c5af9a463f74f2fe3041255e6101b75c3e1dfb/frontend/ssr-regression-clients.test.mjs#L524-L575), los enlaces anuncian la pestaña nueva. Al cerrarla, las ocho consultas conservaron el foco, la selección, el resumen y el regreso a la segunda página con sus filtros. La consulta no confirma la operación. Se mantienen los enlaces a las fichas completas sin guardar datos del borrador en el navegador.
+- En escritorio se simuló otra reserva del mismo cliente en el destino. Al confirmar, el conflicto dejó intacta la reserva original. Tras cancelar el duplicado de prueba y volver a confirmar, la reserva pasó a las 15:00. Un miembro sin lectura de clientes vio la sala sin el nombre del cliente ni la acción de traslado.
+- En español a 320 × 740, un nombre con 105 caracteres seguidos provocó 566 px de desbordamiento en la aplicación y 633 px en el proyecto generado. En ambas versiones quedó en cero. Por enlace directo se pudo consultar la sesión y cerrar la revisión de cancelación sin confirmar. En la base generada no se pudo comprobar la recarga por ese enlace directo.
+- Riesgo bajo y frecuencia desconocida. La revisión sigue en memoria y se pierde al recargar la pestaña original. Falta observar si las personas vuelven a la pestaña correcta en un teléfono real.
+
+### Inventario de pantallas
+
 | Pantalla | Verificación | Tarea y criterio por comprobar |
 | --- | --- | --- |
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
 | Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| Reservas de grupo · `W/scheduling?groupSession=…` | [S02.1](#consultar-fichas-antes-de-confirmar-una-reserva) verificado localmente | Revisar un traslado, consultar al cliente o la sesión y regresar a las reservas filtradas. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
 | Transacciones · `W/transactions` | Carga y ancho. F05.1 verificado en PR 852, sin integrar | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
 | Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |
