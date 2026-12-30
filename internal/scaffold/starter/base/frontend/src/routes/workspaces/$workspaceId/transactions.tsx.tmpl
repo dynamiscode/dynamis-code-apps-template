@@ -1,11 +1,12 @@
 import { RecordViews } from '../../../components/RecordViews'
+import { useTransactionDraftExit } from '../../../components/use-transaction-draft-exit'
 import { Combobox } from '../../../components/ui/combobox'
 import { Dialog } from '../../../components/ui/dialog'
 import { Collapsible } from '../../../components/ui/collapsible'
 import { Select } from '../../../components/ui/select'
 import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, redirect, useBlocker, useRouter } from '@tanstack/react-router'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import {
   createWorkspaceTransaction,
@@ -429,6 +430,12 @@ function TransactionFilterForm({ search, definitions, labels, basePath, onCancel
 }
 
 function WorkspaceTransactionsPage() {
+  const { workspaceId } = Route.useParams()
+  const user = rootApi.useLoaderData()?.shell?.user
+  return <TransactionList key={workspaceId + ':' + user?.id} />
+}
+
+function TransactionList() {
   const search: TransactionsSearch = Route.useSearch()
   const { page: data, saved } = Route.useLoaderData()
   const router = useRouter()
@@ -446,6 +453,10 @@ function WorkspaceTransactionsPage() {
   const labels = LABELS[locale]
 
   const [draft, setDraft] = useState<CreateDraft | null>(null)
+  const workspace = data.status === 'ok' ? rootData?.shell?.workspaces.find(item => item.id === data.transactions.workspaceId) : undefined
+  const unsaved = data.status === 'ok' && data.transactions.canCreate && draft !== null
+  useBlocker({ disabled: !createBusy, shouldBlockFn: () => true, enableBeforeUnload: false })
+  const exitPrompt = useTransactionDraftExit(unsaved && !createBusy, workspace, locale === 'es')
   const [editValues, setEditValues] = useState<Record<string, string>>({})
   const [columnPrefs, setColumnPrefs] = useState<ListColumnsState | null>(
     saved?.status === 'ok' ? saved.views : null,
@@ -762,6 +773,7 @@ function WorkspaceTransactionsPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      {exitPrompt}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <h1 className="text-2xl font-bold">{labels.title}</h1>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1042,12 +1054,12 @@ function WorkspaceTransactionsPage() {
             ) : null}
 
             <div className="mt-4 flex flex-col gap-4">
-              {txns.canCreate && detail.direction === 'in' && !detail.voidedAt ? (
+              {txns.canCreate && !draft && detail.direction === 'in' && !detail.voidedAt ? (
                 <form onSubmit={(event) => { event.preventDefault(); prefillRefund(detail) }}>
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.refundAction}</button>
                 </form>
               ) : null}
-              {txns.canCreate && detail.voidedAt ? (
+              {txns.canCreate && !draft && detail.voidedAt ? (
                 <form onSubmit={(event) => { event.preventDefault(); prefillReplace(detail) }}>
                   <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>{labels.replaceAction}</button>
                 </form>
@@ -1092,10 +1104,10 @@ function WorkspaceTransactionsPage() {
 
       {txns.canCreate ? (
         <>
-        <button type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
-          {labels.create}
+        <button id="resume-transaction" type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+          {draft ? (locale === 'es' ? 'Retomar borrador' : 'Resume draft') : labels.create}
         </button>
-        <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>
+        <Dialog open={createOpen && !exitPrompt} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>
           <div className="flex flex-col gap-4">
             {createError ? (
               <div ref={createErrorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">{createError}</div>
@@ -1269,7 +1281,7 @@ function WorkspaceTransactionsPage() {
               </Collapsible>
               <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
                 <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { setDraft(null); setCreateError(null); setCreateOpen(false) }}>
-                  {labels.cancel}
+                  {draft ? (locale === 'es' ? 'Descartar borrador' : 'Discard draft') : labels.cancel}
                 </button>
                 <button type="submit" disabled={createBusy} className={buttonVariants({ variant: 'default', className: 'min-h-11' })}>
                   {labels.create}

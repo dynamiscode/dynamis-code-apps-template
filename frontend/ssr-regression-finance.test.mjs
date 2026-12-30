@@ -3092,6 +3092,74 @@ for (const app of ['root', 'generated-finance']) {
   })
 }
 
+for (const app of ['root', 'generated-full']) {
+  test(`SSR interrupted creation transaction draft during a client lookup ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, db) => {
+      const workspace = `${origin}/workspaces/${workspaceId(db)}`
+      const ledger = workspace + '/transactions'
+      const [context, page] = await openPage(360, 880)
+      const prompt = page.getByRole('alertdialog', { name: 'Leave Transactions?' })
+      const resume = page.getByRole('button', { name: 'Resume draft' })
+      const description = page.locator('#create-description')
+      async function visitClients() {
+        await page.keyboard.press('Control+k')
+        const palette = page.getByRole('dialog', { name: 'Command palette' })
+        await palette.getByPlaceholder(app === 'root' ? 'Find a page, task or setting' : 'Go to…').fill('Clients')
+        await palette.getByText('Clients', { exact: true }).first().click()
+        await waitVisible(page, prompt)
+      }
+      try {
+        await signIn(page, origin)
+        await go(page, ledger + (app === 'root' ? '?create=out' : ''))
+        if (app !== 'root') {
+          await page.getByRole('button', { name: 'Record entry' }).click()
+          await page.locator('#create-direction').click()
+          await page.getByRole('option', { name: 'Money out' }).click()
+        }
+        await description.fill('Train to workshop')
+        await page.locator('#create-amount').fill('42.35')
+        await page.getByRole('button', { name: 'Advanced options' }).click()
+        await page.locator('#create-note').fill('Receipt 812')
+        await page.keyboard.press('Escape')
+        await page.waitForURL(ledger)
+        await waitVisible(page, resume)
+        await visitClients()
+        await wait(page, `document.activeElement?.textContent === 'Stay here'`, 'Stay here did not receive initial focus')
+        await page.keyboard.press('Escape')
+        await prompt.waitFor({ state: 'hidden' })
+        await wait(page, `document.activeElement?.textContent === 'Resume draft'`, 'Resume draft did not regain focus')
+        await visitClients()
+        const [clients] = await Promise.all([
+          page.waitForEvent('popup'),
+          prompt.getByRole('link', { name: 'Open Clients in a new tab' }).click(),
+        ])
+        await clients.waitForURL(workspace + '/clients')
+        await waitVisible(clients, clients.getByRole('heading', { name: 'Clients', exact: true }))
+        await clients.close()
+        assert.equal(page.url(), ledger)
+        await resume.click()
+        assert.equal(await description.inputValue(), 'Train to workshop')
+        assert.equal(await page.locator('#create-amount').inputValue(), '42.35')
+        assert.equal(await page.locator('#create-note').inputValue(), 'Receipt 812')
+        assert.equal(await page.locator('#create-direction').innerText(), 'Money out')
+        await page.keyboard.press('Escape')
+        await description.waitFor({ state: 'hidden' })
+        await visitClients()
+        await prompt.getByRole('button', { name: 'Discard and leave' }).click()
+        await page.waitForURL(workspace + '/clients')
+        await waitVisible(page, page.getByRole('heading', { name: 'Clients', exact: true }))
+        await page.goBack()
+        await page.waitForURL(ledger)
+        await waitVisible(page, page.getByRole('heading', { name: 'Transactions', exact: true }))
+        assert.equal(await resume.count(), 0)
+        assert.equal(get(db, "SELECT COUNT(*) AS n FROM transactions_entries WHERE description='Train to workshop'").n, 0)
+      } finally {
+        await context.close()
+      }
+    }, true)
+  })
+}
+
 test('SSR transaction detail keeps drafts and locks interrupted writes', { timeout: 180_000 }, async () => {
   let backendURL
   await appFixture('root', false, async (origin, db) => {

@@ -81,6 +81,11 @@ paths pending.
 
 ## Location and return
 
+- Check unsaved work on in-app navigation as well as document unload.
+  Closing a panel keeps the draft. Warn before leaving the owning route,
+  keep same-page lookups usable and name what leaving discards. Where a
+  lookup would destroy the draft, offer the authorized destination in a
+  new tab. Keep a submitted request on its existing recovery path.
 - Use the active route and its authorized data for the current record.
   If the name is unavailable, use a localized object type. Never turn a
   URL parameter into visible text. Check direct entry, failed loads and
