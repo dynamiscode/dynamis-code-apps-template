@@ -153,6 +153,12 @@ func TestMemberRoleReview(t *testing.T) {
 	if !limited.Member.Uncertain || len(limited.Member.Gains) != 0 {
 		t.Fatal("conditional access must not be promised unconditionally")
 	}
+	if len(limited.Before) != 1 || limited.Before[0].Permission != WorkspaceRead || len(limited.After) != 2 ||
+		!slices.ContainsFunc(limited.After, func(g RoleGrant) bool {
+			return g.Permission == "clients:read" && slices.Equal(g.Conditions, []RoleCondition{RoleConditionCreatedByCurrentMember})
+		}) {
+		t.Fatal("the review must show the existing access and the exact new condition")
+	}
 	assigner := create(WorkspaceRoleDraft{Name: "Assign only", Grants: []RoleGrant{{Permission: RolesAssign}}})
 	set(assigner.ID)
 	blind := mustAuthorize(t, s, user, b.WorkspaceID, RolesAssign)

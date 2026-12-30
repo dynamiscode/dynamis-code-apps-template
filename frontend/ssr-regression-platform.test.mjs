@@ -450,6 +450,7 @@ for (const app of ['root', 'generated']) {
         const panel = page.getByRole('dialog', { name: 'Role access' })
         const button = name => panel.getByRole('button', { name, exact: true })
         await row.getByRole('button', { name: /Review roles/ }).click()
+        await panel.getByText(`Browser fixture (#${ws})`, { exact: true }).waitFor()
         await button('Add role · Directory reader').click()
         await panel.getByText('Keeps · Support').waitFor()
         await panel.getByText('Gains · View members').waitFor()
@@ -471,6 +472,22 @@ for (const app of ['root', 'generated']) {
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: 'Members: 0 · Directory reader' }).waitFor()
         assert.deepEqual(roles(), ['browser-member'])
+        if (app === 'root') {
+          const name = 'Client records for the regional support and customer follow-up team'
+          db.prepare(`INSERT INTO workspace_roles(workspace_id,id,version,name,parents,grants)
+            VALUES (?, 'limited-reader', 1, ?, '[]', ?)`).run(ws, name, JSON.stringify([
+            { Permission: 'clients:read', Conditions: ['created_by_current_member'] },
+          ]))
+          await go(page, settings + '/members')
+          await row.getByRole('button', { name: /Review roles/ }).click()
+          await button('Add role · ' + name).click()
+          await panel.getByText('Current access', { exact: true }).waitFor()
+          await panel.getByText('After this change', { exact: true }).waitFor()
+          await panel.getByText('View clients · records they created', { exact: true }).waitFor()
+          assert.ok(await panel.evaluate(element => element.scrollWidth <= element.clientWidth))
+          await button('Cancel').click()
+          assert.deepEqual(roles(), ['browser-member'])
+        }
       } finally {
         await context.close()
         db.close()

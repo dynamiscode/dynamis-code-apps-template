@@ -263,6 +263,8 @@ type MemberRoleReview struct {
 	Member       RoleImpactMember
 	RoleName     string
 	Retained     []string
+	Before       []RoleGrant
+	After        []RoleGrant
 	PreviewToken string
 }
 
@@ -344,6 +346,9 @@ func (s *Service) reviewMemberRoleChange(ctx context.Context, actor Principal, c
 		impact := RoleImpactMember{ID: member.ID, Email: member.Email, BecomesRoleless: len(next) == 0, BecomesPermissionless: len(before) > 0 && len(after) == 0}
 		impact.Gains, impact.Losses, impact.Uncertain = roleGrantDiff(before, after)
 		review := MemberRoleReview{Member: impact, RoleName: role.Name}
+		if impact.Uncertain {
+			review.Before, review.After = before, after
+		}
 		for _, id := range retained {
 			review.Retained = append(review.Retained, snapshot.Roles[id].Name)
 		}

@@ -52,6 +52,14 @@ func assignmentError(err error) error {
 	}
 }
 
+func assignmentGrants(values []ident.RoleGrant) []map[string]any {
+	grants := make([]map[string]any, 0, len(values))
+	for _, grant := range values {
+		grants = append(grants, routeRoleGrant(grant))
+	}
+	return grants
+}
+
 func registerAssignments(s *ident.Service, add func(*usecases.Descriptor, error) error) error {
 	const base = "/workspaces/{workspaceId}/settings/roles/"
 	meta := func(id, title string, risk usecases.Risk) usecases.Meta {
@@ -83,12 +91,8 @@ func registerAssignments(s *ident.Service, add func(*usecases.Descriptor, error)
 					"canRemove": !member.Self && member.Status == ident.Member,
 				})
 			}
-			grants := make([]map[string]any, 0, len(view.EffectiveGrants))
-			for _, grant := range view.EffectiveGrants {
-				grants = append(grants, routeRoleGrant(grant))
-			}
 			return reply{Data: map[string]any{
-				"id": input.RoleID, "name": view.Role.Name, "members": holders, "grants": grants,
+				"id": input.RoleID, "name": view.Role.Name, "members": holders, "grants": assignmentGrants(view.EffectiveGrants),
 			}, Summary: "Inspected role assignments."}, nil
 		},
 		uiBinding(http.MethodGet, base+"{roleId}/assignments", http.StatusOK, decodeRoleIDPathUI),
@@ -108,6 +112,7 @@ func registerAssignments(s *ident.Service, add func(*usecases.Descriptor, error)
 			m := review.Member
 			return reply{Data: map[string]any{
 				"id": int64(m.ID), "email": m.Email, "roleName": review.RoleName,
+				"before": assignmentGrants(review.Before), "after": assignmentGrants(review.After),
 				"retained": append([]string{}, review.Retained...), "previewToken": review.PreviewToken,
 				"gains": permissionStrings(m.Gains), "losses": permissionStrings(m.Losses), "uncertain": m.Uncertain,
 				"becomesRoleless": m.BecomesRoleless, "becomesPermissionless": m.BecomesPermissionless,

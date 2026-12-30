@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from '@tanstack/react-router'
+import { getRouteApi, useRouter } from '@tanstack/react-router'
 import { useLocale } from '../lib/locale'
 import { loadWorkspaceMembers } from '../server/workspace-members'
 import type { WorkspaceMember, WorkspaceMembersContext } from '../server/private-ui-types'
@@ -11,6 +11,7 @@ import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 import { Input } from './ui/input'
 
+const root = getRouteApi('__root__')
 type Person = Pick<WorkspaceMember, 'id' | 'email'>
 type Subject = { roleId: string } | { person: Person }
 type Props = { workspaceId: number } & (
@@ -63,6 +64,7 @@ type Failure = 'stale' | 'unavailable' | 'unknown' | 'load'
 
 function Inspector({ workspaceId, start, close }: { workspaceId: number; start: Subject; close: () => void }) {
   const es = useLocale() === 'es'
+  const workspace = root.useLoaderData()?.shell?.workspaces.find(item => item.id === workspaceId)
   const router = useRouter()
   const [subject, setSubject] = useState(start)
   const [page, setPage] = useState(1)
@@ -186,6 +188,7 @@ function Inspector({ workspaceId, start, close }: { workspaceId: number; start: 
   return (
     <Dialog open surface="panel" title={title} closeLabel={es ? 'Cerrar' : 'Close'} onClose={close} preventClose={pending}>
       <div className="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+        <p>{workspace?.name || (es ? 'Espacio de trabajo' : 'Workspace')} (#{workspaceId})</p>
         <h3 tabIndex={-1} ref={heading} className="font-semibold">
           {failure ? messages[failure] : impact ? (es ? 'Revisar cambio' : 'Review change') : role?.name ?? target?.email ?? (es ? 'Cargando…' : 'Loading…')}
         </h3>
@@ -202,7 +205,11 @@ function Inspector({ workspaceId, start, close }: { workspaceId: number; start: 
             <p>{es ? 'Conserva' : 'Keeps'} · {impact.retained.join(', ') || (es ? 'Ningún otro rol' : 'No other roles')}</p>
             {impact.gains.length > 0 && <p>{es ? 'Obtiene' : 'Gains'} · {impact.gains.map(p => permission(p, es)).join(', ')}</p>}
             {impact.losses.length > 0 && <p>{es ? 'Pierde' : 'Loses'} · {impact.losses.map(p => permission(p, es)).join(', ')}</p>}
-            {impact.uncertain && <p role="alert">{es ? 'El acceso depende de las condiciones de cada registro.' : 'Access depends on record conditions.'}</p>}
+            {impact.uncertain && <>
+              <p role="alert">{es ? 'El acceso depende de las condiciones de cada registro.' : 'Access depends on record conditions.'}</p>
+              <div><h4 className="font-semibold">{es ? 'Ahora' : 'Current access'}</h4><Grants grants={impact.before} es={es} /></div>
+              <div><h4 className="font-semibold">{es ? 'Después del cambio' : 'After this change'}</h4><Grants grants={impact.after} es={es} /></div>
+            </>}
             {impact.becomesRoleless && <p role="alert">{es ? 'Es su último rol.' : 'This is their last role.'}</p>}
             {impact.becomesPermissionless && <p role="alert">{es ? 'Perderá todos los permisos del espacio.' : 'They will lose all workspace permissions.'}</p>}
             <div className="flex flex-wrap gap-2">
@@ -219,9 +226,7 @@ function Inspector({ workspaceId, start, close }: { workspaceId: number; start: 
           <>
             <div>
               <h4 className="font-semibold">{es ? 'Permisos, incluidos los heredados' : 'Permissions including inherited access'}</h4>
-              {role.grants.length === 0 && <p>{es ? 'Sin permisos' : 'No permissions'}</p>}
-              {role.grants.map((grant, i) => <p key={i}>{permission(grant.permission, es)}
-                {grant.conditions.length > 0 && ' · ' + grant.conditions.join(' + ')}</p>)}
+              <Grants grants={role.grants} es={es} />
             </div>
             <h4 className="font-semibold">{es ? 'Asignaciones directas' : 'Direct assignments'} · {role.members.length}</h4>
             {role.members.map(m => <div key={m.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -269,8 +274,20 @@ function Inspector({ workspaceId, start, close }: { workspaceId: number; start: 
   )
 }
 
+function Grants({ grants, es }: { grants: AssignmentContext['grants']; es: boolean }) {
+  if (!grants.length) return <p>{es ? 'Sin permisos' : 'No permissions'}</p>
+  function condition(value: string) {
+    if (value === 'created_by_current_member') return es ? 'registros que creó' : 'records they created'
+    if (value === 'assigned_to_current_member') return es ? 'registros que tiene asignados' : 'records assigned to them'
+    return value
+  }
+  return <>{grants.map((grant, i) => <p key={i}>{permission(grant.permission, es)}
+    {grant.conditions.length > 0 && ' · ' + grant.conditions.map(condition).join(es ? ' y ' : ' and ')}</p>)}</>
+}
+
 function permission(value: string, es: boolean) {
   switch (value) {
+    case 'clients:read': return es ? 'Ver clientes' : 'View clients'
     case 'members:read': return es ? 'Ver miembros' : 'View members'
     case 'members:delete': return es ? 'Eliminar miembros' : 'Remove members'
     case 'workspace:read': return es ? 'Ver espacio de trabajo' : 'View workspace'

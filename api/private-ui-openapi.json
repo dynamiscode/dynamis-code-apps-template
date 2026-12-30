@@ -10813,6 +10813,18 @@
       "RoleAssignmentReview": {
         "additionalProperties": false,
         "properties": {
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailGrant"
+            },
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailGrant"
+            },
+            "type": "array"
+          },
           "becomesPermissionless": {
             "type": "boolean"
           },
@@ -10854,6 +10866,8 @@
           }
         },
         "required": [
+          "after",
+          "before",
           "becomesPermissionless",
           "becomesRoleless",
           "email",

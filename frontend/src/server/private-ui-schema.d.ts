@@ -8878,6 +8878,8 @@ export interface components {
             roleId: string;
         };
         RoleAssignmentReview: {
+            after: components["schemas"]["RoleDetailGrant"][];
+            before: components["schemas"]["RoleDetailGrant"][];
             becomesPermissionless: boolean;
             becomesRoleless: boolean;
             email: string;
