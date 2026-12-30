@@ -1,4 +1,4 @@
-import { BookOpen, CircleHelp, Keyboard, Bot } from 'lucide-react'
+import { CircleHelp, Keyboard, Shield } from 'lucide-react'
 import { createLabels, type Locale } from '../lib/locale'
 import { Menu } from './ui/menu'
 
@@ -9,29 +9,21 @@ const DOCS_HREF = '/account/security'
 const LABELS = createLabels({
   help: 'Help',
   shortcuts: 'Keyboard shortcuts',
-  documentation: 'Documentation',
-  documentationHint: 'Account and security',
+  security: 'Account security',
   whatsNew: "What's new",
   whatsNewDate: 'December 2026',
-  filterPanelTitle: 'Filter panels',
-  filterPanelBody: 'Narrow results using the filter panel.',
-  commandTitle: 'Command palette',
-  commandBody: 'Jump to any workspace section from anywhere with ⌘K.',
-  brandThemeTitle: 'Brand theme',
-  brandThemeBody: 'A refreshed look. Pick Light, Dark or System from the top bar.',
+  filterPanel: 'Open Filters to narrow a list.',
+  command: 'Press Ctrl+K or ⌘K to search.',
+  brandTheme: 'Choose Light, Dark or System under Theme.',
 }, {
   help: 'Ayuda',
   shortcuts: 'Atajos de teclado',
-  documentation: 'Documentación',
-  documentationHint: 'Cuenta y seguridad',
+  security: 'Seguridad de la cuenta',
   whatsNew: 'Novedades',
   whatsNewDate: 'Diciembre de 2026',
-  filterPanelTitle: 'Paneles de filtros',
-  filterPanelBody: 'Acota los resultados desde el panel de filtros.',
-  commandTitle: 'Paleta de comandos',
-  commandBody: 'Ve a cualquier sección del espacio de trabajo desde cualquier lugar con ⌘K.',
-  brandThemeTitle: 'Tema de marca',
-  brandThemeBody: 'Un aspecto renovado. Elige Claro, Oscuro o Sistema desde la barra superior.',
+  filterPanel: 'Abre Filtros para acotar la lista.',
+  command: 'Pulsa Ctrl+K o ⌘K para buscar.',
+  brandTheme: 'En Tema, elige Claro, Oscuro o Sistema.',
 })
 
 const WHATS_NEW_KEYS = ['filterPanel', 'command', 'brandTheme'] as const
@@ -41,19 +33,13 @@ type HelpLabels = (typeof LABELS)[Locale]
 function WhatsNewSection({ labels }: { labels: HelpLabels }) {
   return (
     <section aria-label={labels.whatsNew} className="mt-2 border-t border-border pt-2">
-      <h2 className="flex items-center gap-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Bot size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />
-        {labels.whatsNew}
-      </h2>
-      <p className="px-3 pb-1 pt-1 text-xs text-muted-foreground">
-        <time dateTime="2026-12">{labels.whatsNewDate}</time>
-      </p>
-      <ul className="list-none p-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-3">
+        <h2 className="text-sm font-medium">{labels.whatsNew}</h2>
+        <time className="text-xs text-muted-foreground" dateTime="2026-12">{labels.whatsNewDate}</time>
+      </div>
+      <ul className="space-y-2 px-3 py-2 text-sm text-muted-foreground">
         {WHATS_NEW_KEYS.map((key) => (
-          <li key={key} className="px-3 py-2">
-            <p className="text-sm font-medium">{labels[`${key}Title`]}</p>
-            <p className="text-sm text-muted-foreground">{labels[`${key}Body`]}</p>
-          </li>
+          <li key={key}>{labels[key]}</li>
         ))}
       </ul>
     </section>
@@ -92,9 +78,8 @@ export function HelpMenu({ locale, onOpenShortcuts }: { locale: Locale; onOpenSh
           },
           {
             value: 'documentation',
-            label: labels.documentation,
-            hint: labels.documentationHint,
-            icon: <BookOpen size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
+            label: labels.security,
+            icon: <Shield size={16} strokeWidth={2} aria-hidden="true" className="shrink-0" />,
             href: DOCS_HREF,
           },
         ]}

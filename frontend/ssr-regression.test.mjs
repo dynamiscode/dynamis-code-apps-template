@@ -525,6 +525,41 @@ async function waitForInteractiveShell(page) {
   await shortcuts.waitFor({ state: 'hidden' })
 }
 
+test('SSR Help names the security destination and opens shortcuts in both languages', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const db = new DatabaseSync(file)
+    try {
+      for (const [user, locale, width] of [[owner, 'en', 1280], [member, 'es', 390]]) {
+        db.prepare('UPDATE users SET locale=? WHERE email=?').run(locale, user)
+        const [context, page] = await contextPage(width, 844)
+        try {
+          await signIn(page, origin, user)
+          await waitForInteractiveShell(page)
+          const help = page.getByRole('button', { name: locale === 'es' ? 'Ayuda' : 'Help', exact: true })
+          const shortcuts = locale === 'es' ? 'Atajos de teclado' : 'Keyboard shortcuts'
+          await help.press('Enter')
+          const menu = page.getByRole('menu')
+          await menu.getByText(shortcuts, { exact: true }).click()
+          const dialog = page.getByRole('dialog', { name: shortcuts })
+          await dialog.waitFor()
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'hidden' })
+          await help.click()
+          const security = menu.getByText(locale === 'es' ? 'Seguridad de la cuenta' : 'Account security', { exact: true })
+          await security.waitFor()
+          await assertNoOverflow(page, 'Help fits the viewport')
+          await security.click()
+          await page.waitForURL(`${origin}/account/security`)
+        } finally {
+          await context.close()
+        }
+      }
+    } finally {
+      db.close()
+    }
+  }, true)
+})
+
 for (const app of ['root', 'generated']) {
   test(`SSR closing a conversation restores its filtered history and title focus (${app})`, async () => {
     await appFixture(app, false, async (origin, file) => {
@@ -635,6 +670,10 @@ for (const app of ['root', 'generated-full']) {
         await waitForInteractiveShell(page)
         const row = page.getByRole('listitem').filter({ hasText: 'Intake 33' })
         const link = row.getByRole('link', { name: 'View client' })
+        await page.evaluate(() => {
+          // Simulate leaving before the router collects the inbox scroll event.
+          window.addEventListener('scroll', event => event.stopImmediatePropagation(), { capture: true, once: true })
+        })
         await link.evaluate(element => element.scrollIntoView({ block: 'center' }))
         await link.press('Enter')
         await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
