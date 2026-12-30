@@ -117,11 +117,11 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Resultado del registro · `W/clients/result` | Pendiente | Ver cliente · Distinguir guardado, conflicto y error antes de reintentar. |
 | Gestiones · `W/engagements/` | Carga y ancho | Crear gestión · Responsable, etapa y próxima acción en la misma fila. |
 | Detalle de gestión · `W/engagements/$engagementId` | Carga y ancho | Actualizar etapa · Mostrar siguiente paso antes del historial y conservar el origen. |
+| Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
+| Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |
 | E01.3 · Vincular un acuerdo desde la cola | Prioridad alta, frecuencia desconocida. Propietario, Chrome a 360×840 con toque simulado y 1280×840 con teclado. | Con 101 archivos disponibles no se podía elegir por nombre en ninguna de las cuatro pruebas de `0683ee57`. En `ecae5911` se pudo buscar en la segunda página, guardar el archivo 101 y volver a la cola filtrada en las cuatro pruebas de aplicación y plantilla. Se comprobó la clave guardada en SQLite. |
 | E01.3 · Permisos y recuperación | Aplicación y plantilla | Un editor sin permiso de lectura de archivos no vio el selector. Un ID incorrecto se conservó tras el error y se pudo corregir. Sin archivos disponibles se mantuvo la entrada manual. La búsqueda filtra la página actual de hasta 100 archivos. Cambiar de página puede descartar cambios sin guardar. |
 | E01.3 · Nombres largos | Aplicación, `853d3809` | Al solicitar la página 99 se ofreció la última página disponible. Un nombre de 177 caracteres y su ID se ajustaron al ancho de la pantalla sin recortes a 360 y 1280 px. Falta evaluar la elección entre archivos de igual nombre con usuarios. |
-| Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
-| Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |
 | Nueva gestión · `W/engagements/new` | Carga y ancho | Crear gestión · Cliente, etapa inicial y responsable antes de datos adicionales. |
 | Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
 | Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
