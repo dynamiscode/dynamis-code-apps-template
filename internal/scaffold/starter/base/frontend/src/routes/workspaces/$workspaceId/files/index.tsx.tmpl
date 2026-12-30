@@ -256,9 +256,8 @@ function FilesPage() {
     restoredKey.current = origin.key
     const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
     const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
-    const name = origin.fromName && Array.from(document.links).find(link =>
-      link.pathname === `/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(origin.fileId)}` && link.offsetWidth)
-    const focus = name || target || document.getElementById('file-q')
+    const source = Array.from(document.links).find(link => link.pathname === origin.path && link.offsetWidth)
+    const focus = source ?? target ?? document.getElementById('file-q')
     focus?.focus()
   }, [actorId, data, params.workspaceId])
   useEffect(() => { if (notice) successRef.current?.focus() }, [notice])
@@ -392,11 +391,11 @@ function FilesPage() {
   // Server-backed column prefs are applied before the table; original_name
   // is the fixed identifier and stays pinned first.
   const visibleColumns = visibleColumnPrefs(columns, columnPrefs, ['original_name'])
-  function openFile(event: React.MouseEvent<HTMLAnchorElement>, fileId: string, fromName = false) {
+  function openFile(event: React.MouseEvent<HTMLAnchorElement>, fileId: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     const filesOrigin = {
-      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId, fromName,
+      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId, path: event.currentTarget.pathname,
     }
     history.replaceState({ ...history.state, filesOrigin }, '')
     void router.navigate({
@@ -414,7 +413,7 @@ function FilesPage() {
       },
       ...(context.canUpload ? [{ ...entityAction('file', 'copy', { label: labels.copy, href: href + '/copy' }), render: <a href={href + '/copy'} onClick={event => openFile(event, file.id)} /> }] : []),
     ]
-    return { file, items, href, onClick: (event: React.MouseEvent<HTMLAnchorElement>) => openFile(event, file.id, true), name: file.name, context: [formatDate(file.createdAt), file.mime].filter(Boolean).join(' · '),
+    return { file, items, href, onClick: (event: React.MouseEvent<HTMLAnchorElement>) => openFile(event, file.id), name: file.name, context: [formatDate(file.createdAt), file.mime].filter(Boolean).join(' · '),
       value: file.size + ' ' + labels.bytes, actions: <div data-file-actions={file.id}><RecordActionsMenu label={file.name} items={items} /></div> }
   })
 
