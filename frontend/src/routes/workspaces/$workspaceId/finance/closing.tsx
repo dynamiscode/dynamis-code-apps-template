@@ -126,7 +126,7 @@ function ClosingPage() {
     {data && <>
       <button type="button" className={buttonVariants({variant:'outline', className: 'h-auto whitespace-normal'})} disabled={exporting} onClick={() => void download()}>{t('Export cash movements to Excel', 'Exportar movimientos de caja a Excel')}</button>
       {failed && <p role="alert">{t('Unable to verify this closing. Refresh and try again.', 'No pudimos verificar este cierre. Actualiza e inténtalo de nuevo.')}</p>}
-      <p><Link href={`${base}/reports?${new URLSearchParams({ report: 'ledger-movements', accountId, from: data.start, to: data.end })}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link></p>
+      <p><Link href={`${base}/reports?${new URLSearchParams({ report: 'ledger-movements', accountId, from: data.start, to: data.end })}&${context}`}>{t('View ledger for this period', 'Ver libro de este período')}</Link></p>
       <p><Link href={`${base}/comparison?${new URLSearchParams({ period, start: data.start, end: data.end, currency: data.account.currency, closingAccount: accountId, closingPeriod: period, closingStart: start, closingEnd: data.end })}`}>{t('Compare recognized results and cash flow', 'Comparar resultados reconocidos y flujo de efectivo')}</Link></p>
       <details className="text-sm">
         <summary className="cursor-pointer underline">{t('How to read this closing', 'Cómo leer el cierre')}</summary>

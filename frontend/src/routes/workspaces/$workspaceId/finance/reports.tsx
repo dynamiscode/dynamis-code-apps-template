@@ -3,6 +3,7 @@ import { createFileRoute, defer, getRouteApi } from '@tanstack/react-router'
 import { reportLabel, reportTime, reportValue, translatedColumns } from './-report-labels'
 import { z } from 'zod'
 import { loadClosing } from '../../../../server/finance-closing'
+import { ClosingReturn, closingSearch } from '../../../../components/finance-closing-return'
 import { loadFinanceReport } from '../../../../server/finance-reports'
 import { loadWorkspaceListColumns } from '../../../../server/list-views'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
@@ -18,6 +19,7 @@ import { InternalLink as Link } from './-internal-link'
 
 const textParam = z.string().optional().catch(undefined)
 const searchSchema = z.object({
+  ...closingSearch,
   report: textParam,
   from: textParam,
   to: textParam,
@@ -80,6 +82,17 @@ function reportQuery(search: Search, report: string, includePage = false): strin
   return params.toString()
 }
 
+// Keep the original closing separate from editable filters and CSV requests.
+function closingOrigin(search: Search): Record<string, string> {
+  if (search.report !== 'ledger-movements' || !search.closingAccount) return {}
+  return {
+    closingAccount: search.closingAccount,
+    closingPeriod: search.closingPeriod ?? 'day',
+    closingStart: search.closingStart ?? '',
+    closingEnd: search.closingEnd ?? '',
+  }
+}
+
 function reportKey(search: Search): ReportKey {
   const key = search.report ?? ''
   return Object.prototype.hasOwnProperty.call(REPORT_KEYS, key) ? REPORT_KEYS[key] : 'payments'
@@ -89,7 +102,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
   validateSearch: searchSchema,
   loaderDeps: ({ search }) => {
     const report = reportKey(search)
-    return { report, query: reportQuery(search, report), returnQuery: reportQuery(search, report, true) }
+    const returnQuery = new URLSearchParams(reportQuery(search, report, true))
+    for (const [key, value] of Object.entries(closingOrigin(search))) returnQuery.set(key, value)
+    return { report, query: reportQuery(search, report), returnQuery: returnQuery.toString() }
   },
   staleTime: 0,
   loader: async ({ params, deps, context }) => {
@@ -158,7 +173,8 @@ function ReportsPage() {
     const params = new URLSearchParams({ report: tab.report })
     return `${base}?${params}`
   }
-  const returnParams = new URLSearchParams({ report })
+  const origin = closingOrigin(search)
+  const returnParams = new URLSearchParams({ report, ...origin })
   if (report === 'expenses' && search.support) returnParams.set('support', search.support)
   for (const [key, value] of new URLSearchParams(reportQuery(search, report, true))) returnParams.set(key, value)
   const returnPath = `${base}?${returnParams}`
@@ -195,9 +211,8 @@ function ReportsPage() {
   }, [search.source])
 
   const pageHref = (next: number) => {
-    const params = new URLSearchParams(reportQuery(search, report, false))
-    params.set('report', report)
-    if (report === 'expenses' && search.support) params.set('support', search.support)
+    const params = new URLSearchParams(returnParams)
+    params.delete('page')
     if (next > 1) params.set('page', String(next))
     return `${base}?${params}`
   }
@@ -266,6 +281,7 @@ function ReportsPage() {
   }
   return <div className="space-y-6">
     <h1 id="reports-heading" tabIndex={-1} className="text-2xl font-bold">{t('Finance reports', 'Informes financieros')}</h1>
+    <ClosingReturn workspaceId={workspaceId} search={origin} locale={locale} />
     <p>{t('Reports use inclusive workspace-local dates where applicable.', 'Los informes usan fechas locales inclusivas del espacio cuando corresponde.')}</p>
     <nav aria-label={t('Report types', 'Tipos de informe')} className="flex flex-wrap gap-2">
       {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
@@ -273,6 +289,7 @@ function ReportsPage() {
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
     <form key={returnPath} method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
       <input type="hidden" name="report" value={report} />
+      {Object.entries(origin).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <div className="flex flex-wrap items-end gap-3">
         {report !== 'upcoming-obligations' && report !== 'current-inventory' && report !== 'cash-closing' && <>
           <label className={formLabelClass}>{t('From date (inclusive)', 'Fecha inicial (inclusiva)')}<input className={field} type="date" name="from" defaultValue={search.from ?? ''} /></label>
