@@ -1,4 +1,5 @@
 import { useBlocker } from '@tanstack/react-router'
+import { useEffect, useRef } from 'react'
 import type { ShellWorkspace } from '../server/private-ui-types'
 import { AlertDialog } from './ui/alert-dialog'
 
@@ -8,13 +9,21 @@ export function useTransactionDraftExit(unsaved: boolean, workspace: ShellWorksp
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
     withResolver: true,
   })
+  const returning = useRef(false)
+  useEffect(() => {
+    if (blocker.status !== 'idle' || !returning.current) return
+    returning.current = false
+    requestAnimationFrame(() => {
+      if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) {
+        document.getElementById('resume-transaction')?.focus()
+      }
+    })
+  }, [blocker.status])
   if (blocker.status !== 'blocked') return null
 
-  function stay() {
-    blocker.reset?.()
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) document.getElementById('resume-transaction')?.focus()
-    })
+  const stay = () => {
+    returning.current = true
+    blocker.reset()
   }
 
   const clients = workspace?.features.includes('clients') && workspace.permissions.includes('clients:read')
@@ -22,7 +31,7 @@ export function useTransactionDraftExit(unsaved: boolean, workspace: ShellWorksp
   return (
     <AlertDialog
       open
-      title={es ? '¿Salir de Transacciones?' : 'Leave Transactions?'}
+      title={es ? '¿Salir sin guardar?' : 'Leave Transactions?'}
       description={es ? 'Si sales de esta página, perderás el borrador del movimiento.' : 'Leaving this page will discard your unsaved entry.'}
       cancelLabel={es ? 'Quedarme aquí' : 'Stay here'}
       confirmLabel={es ? 'Descartar y salir' : 'Discard and leave'}

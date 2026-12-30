@@ -3124,6 +3124,7 @@ for (const app of ['root', 'generated-full']) {
         await page.waitForURL(ledger)
         await waitVisible(page, resume)
         await visitClients()
+        await wait(page, `document.activeElement?.textContent === 'Stay here'`, 'Stay here did not receive initial focus')
         await page.keyboard.press('Escape')
         await prompt.waitFor({ state: 'hidden' })
         await wait(page, `document.activeElement?.textContent === 'Resume draft'`, 'Resume draft did not regain focus')
