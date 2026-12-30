@@ -500,7 +500,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
         return (
           <div className="min-w-0">
-            <p className="break-words font-medium">{title}</p>
+            <p id={`conversation-open-${conversation.id}`} tabIndex={-1} className="break-words font-medium">{pendingDeletion ? title : <a className={textLinkClass} href={`/workspaces/${workspaceId}?${new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })}`}>{title}</a>}</p>
             <p className="mt-1 text-sm text-muted-foreground sm:hidden">
               {formatDateTimeMedium(locale, conversation.lastActivityAt)}
             </p>
@@ -645,7 +645,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
                 {table.getRowModel().rows.map((row) => (
                   <tr key={row.id}>
                     {row.getAllCells().map((cell) => (
-                      <td key={cell.id} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
+                      <td key={cell.id} tabIndex={cell.column.id === 'title' ? -1 : undefined} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}

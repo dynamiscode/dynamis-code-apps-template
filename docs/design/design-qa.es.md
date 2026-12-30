@@ -128,7 +128,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
 | Copiar archivo · `W/files/$fileId/copy` | Pendiente | Confirmar copia · Distinguir origen y destino. Advertir nombres repetidos. |
 | Versiones · `W/files/$fileId/versions` | Carga y ancho | Descargar versión · Marcar la vigente y ordenar por fecha y autor. |
-| Conversaciones · `W/conversations` | Carga y ancho | Nueva conversación · Historial al lado del hilo. En móvil volver a la misma posición. |
+| Conversaciones · `W/conversations` | AI01.1 · Regreso al historial, prioridad alta. Frecuencia desconocida. | Propietario, Chrome a 360 × 840 con toque simulado y 1280 × 840 con teclado. De 22 conversaciones de prueba se abrió la 21 en la segunda página de la búsqueda «Orchid». En `0683ee57`, Cerrar y Escape dejaban al usuario en Inicio (0/2 regresos). Con la corrección, ambos devolvieron la búsqueda, la página y el foco a la celda del título. Tab llegó al enlace (2/2). La prueba de teclado también pasó en el proyecto generado con IA. No se enviaron mensajes. |
 | Fuentes de respuesta · `W/settings/reply-sources` | Carga y ancho | Guardar borrador · Separar contenido en revisión del aprobado. |
 | Inicio · `W/` | Carga y ancho | Retomar actividad · Ordenar pendientes por urgencia y enlazar al registro exacto. |
 | Elegir espacio · `/` | Pendiente | Abrir espacio · Nombre, rol y último uso juntos. No mezclar empresas. |

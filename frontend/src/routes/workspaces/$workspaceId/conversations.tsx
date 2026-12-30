@@ -761,7 +761,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
                       const cell = row.getAllCells().find((candidate) => candidate.column.id === id)
                       if (!cell) return []
                       return cell.column.id === 'title' ? [
-                        <th key={cell.id} scope="row" className="relative">
+                    <th key={cell.id} scope="row" tabIndex={-1} className="relative">
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </th>,
                       ] : [
