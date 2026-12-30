@@ -10,6 +10,7 @@ import { Dialog } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { usePageSelection } from '../../../lib/use-page-selection'
 import { entityAction } from '../../../lib/record-actions'
 import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
@@ -255,7 +256,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const retention = assistantRetentionCopy(locale)
   const pagePath = `/workspaces/${workspaceId}/conversations`
   const [searchText, setSearchText] = useState(search.q ?? '')
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [selectedIds, setSelectedIds] = usePageSelection(conversationsQueryFor(workspaceId, search))
   const [renameTarget, setRenameTarget] = useState<AssistantConversationSummary | null>(null)
   const [renameTitle, setRenameTitle] = useState('')
   const [renameError, setRenameError] = useState<string | null>(null)

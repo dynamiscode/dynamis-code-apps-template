@@ -47,6 +47,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearSearch: 'Clear search',
     filters: 'Filters',
     addCondition: 'Add condition',
+    filterLimit: 'You can use up to 20 conditions. Remove one before adding another.',
     applyFilters: 'Apply filters',
     cancelFilters: 'Cancel',
     addFilter: 'Add filter',
@@ -108,6 +109,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     clearSearch: 'Borrar búsqueda',
     filters: 'Filtros',
     addCondition: 'Agregar condición',
+    filterLimit: 'Puedes usar hasta 20 condiciones. Quita una antes de agregar otra.',
     applyFilters: 'Aplicar filtros',
     cancelFilters: 'Cancelar',
     addFilter: 'Agregar filtro',
@@ -477,7 +479,7 @@ function WorkspaceClientsPage() {
     }
     const next = [...draftFilters, `${field.key}:${op}:${filterValue}`]
     if (next.length > 20) {
-      setBuilderError(labels.value)
+      setBuilderError(labels.filterLimit)
       return
     }
     setBuilderError(null)
@@ -629,7 +631,8 @@ function WorkspaceClientsPage() {
             {draftFilters.length <= 1 && search.match ? <input type="hidden" name="match" value={search.match} /> : null}
             {draftFilters.map((filter, index) => <input key={index} type="hidden" name="filter" value={filter} />)}
             {search.limit ? <input type="hidden" name="limit" value={String(search.limit)} /> : null}
-            {draftFilters.length > 0 ? (
+            {draftFilters.length >= 20 && !builderError ? <p role="status" className="text-sm">{labels.filterLimit}</p> : null}
+          {draftFilters.length > 0 ? (
               <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
                 {draftFilters.map((raw, index) => {
                   const [field, op, ...value] = raw.split(':')

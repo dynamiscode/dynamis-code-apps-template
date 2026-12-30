@@ -10,6 +10,7 @@ import { launchBrowser, VIEWPORT } from '../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../', import.meta.url))
 const component = fileURLToPath(new URL('./RecordTableActions.tsx', import.meta.url))
+const selection = fileURLToPath(new URL('../lib/use-page-selection.ts', import.meta.url))
 const recordActions = fileURLToPath(new URL('../lib/record-actions.tsx', import.meta.url))
 
 test('shared row actions render contract provenance, destructive styling and selection actions', async () => {
@@ -50,11 +51,16 @@ import { createRoot } from 'react-dom/client'
 import { AssistantLauncherContext } from '/src/lib/assistant-launcher.ts'
 import { RecordActionsMenu, RecordSelectionBar } from ${JSON.stringify(`/@fs${component}`)}
 import { entityAction } from ${JSON.stringify(`/@fs${recordActions}`)}
+import { usePageSelection } from ${JSON.stringify(`/@fs${selection}`)}
 function App() {
+  const [page, setPage] = React.useState(1)
+  const [selected, setSelected] = usePageSelection({ workspaceId: 1, page })
   const [referenceCount, setReferenceCount] = React.useState(7)
   const launcher = { available: true, referenceCount, openWithReference: ref => (window.__added ||= []).push(ref.id) }
   return React.createElement(AssistantLauncherContext.Provider, { value: launcher },
     React.createElement('button', { onClick: () => setReferenceCount(6) }, 'Remove reference'),
+    React.createElement('button', { id: 'select', onClick: () => setSelected({ a: true }) }, selected.a ? 'Selected' : 'Select'),
+    React.createElement('button', { id: 'switch', onClick: () => setPage(3 - page) }, 'Switch page'),
     React.createElement(RecordActionsMenu, {
       label: 'Acme',
       items: [entityAction('conversation', 'delete', { label: 'Delete', onSelect: () => { window.__menuClicked = true } })],
@@ -100,6 +106,12 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     assert.equal(await item.evaluate((element) => element.hasAttribute('data-destructive')), true)
     await item.click()
     assert.equal(await page.evaluate(() => window.__menuClicked), true)
+    await page.locator('#select').click()
+    assert.equal(await page.locator('#select').innerText(), 'Selected')
+    await page.locator('#switch').click()
+    assert.equal(await page.locator('#select').innerText(), 'Select')
+    await page.locator('#switch').click()
+    assert.equal(await page.locator('#select').innerText(), 'Select')
     assert.deepEqual(await page.evaluate(() => window.__fixtureErrors || []), [])
     await page.close()
   } finally {

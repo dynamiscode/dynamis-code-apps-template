@@ -1,3 +1,4 @@
+import { receivableClientLabel } from '../../../../../lib/receivable-client-label'
 import { NATIVE_FIELD_CLASS } from '../../../../../lib/app-form'
 import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { buttonVariants } from '../../../../../components/ui/button'
@@ -49,7 +50,7 @@ function Page(){
   <ResponsiveTable name={t('Receivables','Cuentas por cobrar')} columns={visibleColumns}>
    {items.map(v=>{
    const cells = {
-    client: <a href={`${base}/${encodeURIComponent(v.id)}${suffix}`}>{v.clientName || v.clientId} · {v.issueOn}</a>,
+    client: <a href={`${base}/${encodeURIComponent(v.id)}${suffix}`}>{receivableClientLabel(v, pageLocale === 'es')} · {v.issueOn}</a>,
     amount: <div className="tabular-nums"><strong>{v.outstanding ?? t('Unavailable', 'No disponible')}</strong><div className="text-sm">Original {v.amount}</div></div>,
     dueOn: v.dueOn||t('No due date','Sin vencimiento'),
     status: status(v.status),

@@ -1,3 +1,4 @@
+import { receivableClientLabel } from '../../../../lib/receivable-client-label'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Dialog } from '../../../../components/ui/dialog'
@@ -36,7 +37,7 @@ async function loadRows(workspaceId: number, kind: Kind, es: boolean, page: numb
     if (result.status !== 'ok' || !result.data.canRead) return null
     const states: Record<string, string> = { partial: 'Parcial', paid: 'Pagada', open: 'Abierta', due: 'Vence hoy', overdue: 'Vencida', canceled: 'Cancelada' }
     const rows = result.data.receivables.filter(r => !['paid', 'canceled'].includes(r.status)).map(r => ({
-      id: r.id, name: r.clientName || String(r.clientId), amount: r.amount,
+      id: r.id, name: receivableClientLabel(r, es), amount: r.amount,
       note: [es ? states[r.status] ?? 'Por conciliar' : r.status, r.dueOn].filter(Boolean).join(' · '),
     }))
     return { rows, hasNext: result.data.hasNext }
@@ -76,7 +77,10 @@ export function MoneyRows({ kind, workspaceId, es }: { kind: Kind; workspaceId: 
   })
   return <div className="space-y-4">
     {query.isPending ? <p role="status">{es ? 'Cargando…' : 'Loading…'}</p>
-      : !query.data || query.isError ? <p role="alert">{es ? 'Lista no disponible.' : 'List unavailable.'}</p>
+      : !query.data || query.isError ? <p role="alert">{es ? 'Lista no disponible.' : 'List unavailable.'}{' '}
+      <button type="button" className="min-h-11 underline" disabled={query.isFetching} onClick={() => void query.refetch()}>
+        {es ? 'Reintentar' : 'Retry'}
+      </button></p>
       : !query.data.rows.length ? <p>{kind === 'receivables'
         ? (es ? 'No hay cobros pendientes en esta página.' : 'No pending collections on this page.')
         : (es ? 'Sin registros para mostrar.' : 'No records to show.')}</p>

@@ -304,6 +304,18 @@ test('reports does not load closing accounts for reports that do not filter by a
   expect(await loaded.accounts).toEqual([])
 })
 
+test('a denied report skips the account lookup', async () => {
+  const loading = reports.Route.options.loader({
+    params: { workspaceId: '7' },
+    deps: { report: 'payments', query: '', returnQuery: '' },
+  })
+  reportGate.resolve({ status: 'denied' })
+  const loaded = await loading
+  expect(loaded.status).toBe('denied')
+  expect(calls).toEqual(['report'])
+  expect(await loaded.accounts).toEqual([])
+})
+
 test('reports does not start closing when the report is signed out', async () => {
   const loading = reports.Route.options.loader({
     params: { workspaceId: '7' },

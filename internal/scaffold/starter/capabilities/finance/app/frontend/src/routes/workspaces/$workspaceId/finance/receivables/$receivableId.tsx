@@ -1,3 +1,4 @@
+import { receivableClientLabel } from '../../../../../lib/receivable-client-label'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
@@ -458,7 +459,7 @@ function Page(){
   return <div className="max-w-xl space-y-4 [overflow-wrap:anywhere] [&_dt]:text-muted-foreground [&_dd]:font-medium"><a href={detail}>{t('Cancel','Cancelar')}</a><h1 className="text-2xl font-bold">{t('Record receipt','Registrar recibo')}</h1>
     <dl className={facts+' rounded-lg border p-3'}>
      <div className="col-span-full"><dt>{t('Outstanding','Pendiente')}</dt><dd className="text-xl">{receipt.outstanding}</dd></div>
-     <div><dt>{t('Client','Cliente')}</dt><dd>{v.clientName||v.clientId}</dd></div>
+     <div><dt>{t('Client','Cliente')}</dt><dd>{receivableClientLabel(v, locale === 'es')}</dd></div>
      <div><dt>{t('Account','Cuenta')}</dt><dd>{account.name} ({account.currency})</dd></div>
     </dl>
     <ReceiptRecordForm workspaceId={Number(workspaceId)} receivableId={receivableId} csrf={result.csrf} operationKey={result.operationKey} locale={locale} draftAccountId={account.id} account={{id:account.id,name:account.name,currency:account.currency}} methods={result.methods} detail={detail}/></div>
@@ -472,7 +473,7 @@ function Page(){
   <div><dt>{t('Status','Estado')}</dt><dd>{status[v.status]??v.status}</dd></div>
   <div><dt>{t('Issue date','Fecha de emisión')}</dt><dd>{v.issueOn}</dd></div>
   <div><dt>{t('Due date','Vencimiento')}</dt><dd>{v.dueOn||t('No due date','Sin vencimiento')}</dd></div>
-  <div><dt>{t('Client','Cliente')}</dt><dd><a href={`${base}/clients/${v.clientId}${clientQuery}`} className="underline">{v.clientName||v.clientId}</a></dd></div>
+  <div><dt>{t('Client','Cliente')}</dt><dd><a href={`${base}/clients/${v.clientId}${clientQuery}`} className="underline">{receivableClientLabel(v, locale === 'es')}</a></dd></div>
   <div><dt>{t('As of','A fecha de')}</dt><dd>{v.asOf}</dd></div>
   {v.engagementId&&<div><dt>{t('Engagement','Gestión')}</dt><dd><a href={`${base}/engagements/${v.engagementId}`}>{v.engagementId}</a></dd></div>}
  </dl>

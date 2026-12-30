@@ -27,7 +27,6 @@ import {
   type ColumnDef,
   type ColumnFilter,
   type PaginationState,
-  type RowSelectionState,
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../../lib/server-table'
 import { withCommonLabels, useLabels, useLocale } from '../../../../lib/locale'
@@ -41,6 +40,7 @@ import { settingsPageById } from '../../../../settings-manifest.gen'
 import { SettingsLink } from '../../../../settings/SettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
+import { usePageSelection } from '../../../../lib/use-page-selection'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { entityAction } from '../../../../lib/record-actions'
 import { ArrowDown, ArrowUp, Briefcase, ChevronsUpDown, Layers, Pencil, Plus } from 'lucide-react'
@@ -409,7 +409,7 @@ function WorkspaceEngagementsContent() {
     'engagements',
     loaderData.status === 'ok' ? loaderData.columns : null,
   )
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const [rowSelection, setRowSelection] = usePageSelection<true>(engagementsQueryFor(Number(routeWorkspaceId), search))
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveSuccess, setMoveSuccess] = useState<string | null>(null)
   const [moving, setMoving] = useState(false)
@@ -543,12 +543,13 @@ function WorkspaceEngagementsContent() {
   // twin); stage/confirm keep name+required so native validation gates it,
   // row selection stays table state above, and QUERY-19 invalidation below
   // refreshes the list on success exactly as before.
+  const moveTargets = JSON.stringify(selectedIds)
   const bulkForm = useAppForm({
     defaultValues: { stage: '', confirm: false },
     onSubmit: async ({ value }) => {
       const csrf = data.status === 'ok' ? data.csrf : null
       const wsId = okContext?.workspaceId
-      if (!csrf || wsId == null || !value.confirm || selectedIds.length === 0 || moving) {
+      if (!csrf || wsId == null || !value.confirm || !value.stage || selectedIds.length === 0 || moving) {
         setMoveError(labels.moveFailed)
         return
       }
@@ -582,6 +583,9 @@ function WorkspaceEngagementsContent() {
       }
     },
   })
+  useEffect(() => {
+    bulkForm.setFieldValue('confirm', false)
+  }, [bulkForm, moveTargets])
 
   if (data.status === 'signed-out') {
     return (
@@ -756,17 +760,6 @@ function WorkspaceEngagementsContent() {
             </StageEditorNotice>
           ) : null}
           <div className={toolbarRowClass}>
-          <ServerColumnSelector
-            workspaceId={workspaceId}
-            listKey="engagements"
-            csrf={csrfToken}
-            columns={columns}
-            options={columnOptions}
-            fixedKeys={['name']}
-            locale={locale}
-            panelId="engagements-columns"
-            onColumnsChange={setColumns}
-          />
           <form
             method="get"
             action={pagePath}
@@ -775,7 +768,7 @@ function WorkspaceEngagementsContent() {
           >
             <div>
               <label htmlFor="engagement-search" className="block font-medium">
-                {labels.search} {labels.optional}
+                {labels.search}
               </label>
               <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
                 <Input
@@ -799,6 +792,17 @@ function WorkspaceEngagementsContent() {
               </Link>
             ) : null}
           </form>
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="engagements"
+            csrf={csrfToken}
+            columns={columns}
+            options={columnOptions}
+            fixedKeys={['name']}
+            locale={locale}
+            panelId="engagements-columns"
+            onColumnsChange={setColumns}
+          />
 
           <AskAIButton
             reference={{ kind: 'list', type: 'engagements', query: listQueryValue }}
@@ -919,7 +923,7 @@ function WorkspaceEngagementsContent() {
                               className="order-first flex w-full basis-full flex-wrap items-end gap-3 border-b border-border pb-3"
                             >
                               <div>
-                                <bulkForm.AppField name="stage">
+                                <bulkForm.AppField name="stage" listeners={{ onChange: () => bulkForm.setFieldValue('confirm', false) }}>
                                   {(field) => (
                                     <SelectField id="bulk-engagement-stage" name="stage" required label={labels.moveStage} labelClassName="block font-medium" className="mt-1 min-h-11 w-full sm:w-auto" items={[{ value: '', label: labels.selectStage }, ...openStages.map((stage) => (
                                         ({ value: String(stage.id), label: stage.name })

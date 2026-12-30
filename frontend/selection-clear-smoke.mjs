@@ -18,11 +18,27 @@ try {
       const clear = page.getByRole('button', { name: 'Clear selection', exact: true })
       await page.locator('button:enabled').filter({ hasText: 'Columns' }).or(page.locator('button[aria-controls="list-view-panel"]:enabled')).first().waitFor({ state: 'attached' })
       await row.press('Space')
+      if (list === 'engagements') {
+        const confirm = page.getByRole('checkbox', { name: 'I confirm this stage move.' })
+        await confirm.check()
+        await page.locator('#bulk-engagement-stage').click()
+        await page.getByRole('option').last().click()
+        assert.equal(await confirm.isChecked(), false)
+      }
       await clear.press('Enter')
       await clear.waitFor({ state: 'hidden' })
       assert.equal(await row.isChecked(), false)
       await row.and(page.locator(':focus')).waitFor()
     }
+    await page.goto(origin + '/workspaces/' + id + '/engagements/new')
+    const picker = page.locator('#engagement-client')
+    await picker.click()
+    await picker.fill('Fixture client')
+    const sixth = page.getByRole('option').nth(5)
+    await sixth.waitFor()
+    const name = await sixth.innerText()
+    await sixth.click()
+    assert.equal(await picker.inputValue(), name)
   }
 } finally {
   await browser.close()
