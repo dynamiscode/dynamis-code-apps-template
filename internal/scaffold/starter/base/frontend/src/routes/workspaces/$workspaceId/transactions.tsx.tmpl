@@ -8,6 +8,8 @@ import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
 import { createFileRoute, getRouteApi, redirect, useBlocker, useRouter } from '@tanstack/react-router'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
+import { PageHeader } from '../../../components/PageHeader'
+import { toolbarRowClass, toolbarSearchClass } from '../../../lib/table-classes'
 import {
   createWorkspaceTransaction,
   loadWorkspaceTransactions,
@@ -774,12 +776,73 @@ function TransactionList() {
   return (
     <div className="flex flex-col gap-8">
       {exitPrompt}
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="text-2xl font-bold">{labels.title}</h1>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" />
-        </div>
-      </header>
+      <PageHeader
+        title={labels.title}
+        actions={<>
+          {txns.canCreate ? (
+            <button id="resume-transaction" type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+              {draft ? (locale === 'es' ? 'Retomar borrador' : 'Resume draft') : labels.create}
+            </button>
+          ) : null}
+          {createOnly ? <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" /> : null}
+        </>}
+        toolbar={!createOnly ? (
+          <section aria-label={labels.filters} className={toolbarRowClass}>
+            <form method="get" action={basePath} className={toolbarSearchClass}>
+              <div>
+                <label htmlFor="txn-search" className="block font-medium">{labels.search}</label>
+                <InputGroup className="mt-1 min-h-11 w-full">
+                  <Input id="txn-search" name="q" type="search" defaultValue={search.q ?? ''} />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
+              </div>
+              {(['direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'limit', 'details', 'client_q', 'client_page'] as const).map((key) => search[key] ? <input key={key} type="hidden" name={key} value={String(search[key])} /> : null)}
+              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{locale === 'es' ? 'Buscar' : 'Search'}</button>
+            </form>
+            <FilterPanel count={activeFilters.length} labels={{"{{"}} filters: labels.filters {{"}}"}} open={filterOpen} onOpenChange={setFilterOpen}>
+              {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
+            </FilterPanel>
+            {activeFilters.length ? (
+              <ul className="flex w-full flex-wrap gap-2 wrap-anywhere" aria-label={labels.filters}>
+                {activeFilters.map((field) => {
+                  const value = search[field.key] ?? ''
+                  const text = `${field.label}: ${field.options?.find((option) => option.value === value)?.label ?? value}`
+                  return <li key={field.key} className="rounded-md border px-3 py-2">{text} <a className="text-primary underline" aria-label={`${labels.removeFilter}: ${text}`} href={buildHref(basePath, search, { [field.key]: undefined, page: undefined })}>×</a></li>
+                })}
+              </ul>
+            ) : null}
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columnOptions}
+              fixedKeys={['description']}
+              locale={locale}
+              panelId="transactions-columns"
+              onColumnsChange={setColumnPrefs}
+            />
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              currentQuery={new URLSearchParams(
+                Object.entries({
+                  direction: search.direction, payment_method: search.payment_method,
+                  category_id: search.category_id, client_id: search.client_id,
+                  entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
+                  from: search.from, to: search.to, sort: search.sort, order: search.order,
+                }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+              ).toString()}
+              currentQ={search.q}
+              locale={locale}
+              onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
+            />
+            <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" />
+          </section>
+        ) : null}
+      />
       {createOnly ? <p className="text-sm opacity-80">{labels.createOnlyNote}</p> : null}
       {search.saved === '1' ? (
         <p role="status" className="rounded-md border border-border bg-surface p-3 text-foreground">
@@ -800,66 +863,6 @@ function TransactionList() {
         <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-destructive p-3 text-destructive outline-none">
           <span>{actionError}</span>
         </div>
-      ) : null}
-
-      {!createOnly ? (
-        <section aria-label={labels.filters}>
-          <div className="flex flex-col gap-4">
-            {activeFilters.length ? (
-              <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
-                {activeFilters.map((field) => {
-                  const value = search[field.key] ?? ''
-                  const text = `${field.label}: ${field.options?.find((option) => option.value === value)?.label ?? value}`
-                  return <li key={field.key} className="rounded-md border px-3 py-2">{text} <a className="text-primary underline" aria-label={`${labels.removeFilter}: ${text}`} href={buildHref(basePath, search, { [field.key]: undefined, page: undefined })}>×</a></li>
-                })}
-              </ul>
-            ) : null}
-            <div className="flex flex-wrap items-end gap-4">
-              <ServerColumnSelector
-                workspaceId={workspaceId}
-                listKey="transactions"
-                csrf={data.csrf}
-                columns={columnPrefs}
-                options={columnOptions}
-                fixedKeys={['description']}
-                locale={locale}
-                panelId="transactions-columns"
-                onColumnsChange={setColumnPrefs}
-              />
-              <form method="get" action={basePath} className="flex flex-wrap items-end gap-4">
-                <div>
-                  <label htmlFor="txn-search" className="block font-medium">{labels.search}</label>
-                  <InputGroup className="mt-1 min-h-11 w-full">
-                    <Input id="txn-search" name="q" type="search" defaultValue={search.q ?? ''} />
-                    <InputClear aria-label={labels.clearSearch} />
-                  </InputGroup>
-                </div>
-                {(['direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'limit', 'details', 'client_q', 'client_page'] as const).map((key) => search[key] ? <input key={key} type="hidden" name={key} value={String(search[key])} /> : null)}
-                <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{labels.search}</button>
-              </form>
-              <FilterPanel count={activeFilters.length} labels={{"{{"}} filters: labels.filters {{"}}"}} open={filterOpen} onOpenChange={setFilterOpen}>
-                {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
-              </FilterPanel>
-              <ListViewSwitcher
-                workspaceId={workspaceId}
-                listKey="transactions"
-                csrf={data.csrf}
-                initialViews={saved?.status === 'ok' ? saved.views : null}
-                currentQuery={new URLSearchParams(
-                  Object.entries({
-                    direction: search.direction, payment_method: search.payment_method,
-                    category_id: search.category_id, client_id: search.client_id,
-                    entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
-                    from: search.from, to: search.to, sort: search.sort, order: search.order,
-                  }).filter((entry): entry is [string, string] => Boolean(entry[1])),
-                ).toString()}
-                currentQ={search.q}
-                locale={locale}
-                onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
-              />
-            </div>
-          </div>
-        </section>
       ) : null}
 
       {!createOnly ? (
@@ -1104,9 +1107,6 @@ function TransactionList() {
 
       {txns.canCreate ? (
         <>
-        <button id="resume-transaction" type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
-          {draft ? (locale === 'es' ? 'Retomar borrador' : 'Resume draft') : labels.create}
-        </button>
         <Dialog open={createOpen && !exitPrompt} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>
           <div className="flex flex-col gap-4">
             {createError ? (

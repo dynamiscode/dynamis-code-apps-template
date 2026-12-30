@@ -32,7 +32,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, toolbarSearchClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
@@ -1502,14 +1502,95 @@ function TransactionList() {
       {verificationPath && actionError !== unknown && <p role="alert" className={alertVariants({ variant: 'destructive' })}>{unknown}</p>}
       {!createOpen && !detail && verification}
       <PageHeader
-        actions={<>
-          <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
-        {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
-          <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
-            {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
-          </button> : undefined}
-        </>}
         title={labels.title}
+        actions={<>
+          {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
+            <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
+              {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
+            </button> : undefined}
+          {createOnly ? <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" /> : null}
+        </>}
+        toolbar={!createOnly ? (
+          <section aria-label={labels.filters} className={toolbarRowClass}>
+            <form method="get" action={basePath} className={toolbarSearchClass}>
+              <div>
+                <label htmlFor="txn-search" className="block font-medium">
+                  {labels.search}
+                </label>
+                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                  <Input
+                    id="txn-search"
+                    key={search.q}
+                    name="q"
+                    type="search"
+                    defaultValue={search.q ?? ''}
+                  />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
+              </div>
+              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
+              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+                {locale === 'es' ? 'Buscar' : 'Search'}
+              </button>
+            </form>
+            <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
+              {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
+            </FilterPanel>
+            {activeFilterChips.length > 0 ? (
+              <ul className="flex w-full flex-wrap gap-2 wrap-anywhere" aria-label={labels.filters}>
+                {activeFilterChips.map((chip) => (
+                  <li key={chip.id} className="flex items-center gap-2">
+                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
+                      {chip.text}
+                      <Link
+                        className="text-primary underline underline-offset-4 hover:text-primary/80"
+                        to="/workspaces/$workspaceId/transactions"
+                        params={{ workspaceId: String(workspaceId) }}
+                        search={chip.search}
+                        aria-label={`${labels.removeFilter}: ${chip.text}`}
+                      >
+                        ×
+                      </Link>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columnOptions}
+              fixedKeys={['description']}
+              locale={locale}
+              panelId="transactions-columns"
+              onColumnsChange={setColumnPrefs}
+            />
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              currentQuery={new URLSearchParams(
+                Object.entries({
+                  direction: search.direction, payment_method: search.payment_method,
+                  category_id: search.category_id, client_id: search.client_id,
+                  entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
+                  from: search.from, to: search.to, sort: search.sort, order: search.order,
+                }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+              ).toString()}
+              currentQ={search.q}
+              locale={locale}
+              onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
+            />
+            <AskAIButton
+              reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
+              label={listReferenceLabel}
+            />
+            <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
+          </section>
+        ) : null}
         stats={!createOnly && summaryRows.length > 0 ? (
           <>
             <h2 id="txn-summary-title" className="sr-only">{labels.summaryTotals}</h2>
@@ -1551,92 +1632,6 @@ function TransactionList() {
           <span>{actionError}</span>
         </div>
       ) : null}
-
-      {!createOnly ? (
-        <section aria-label={labels.filters}>
-          <div>
-            {activeFilterChips.length > 0 ? (
-              <ul className="mb-4 flex flex-wrap gap-2" aria-label={labels.filters}>
-                {activeFilterChips.map((chip) => (
-                  <li key={chip.id} className="flex items-center gap-2">
-                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                      {chip.text}
-                      <Link
-                        className="text-primary underline underline-offset-4 hover:text-primary/80"
-                        to="/workspaces/$workspaceId/transactions"
-                        params={{ workspaceId: String(workspaceId) }}
-                        search={chip.search}
-                        aria-label={`${labels.removeFilter}: ${chip.text}`}
-                      >
-                        ×
-                      </Link>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <div className={toolbarRowClass}>
-            <form method="get" action={basePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto">
-              <div>
-                <label htmlFor="txn-search" className="block font-medium">
-                  {labels.search}
-                </label>
-                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
-                  <Input
-                    id="txn-search"
-                    key={search.q}
-                    name="q"
-                    type="search"
-                    defaultValue={search.q ?? ''}
-                  />
-                  <InputClear aria-label={labels.clearSearch} />
-                </InputGroup>
-              </div>
-              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
-              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-                {locale === 'es' ? 'Buscar' : 'Search'}
-              </button>
-            </form>
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="transactions"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columnOptions}
-              fixedKeys={['description']}
-              locale={locale}
-              panelId="transactions-columns"
-              onColumnsChange={setColumnPrefs}
-            />
-            <AskAIButton
-              reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
-              label={listReferenceLabel}
-            />
-            <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
-              {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
-            </FilterPanel>
-            <ListViewSwitcher
-              workspaceId={workspaceId}
-              listKey="transactions"
-              csrf={data.csrf}
-              initialViews={saved?.status === 'ok' ? saved.views : null}
-              currentQuery={new URLSearchParams(
-                Object.entries({
-                  direction: search.direction, payment_method: search.payment_method,
-                  category_id: search.category_id, client_id: search.client_id,
-                  entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
-                  from: search.from, to: search.to, sort: search.sort, order: search.order,
-                }).filter((entry): entry is [string, string] => Boolean(entry[1])),
-              ).toString()}
-              currentQ={search.q}
-              locale={locale}
-              onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
-            />
-            </div>
-          </div>
-        </section>
-      ) : null}
-
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
