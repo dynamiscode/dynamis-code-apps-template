@@ -81,13 +81,15 @@ function ResolveReviewCase({ workspaceId, id, caseId, search }: { workspaceId: s
       setError(outcome.status === 400 || outcome.status === 422 ? labels.invalid : labels.notSaved)
     } catch { setError(labels.notSaved) } finally { setBusy(false) }
   }
-  return <main className="max-w-2xl break-words space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${context}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1><p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
+  return <main className="max-w-2xl break-words space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${context}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1>
+    {data.detail.case.clientName && <p className="[overflow-wrap:anywhere]">{labels.client}: {data.detail.case.clientName}</p>}
+    <p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
     {value.sourceId && <p><a className="underline underline-offset-4" target="_blank" rel="noopener noreferrer" href={`${root}/clients/${encodeURIComponent(value.clientId)}?timeline_page=${data.detail.sourcePage}#timeline-${encodeURIComponent(value.sourceId)}`}>{labels.source} ({es ? 'nueva pestaña' : 'new tab'})</a></p>}
     {currentResolution ? <p>{labels.resolution}: {currentResolution}</p> : null}
     {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
     <form className="grid gap-3" noValidate onSubmit={(event) => void onSubmit(event)}><label>{labels.resolution}<textarea className="block w-full rounded border p-2" name="note" maxLength={2000} disabled={busy} required /></label>{currentResolution ? null : <button className={buttonVariants({ className: 'w-fit' })} type="submit" disabled={busy}>{busy ? labels.saving : es ? 'Revisar resolución' : 'Review resolution'}</button>}</form>
     <Dialog open={!!note} closeLabel={labels.backCase} onClose={() => setNote('')} title={labels.resolve}>
-      <ReviewDetails rows={[[labels.reason, value.reason], [labels.nextAction, value.nextAction], [labels.resolution, <span className="whitespace-pre-wrap">{note}</span>]]} />
+      <ReviewDetails rows={[[labels.client, <span className="[overflow-wrap:anywhere]">{value.clientName || value.clientId}</span>], [labels.reason, value.reason], [labels.nextAction, value.nextAction], [labels.resolution, <span className="whitespace-pre-wrap">{note}</span>]]} />
       <p>{es ? 'Se guardará esta resolución y el caso pasará de abiertos a resueltos.' : 'This saves the resolution and moves the case from open to resolved.'}</p>
       <ReviewActions busy={busy} confirmLabel={labels.resolve} editLabel={es ? 'Editar resolución' : 'Edit resolution'} onEdit={() => setNote('')} onConfirm={() => void resolve()} />
     </Dialog>

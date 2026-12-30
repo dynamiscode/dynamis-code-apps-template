@@ -5,7 +5,7 @@ import { sessionMiddleware } from './middleware'
 import { clearSessionCookies } from './session'
 import type { MutationOutcome } from './private-ui-types'
 
-export type ReviewCase = { id: string; clientId: string; assigneeId: string; sourceId: string | null; reason: string; nextAction: string; createdAt: string; resolution: string; resolvedAt: string }
+export type ReviewCase = { id: string; clientId: string; clientName?: string; assigneeId: string; sourceId: string | null; reason: string; nextAction: string; createdAt: string; resolution: string; resolvedAt: string }
 export type ReviewQueue = { cases: ReviewCase[]; page: number; members: { id: string; email: string }[]; eligibleAssignees: { id: string; email: string }[]; currentUserId: string; canCreate: boolean }
 export type ReviewDetail = { case: ReviewCase; canResolve: boolean; sourcePage: number; assigneeName: string; currentUserId: string }
 

@@ -36,6 +36,7 @@ type ReviewCaseInput struct {
 type ReviewCase struct {
 	ID           ReviewCaseID     `json:"id"`
 	ClientID     ClientID         `json:"clientId"`
+	ClientName   string           `json:"clientName,omitempty"`
 	AssigneeID   identity.UserID  `json:"assigneeId"`
 	CreatedByID  *identity.UserID `json:"createdById"`
 	ResolvedByID *identity.UserID `json:"resolvedById"`
@@ -72,9 +73,11 @@ func (s *Service) reviewCaseInTx(ctx context.Context, tx *sql.Tx, actor identity
 	if !plan.Allows(identity.ResourceAttributes{AssignedTo: value.AssigneeID}) {
 		return ReviewCase{}, ErrNotFound
 	}
-	if _, err = s.authorizedClient(ctx, tx, actor, workspaceID, value.ClientID, clientRead); err != nil {
+	client, err := s.authorizedClient(ctx, tx, actor, workspaceID, value.ClientID, clientRead)
+	if err != nil {
 		return ReviewCase{}, err
 	}
+	value.ClientName = client.DisplayName
 	if source.Valid {
 		sourceID := TimelineEntryID(source.Int64)
 		value.SourceID = &sourceID

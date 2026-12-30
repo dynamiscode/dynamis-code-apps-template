@@ -233,7 +233,7 @@ func (h *Handler) dueActionsContext(w http.ResponseWriter, r *http.Request) {
 				reviewCases = []dueQueueItemJSON{}
 			}
 			for _, item := range cases {
-				reviewCases = append(reviewCases, dueQueueItemJSON{ID: item.ID.String(), Title: item.Reason, Href: base + "/review-cases/" + item.ID.String() + "?clientId=" + item.ClientID.String()})
+				reviewCases = append(reviewCases, dueQueueItemJSON{ID: item.ID.String(), Title: item.Reason + " · " + item.ClientName, Href: base + "/review-cases/" + item.ID.String() + "?clientId=" + item.ClientID.String()})
 			}
 			if len(cases) < 100 {
 				break
