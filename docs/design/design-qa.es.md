@@ -37,6 +37,14 @@ Base [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit
 - En ambas versiones, se abrió una bandeja vacía y se probó el menú de Cuenta con un título largo en español a 320 × 880. Atrás y Adelante conservaron el filtro. Tras interrumpir la respuesta, axe no detectó infracciones en ese estado. A 768 × 1024, con 25 avisos, Cargar más mostró los 25 en la aplicación y Siguiente mostró los cinco restantes en el proyecto generado.
 - Se conservan las acciones explícitas y los enlaces. No se marca por mera exposición ni se repite la escritura automáticamente. No se midieron tiempos de usuario ni se probó un lector de pantalla.
 
+### R01.3 · Volver a la cola al resolver un caso
+
+| Recorrido | Verificación | Resultado |
+| --- | --- | --- |
+| Resolver caso · `W/review-cases/$caseId_/resolve` | R01.3 · Prioridad alta, frecuencia desconocida. Propietario, Chrome a 360×880 con toque simulado y 1280×880 con teclado. | Al caducar la sesión al elegir Resolver, volver al caso permitió recuperar la cola con fecha, responsable, categoría y página en 0 de 4 pruebas en `0683ee57` y 4 de 4 en `4d6101ea` entre aplicación y plantilla. Se conservó la página solicitada en la URL. |
+| R01.3 · Confirmación | Aplicación, prueba de navegador | Una nota en blanco produjo un aviso y conservó el texto. Tras corregirla y confirmar la resolución, el detalle mostró la nota y mantuvo los enlaces a la cola y a la entrada de origen. |
+| R01.3 · Límites | Aplicación y plantilla | La aplicación permitió revisar y guardar 2000 caracteres sin desbordamiento horizontal a ambos anchos. Reabrir el caso resuelto no permitió resolverlo otra vez. La plantilla a 360 px negó el formulario a un miembro de solo lectura. Ambos descartaron destinos externos y de otro espacio al volver al caso. |
+
 ## Revisión histórica de `transaction-fixes`
 
 Base local `transaction-fixes` en `75a69f62d0ab7b1264cad4544e9f28a6254d7d77` con cambios sin confirmar. Sesión de propietario, datos de prueba, interfaz en español. W representa /workspaces/1.

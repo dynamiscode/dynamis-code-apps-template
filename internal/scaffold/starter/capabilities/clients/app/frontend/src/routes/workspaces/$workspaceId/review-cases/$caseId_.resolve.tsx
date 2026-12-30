@@ -5,19 +5,20 @@ import { z } from 'zod'
 import { loadReviewDetail, resolveReviewCase, reviewDetailOptions } from '../../../../server/review-cases'
 import { parseRouteId } from '../../../../lib/route-id'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
+import { actionQueueReturn } from '../../../../lib/action-queue-return'
 import { buttonVariants } from '../../../../components/ui/button'
 import { useLabels } from '../../../../lib/locale'
 import { REVIEW_CASE_LABELS } from '../../../../lib/review-case-labels'
 function StatePage({ title, text }: { title: string; text: string }) { return <main role="alert"><h1>{title}</h1><p>{text}</p></main> }
 
-const searchSchema = z.object({ status: z.enum(['open', 'resolved']).catch('open').prefault('open'), assigneeId: z.string().catch('').prefault(''), clientId: z.string().catch('').prefault(''), page: z.coerce.number().int().positive().catch(1).prefault(1) })
+const searchSchema = z.object({ status: z.enum(['open', 'resolved']).catch('open').prefault('open'), assigneeId: z.string().catch('').prefault(''), clientId: z.string().catch('').prefault(''), page: z.coerce.number().int().positive().catch(1).prefault(1), returnTo: z.string().optional().catch(undefined) })
 export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/$caseId_/resolve')({
   validateSearch: searchSchema,
-  loader: async ({ params, context }) => {
+  loader: async ({ params, context, location }) => {
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null) return { status: 'denied' as const }
     const result = await context.queryClient.query(reviewDetailOptions({ workspaceId, caseId: params.caseId }))
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases/${params.caseId}/resolve` })
+    if (result.status === 'signed-out') throwSignedOut({ returnTo: location.pathname + location.searchStr })
     return result
   },
   component: ResolveReviewCasePage,
@@ -25,7 +26,9 @@ export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/$cas
 function ResolveReviewCasePage() {
   const labels = useLabels(REVIEW_CASE_LABELS)
   const { workspaceId, caseId } = Route.useParams()
-  const search = Route.useSearch()
+  const { returnTo, ...filters } = Route.useSearch()
+  const queueReturn = actionQueueReturn(returnTo, workspaceId)
+  const search = queueReturn ? { ...filters, returnTo: queueReturn } : filters
   const id = parseRouteId(workspaceId)
   if (id === null) return <StatePage title={labels.unavailable} text={labels.cannotResolve} />
   return <ResolveReviewCase workspaceId={workspaceId} id={id} caseId={caseId} search={search} />
