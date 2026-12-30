@@ -80,6 +80,30 @@ Encontrar la persona correcta y retomar el contacto. Mantener el nombre al abrir
 | Alta de cliente | `W/clients/new` | Crear cliente | Detectar posibles duplicados sin borrar lo escrito. | Panel |
 | Resultado del registro | `W/clients/result` | Ver cliente | Distinguir guardado, conflicto y error antes de reintentar. | Resultado en el origen |
 
+### N04.3 · Abrir la ficha desde el correo de admisión
+
+Un propietario que recibe un aviso necesita consultar al cliente sin buscar su nombre
+ni elegir empresa. Los enlaces anteriores usaban el identificador corto del espacio
+donde la aplicación esperaba uno numérico. No se puede deducir el formato por los
+dígitos. Por ejemplo, el identificador corto del espacio 936 puede ser `8992`.
+
+Los correos nuevos abren `/intake-client/$workspaceShortId/$clientId`. Tras iniciar
+sesión, se busca la coincidencia exacta entre los espacios del usuario y se abre la
+ficha existente. Nunca se elige la empresa activa por defecto. Una sesión antigua
+sin identificadores cortos vuelve a Notificaciones. Un espacio desconocido devuelve
+404. La ficha conserva sus controles de acceso. No se modifica el historial de avisos.
+
+En Chrome, con una ficha sintética en la aplicación y el proyecto generado a 360 y
+1280 px, los enlaces anteriores no abrieron la ficha en ninguno de los cuatro casos.
+La aplicación devolvió 404 y el proyecto generado indicó que el espacio no estaba
+disponible. El enlace nuevo abrió la ficha en los cuatro casos con sesión y también
+en los cuatro tras iniciar sesión con Intro. Un espacio desconocido devolvió 404
+sin mostrar el nombre en las cuatro pruebas. No se envió correo real.
+
+Los mensajes anteriores y los que ya estaban en cola conservan su dirección.
+Para esos mensajes, buscar al cliente en el directorio de la empresa correcta.
+Al revertir, dejar de emitir enlaces nuevos antes de retirar la ruta de lectura.
+
 ## Gestiones
 
 Saber qué sigue, para quién y cuándo. Convertir columnas en una lista por etapa con selector.
