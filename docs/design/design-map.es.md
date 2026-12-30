@@ -63,9 +63,18 @@ Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos 
 | Informes | `W/finance/reports` | Descargar CSV | Filtro, período, moneda y alcance de todas las páginas junto a la descarga. | Página con filtros |
 | Detalle de liquidación | `W/finance/settlements/$settlementId` | Ver documento de origen | Relacionar movimiento, documento y fecha efectiva. | Panel de comprobante |
 | Proveedores | `W/finance/suppliers/` | Nuevo proveedor | Buscar por nombre antes de crear otro registro. | Directorio + selector |
-| Facturas del proveedor · F06.2 | `W/finance/suppliers/$supplierId` | Abrir la factura por número de documento | El vencimiento, el saldo y el estado pueden coincidir. Mostrar el número completo cuando exista y conservar los tres datos aunque falte. | Enlace a la factura con texto ajustable |
-| Ficha del proveedor | `W/finance/suppliers/$supplierId` | Ver facturas | Mostrar contacto y documentos pendientes juntos. | Panel + relaciones |
+| Ficha del proveedor · F06.2 | `W/finance/suppliers/$supplierId` | Abrir la factura por número de documento | Mostrar contacto y facturas juntos. Conservar vencimiento, saldo y estado aunque falte el número. | Panel con enlaces de texto ajustable |
 | Alta de proveedor | `W/finance/suppliers/new` | Crear proveedor | Nombre primero. Conservar la factura de origen al volver. | Alta dentro del selector |
+
+### F06.2 · Elegir una factura desde la ficha del proveedor
+
+Prueba en Chrome con datos sintéticos, 30 de diciembre de 2026. La tarea del propietario era abrir OAK-124 entre cuatro facturas vencidas el 1 de febrero de 2020, cada una con saldo de 50.00 USD.
+
+- En `0683ee57` los cuatro enlaces tenían el mismo texto a 360 y 1280 px. Al abrir el primero apareció OAK-123 en ambas pruebas.
+- En `60e12d90` el número completo permitió abrir OAK-124 directamente con toque a 360 × 840 y con Intro a 1280 × 840. En la aplicación y en la plantilla de Finanzas, Atrás devolvió a la ficha y el directorio permitió abrir otro proveedor sin facturas.
+- La referencia de 200 caracteres ocupó varias líneas sin desbordar la página. La factura sin número mantuvo el vencimiento, el saldo y el estado. A 320 × 840 un miembro con acceso a proveedores sin permiso de lectura de facturas no vio los enlaces.
+
+La prueba comprueba el destino de los enlaces. Si faltan los números o se repiten, puede ser necesario consultar el detalle.
 
 ## Clientes
 
