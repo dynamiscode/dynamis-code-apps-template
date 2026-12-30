@@ -163,7 +163,12 @@ function Page() {
           <Button variant="outline" type="button" disabled={busy} onClick={() => void createSupplier()}>{t('Create and select','Crear y seleccionar')} «{query.trim()}»</Button>
         </div>}
         <label className="block">{t('Document number','Número de documento')}<Input name="documentNumber" maxLength={200} value={values.documentNumber} onChange={event => setValue('documentNumber', event.target.value)} /></label>
-        {duplicates.length > 0 && <p role="alert">{t('Possible duplicate','Posible duplicado')} {duplicates.map(bill => <Link key={bill.id} href={`${base}/${encodeURIComponent(bill.id)}`}>{bill.documentNumber} · {bill.effectiveOn} · {bill.amount} {bill.currency}</Link>)}</p>}
+        {duplicates.length > 0 && <p role="alert">
+          {t('Possible duplicate', 'Posible duplicado')}
+          {duplicates.map(bill => <a key={bill.id} className="flex min-h-11 items-center underline [overflow-wrap:anywhere]" href={`${base}/${encodeURIComponent(bill.id)}`} target="_blank" rel="noopener">
+            {bill.documentNumber} · {bill.effectiveOn} · {bill.amount} {bill.currency} {t('(new tab)', '(otra pestaña)')}
+          </a>)}
+        </p>}
         <div><label htmlFor="amount">{t('Amount', 'Importe')}</label><Input id="amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'payable-error' : undefined} value={values.amount} onChange={event => setValue('amount', event.target.value)} /></div>
         <div><label htmlFor="currency">{t('Currency', 'Moneda')}</label><select id="currency" name="currency" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.currency} onChange={event => setValue('currency', event.target.value)}><option value="">{t('Select currency', 'Selecciona moneda')}</option>{currencies.map(c => <option key={c.Code} value={c.Code}>{c.Code}</option>)}</select></div>
         <div><label htmlFor="categoryId">{t('Expense category', 'Categoría de gasto')}</label><select id="categoryId" name="categoryId" className={`min-h-10 w-full pointer-coarse:min-h-11 ${controlClass} ${focusRingClass}`} required aria-describedby={error ? 'payable-error' : undefined} value={values.categoryId} onChange={event => setValue('categoryId', event.target.value)}><option value="">{t('Select category', 'Selecciona categoría')}</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
