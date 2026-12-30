@@ -217,7 +217,10 @@ Apply rechecks authority, the affected member and the role graph in the
 write transaction. A changed snapshot, expired review or replay requires
 a fresh review. The service audits the change with the previous and resulting
 role sets. The existing full-replacement API keeps its original semantics.
-This internal operation has no browser or public API binding yet.
+Members and Roles share this review through the private UI. The public
+full-set operation remains separate. Concurrent writes that cannot be
+serialized require another review. Do not retry an unconfirmed change
+automatically. Inspect the current assignment first.
 
 ## Invitations and API tokens
 
