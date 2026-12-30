@@ -63,6 +63,7 @@ Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos 
 | Informes | `W/finance/reports` | Descargar CSV | Filtro, período, moneda y alcance de todas las páginas junto a la descarga. | Página con filtros |
 | Detalle de liquidación | `W/finance/settlements/$settlementId` | Ver documento de origen | Relacionar movimiento, documento y fecha efectiva. | Panel de comprobante |
 | Proveedores | `W/finance/suppliers/` | Nuevo proveedor | Buscar por nombre antes de crear otro registro. | Directorio + selector |
+| Facturas del proveedor · F06.2 | `W/finance/suppliers/$supplierId` | Abrir la factura por número de documento | El vencimiento, el saldo y el estado pueden coincidir. Mostrar el número completo cuando exista y conservar los tres datos aunque falte. | Enlace a la factura con texto ajustable |
 | Ficha del proveedor | `W/finance/suppliers/$supplierId` | Ver facturas | Mostrar contacto y documentos pendientes juntos. | Panel + relaciones |
 | Alta de proveedor | `W/finance/suppliers/new` | Crear proveedor | Nombre primero. Conservar la factura de origen al volver. | Alta dentro del selector |
 
