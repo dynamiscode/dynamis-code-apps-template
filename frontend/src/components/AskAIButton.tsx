@@ -41,7 +41,8 @@ export function AskAIButton({ reference, label, summary, className }: AskAIButto
       onClick={() => launcher.openWithReference(reference, label, summary)}
     >
       <Bot size={16} strokeWidth={2} aria-hidden="true" />
-      <span>{text}</span>
+      {reference.kind === 'list' && <span className="sm:hidden">{labels.askAI}</span>}
+      <span className={reference.kind === 'list' ? 'hidden sm:inline' : undefined}>{text}</span>
     </Button>
   )
 }

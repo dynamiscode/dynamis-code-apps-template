@@ -118,7 +118,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
       loadWorkspaceListColumns({ data: { workspaceId, list: listKey } }),
     ])
     if (result.status === 'signed-out' || columnsResult.status === 'signed-out') throwSignedOut({ returnTo })
-    const accounts = ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
+    const accounts = result.status !== 'denied' && ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
       ? defer(normalizeDeferredRedirect(loadReportAccounts(workspaceId, returnTo)))
       : defer(normalizeDeferredRedirect(Promise.resolve([] as ReportAccount[])))
     const locale = result.status === 'ok' ? result.data.locale : fallbackLocale
@@ -287,7 +287,9 @@ function ReportsPage() {
       {tabs.map(tab => <Link key={tab.key} href={tabHref(tab)} activeOptions={{ exact: true }} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</Link>)}
     </nav>
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
-    <form key={returnPath} method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
+    {result.status !== 'denied' && <details key={returnPath} open={!data || Boolean(exportMessage)}>
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">{t('Report filters', 'Filtros del informe')}</summary>
+      <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
       <input type="hidden" name="report" value={report} />
       {Object.entries(origin).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       <div className="flex flex-wrap items-end gap-3">
@@ -310,6 +312,7 @@ function ReportsPage() {
         <button className={buttonVariants()} type="submit">{t('Apply report filters', 'Aplicar filtros del informe')}</button>
       </div>
     </form>
+    </details>}
     {failureMessage && <p role="alert">{failureMessage}</p>}
     {data && <>
       <section aria-labelledby="report-scope-heading" className="space-y-2">

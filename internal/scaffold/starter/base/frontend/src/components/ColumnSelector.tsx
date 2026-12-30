@@ -1,3 +1,4 @@
+import { useListPanel } from './use-list-panel'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
@@ -120,6 +121,7 @@ export function ColumnSelector({
   const id = panelId ?? `column-selector-${generatedId.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRoot = useListPanel(open)
   const fixed = new Set(fixedKeys)
   const selectable = normalizeColumnPrefs(options.filter((option) => !fixed.has(option.key)), { visible, order })
   if (selectable.length === 0) return null
@@ -146,7 +148,7 @@ export function ColumnSelector({
   }
 
   return (
-    <div className={cn('relative inline-block', className)} onKeyDown={onKeyDown}>
+    <div ref={panelRoot} className={cn('relative inline-block', className)} onKeyDown={onKeyDown}>
       <Button
         ref={triggerRef}
         type="button"
@@ -165,7 +167,7 @@ export function ColumnSelector({
           id={id}
           role="region"
           aria-label={ariaLabel ?? labels.columns}
-          className="absolute left-0 z-30 mt-2 max-h-[75vh] w-72 max-w-[90vw] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-pop"
+          className="list-popover absolute left-0 z-30 max-h-[75vh] w-72 max-w-[90vw] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-pop"
         >
           {error ? <p role="alert" className="mb-2 text-sm text-destructive">{error}</p> : null}
           <ul className="flex flex-col gap-2">

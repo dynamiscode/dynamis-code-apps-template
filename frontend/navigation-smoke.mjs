@@ -66,6 +66,14 @@ for (const role of ['owner', 'member']) {
       if (role === 'member') {
         await page.getByRole('heading', { name: 'Engagements are not available' }).waitFor()
         assert.equal(await nav.count(), 0)
+        const errors = []
+        const onError = error => errors.push(error.message)
+        page.on('pageerror', onError)
+        await open('/finance/reports?report=payments')
+        await page.getByRole('alert').filter({ hasText: 'Access limited' }).waitFor()
+        assert.equal(await page.locator('select[name="accountId"]').count(), 0)
+        assert.deepEqual(errors, [])
+        page.off('pageerror', onError)
         continue
       }
       assert.equal(await nav.locator('a').count(), 3)
@@ -139,6 +147,13 @@ for (const role of ['owner', 'member']) {
       await page.getByRole('link', { name: 'Choose a client' }).click()
       await page.waitForURL(workspace + '/clients*')
       await open('/settings')
+      if (role === 'owner') {
+        await page.getByRole('searchbox', { name: 'Find a setting' }).fill('work item label')
+        await page.getByRole('link', { name: 'Terminology', exact: true }).click()
+        await page.locator('#terminology').waitFor()
+        assert.equal(new URL(page.url()).hash, '#terminology')
+        await open('/settings')
+      }
       await page.getByRole('button', { name: 'Search · Open command palette' }).click()
       const search = page.getByPlaceholder('Find a page, task or setting')
       await search.fill('Currencies')

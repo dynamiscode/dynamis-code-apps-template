@@ -353,7 +353,7 @@ export function StoryRows({
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-border [&>li:nth-child(odd)]:bg-muted">
           {activity.length > 0
-            ? activity.slice(0, 3).map((event, index) => {
+            ? activity.map((event, index) => {
                 const href = event.engagementId
                   ? `${base}/engagements/${event.engagementId}`
                   : event.clientId

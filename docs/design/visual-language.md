@@ -419,3 +419,16 @@ for search and the dialog. Selecting a shortcut never posts a payment.
 
 On narrow screens use the shared dialog sheet. Keep each action reachable
 by keyboard and give adjacent links independent tap targets.
+
+## Selection and filters in record lists
+
+Keep selection within the current workspace and list query. Changing page,
+sort or applied filters clears the selection. Opening detail alone should
+preserve it. Files may restore visible selections on an explicit history
+return for the same user and workspace. Keep eligibility and confirmation
+rules in the owning module.
+
+Anchor filters, column choices and saved views on the side with more vertical
+space and scroll long panels internally. Keep the mobile filter sheet.
+Check the last action at short
+viewport heights and verify Escape restores focus to the filter trigger.

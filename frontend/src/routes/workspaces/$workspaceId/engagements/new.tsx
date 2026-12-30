@@ -352,8 +352,12 @@ function EngagementForm({ workspaceIdNum, loaderData, params, panelTarget, searc
     const localMatches = createdClients.filter((client) => !needle || client.displayName.toLowerCase().includes(needle))
     return [...localMatches, ...serverClients]
       .filter((client, index, all) => all.findIndex((item) => item.id === client.id) === index)
-      .slice(0, 5)
-      .map((client) => ({ value: client.id, label: client.displayName }))
+      .map((client, _, matches) => ({
+        value: client.id,
+        label: matches.some(other => other.id !== client.id && other.displayName === client.displayName)
+          ? `${client.displayName} · #${client.id}`
+          : client.displayName,
+      }))
   }, [workspaceId, workspacePath, knownClients, createdClients])
 
   const stages = serverStages
@@ -514,7 +518,7 @@ function EngagementForm({ workspaceIdNum, loaderData, params, panelTarget, searc
                       placeholder={labels.chooseClient}
                       aria-label={labels.client}
                       aria-invalid={fieldErrors.client ? true : undefined}
-                      aria-describedby={fieldErrors.client ? 'engagement-client-error' : undefined}
+                      aria-describedby={fieldErrors.client ? 'engagement-client-hint engagement-client-error' : 'engagement-client-hint'}
                       triggerLabel={labels.searchClients}
                       clearLabel={labels.clearClient}
                       emptyMessage={clientQuery.trim() ? labels.noClientMatches : canCreateClient ? labels.noClients : labels.askForClient}
@@ -537,6 +541,9 @@ function EngagementForm({ workspaceIdNum, loaderData, params, panelTarget, searc
                   </>
                 )}
               </form.AppField>
+                <p id="engagement-client-hint" className="text-sm text-muted-foreground">
+                  {locale === 'es' ? 'Escribe un nombre para acotar los primeros 25 resultados.' : 'Showing up to 25 search results. Type a name to narrow the list.'}
+                </p>
               {fieldErrors.client ? <p id="engagement-client-error" className={formErrorClass}>{fieldErrors.client}</p> : null}
             </div>
 

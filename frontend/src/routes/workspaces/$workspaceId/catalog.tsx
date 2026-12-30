@@ -11,6 +11,7 @@ import { Button, buttonVariants } from '../../../components/ui/button'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { Input } from '../../../components/ui/input'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { usePageSelection } from '../../../lib/use-page-selection'
 import { entityAction } from '../../../lib/record-actions'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
@@ -648,7 +649,6 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const [addingPrice, setAddingPrice] = useState(false)
   const [editingPrices, setEditingPrices] = useState<Record<string, boolean>>({})
   const [confirmDeleteEntry, setConfirmDeleteEntry] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
   const [columns, setColumns] = useSyncedListColumns(routeWorkspaceId, 'items', loaderColumns)
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
@@ -699,6 +699,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
   const allEntries = context?.entries ?? []
 
   const [term, setTerm] = useState(search.q ?? '')
+  const [selectedIds, setSelectedIds] = usePageSelection([workspaceId, term, archiveStatus, search.sort, search.direction])
   const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
   const needle = normalize(term)
   const searchLabel = locale === 'es' ? 'Buscar por nombre, variante o moneda' : 'Search by name, variant or currency'
@@ -1192,7 +1193,7 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
           <div className="flex flex-wrap items-center gap-2">
             <input type="search" aria-label={searchLabel} placeholder={locale === 'es' ? 'Buscar en catálogo' : 'Search catalog'} value={term}
               className="min-h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3"
-              onChange={event => { setTerm(event.target.value); setSelectedIds({}) }} />
+              onChange={event => setTerm(event.target.value)} />
             {needle && <span role="status" className="text-sm tabular-nums">{visible.length} / {allEntries.length}</span>}
           <FilterPanel count={archiveStatus !== 'false' ? 1 : 0} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
             {filterOpen ? (
@@ -1325,14 +1326,12 @@ function CatalogContent({ routeWorkspaceId }: { routeWorkspaceId: number }) {
                     ]}
                   />}
                 </div>
-                <dl className="flex flex-col gap-1">
-                  {visibleColumns.map((option) => (
+                <dl className="grid grid-cols-label-value gap-x-3 gap-y-1">
+                  {visibleColumns.filter(option => option.key !== 'name').map((option) => (
                     <Fragment key={option.key}>
-                      <dt className="text-sm text-muted-foreground">{option.label}</dt>
-                      <dd>
-                        {option.key === 'name'
-                          ? entry.name
-                          : option.key === 'duration'
+                      <dt className="max-w-28 text-sm text-muted-foreground">{option.label}</dt>
+                      <dd className="min-w-0">
+                        {option.key === 'duration'
                             ? durationText(entry)
                             : option.key === 'prices'
                               ? (entry.prices.length === 0 ? labels.notSet : entry.prices.map((price) => (
