@@ -50,7 +50,7 @@ La prueba comprueba el destino de los enlaces. Si faltan los números o se repit
 | Resumen de dinero | `W/finance/` | Exportar a Excel | Saldos por moneda y flujos separados. Anticipar período y filas. | Resumen + desglose lateral |
 | Transacciones | `W/transactions` | Registrar movimiento | Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. | Lista + captura lateral |
 | Cuentas | `W/finance/accounts/` | Crear cuenta | Comparar saldo y moneda sin mezclar cuentas archivadas. | Lista + panel |
-| Detalle de cuenta | `W/finance/accounts/$accountId` | Registrar movimiento | Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. | Panel + historial |
+| Detalle de cuenta | `W/finance/accounts/$accountId` | Registrar movimiento | Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. Si falta un destino, permitir abrir Cuentas y actualizar las opciones sin reiniciar el borrador. | F12.1 · Chrome, propietario, 360 × 840 y 1280 × 840. En `0683ee57`, tras crear otra cuenta en USD, había que volver a abrir la transferencia e introducir de nuevo 25,00 y la fecha. Al actualizar se conservaron ambos datos en los dos tamaños. El foco volvió al selector sin elegir un destino ni confirmar la operación. |
 | Nueva cuenta | `W/finance/accounts/new` | Crear cuenta | Moneda y fecha de apertura junto al saldo inicial. | Panel guiado |
 | Tarjetas | `W/finance/cards/` | Añadir tarjeta | Comparar vencimiento y saldo pendiente sin mostrar el número completo. | Lista + panel |
 | Detalle de tarjeta | `W/finance/cards/$cardId` | Registrar compra | Distinguir compras, pagos y cierre del período. | Panel + extracto ampliable |

@@ -1,7 +1,7 @@
 import { sourceKindLabel } from '../../../../../lib/finance-source'
 import { ResponsiveRow, ResponsiveTable } from '../../../../../components/ResponsiveTable'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { saveFinanceAccount, loadFinanceDetail } from '../../../../../server/finance-accounts'
 import { loadMovementForm, previewMovement, saveMovement, type MovementDraft, type MovementFormContext, type MovementReview } from '../../../../../server/finance-movements'
@@ -38,22 +38,35 @@ function AccountPage() {
   const pageLocale = useLocale()
   const navigate = useNavigate()
   const router = useRouter()
-  const params = new URLSearchParams()
-  if (search.archived === '1') params.set('archived', '1')
-  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
-  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
-  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
-  const { account, movements, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
-  const es = locale === 'es'
-  const t = (en: string, spanish: string) => es ? spanish : en
-  const csrf = result.csrf ?? ''
-  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
-  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
+  const hash = useLocation({ select: (location) => location.hash })
   const [movementTrigger, setMovementTrigger] = useState<MovementTrigger | null>(null)
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
   const [panelKey, setPanelKey] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
+  const lastScrolledHash = useRef<string | null>(null)
+  const movements = result.status === 'ok' ? result.data.movements : []
+  useEffect(() => {
+    if (!hash) { lastScrolledHash.current = null; return }
+    if (lastScrolledHash.current === hash) return
+    let targetId: string
+    try { targetId = decodeURIComponent(window.location.hash.slice(1)) } catch { return }
+    const target = document.getElementById(targetId)
+    if (!target) return
+    lastScrolledHash.current = hash
+    target.scrollIntoView({ block: 'nearest' })
+  }, [hash, movements])
+  const params = new URLSearchParams()
+  if (search.archived === '1') params.set('archived', '1')
+  if ((search.page ?? 1) > 1) params.set('page', String(search.page))
+  const back = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts${params.toString() ? `?${params}` : ''}`
+  if (result.status !== 'ok') return <div><h1>{pageLocale === 'es' ? 'Cuenta no disponible' : 'Account unavailable'}</h1><p>{pageLocale === 'es' ? 'No puedes ver esta cuenta o no existe.' : 'You cannot view this account, or it does not exist.'}</p><a href={back}>{pageLocale === 'es' ? 'Volver a cuentas' : 'Back to accounts'}</a><ClosingReturn workspaceId={workspaceId} search={search} locale={pageLocale}/></div>
+  const { account, canUpdate, canRecord, canCorrect: canCorrectAllowed, canTransfer, canCorrectTransfer, locale } = result.data
+  const es = locale === 'es'
+  const t = (en: string, spanish: string) => es ? spanish : en
+  const csrf = result.csrf ?? ''
+  const accountPath = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(accountId)}`
+  const returnHref = `${accountPath}${params.toString() ? `?${params}` : ''}`
   const canCorrect = canCorrectAllowed && !refreshing
   const openMovement = (trigger: MovementTrigger) => { setMovementTrigger(trigger); setTransferTrigger(null); setPanelKey(previous => previous + 1) }
   const movementColumns = [
@@ -286,6 +299,26 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
     return () => { cancelled = true }
   }, [workspaceId, accountId, trigger.transferId, trigger.destinationAccountId, routeCsrf, returnHref])
   const payload = () => ({ workspaceId, accountId, csrf, transferId, destinationAccountId, amount: context?.correction ? '' : amount, effectiveOn, reason: context?.correction ? reason : '', operationKey })
+  const refreshAccounts = async () => {
+    if (busy || !context || context.correction || context.destinationAccounts.length) return
+    setError(null)
+    setBusy(true)
+    try {
+      const loaded = await loadTransferForm({ data: { workspaceId, accountId } })
+      if (loaded.status === 'signed-out') { goToLogin(returnHref); return }
+      if (loaded.status === 'error') { setError(loaded.message); return }
+      if (!loaded.context.destinationAccounts.length) {
+        setError('No matching accounts yet. Check the currency and try again.')
+        return
+      }
+      setContext(loaded.context)
+      setCsrf(loaded.csrf ?? routeCsrf)
+      setOperationKey(loaded.context.operationKey)
+      requestAnimationFrame(() => document.getElementById('transfer-destination')?.focus())
+    } catch {
+      setError('Could not refresh accounts. Try again.')
+    } finally { setBusy(false) }
+  }
   const reviewTransfer = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy || !context) return
@@ -333,11 +366,17 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
         <div><label htmlFor="transfer-reason">Reason</label><Input id="transfer-reason" name="reason" required aria-describedby={error ? 'transfer-error' : undefined} value={reason} onChange={event => setReason(event.target.value)} /></div>
       </> : <>
         <div><label htmlFor="transfer-destination">Destination account</label><select id="transfer-destination" name="destinationAccountId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'transfer-error' : undefined} value={destinationAccountId} onChange={event => setDestinationAccountId(event.target.value)}><option value="">Select an account</option>{context.destinationAccounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-        {context.destinationAccounts.length === 0 && <p>No other active account with the same currency is available.</p>}
+        {context.destinationAccounts.length === 0 && <div className="space-y-2">
+          <p>{'You need another active account in'} {context.source.currency}. {'Create one or ask an administrator, then refresh this list.'}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a className="inline-flex min-h-11 items-center underline" href={`/workspaces/${workspaceId}/finance/accounts`} target="_blank" rel="noopener noreferrer">{'Open accounts in a new tab'}</a>
+            <Button type="button" variant="outline" disabled={busy} aria-busy={busy} onClick={refreshAccounts}>{'Refresh accounts'}</Button>
+          </div>
+        </div>}
         <div><label htmlFor="transfer-amount">Amount ({context.source.currency})</label><Input id="transfer-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'transfer-error' : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></div>
         <div><label htmlFor="transfer-date">Date</label><Input id="transfer-date" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
       </>}
-      <Button type="submit" name="transferAction" value="review" disabled={busy} aria-busy={busy || undefined}>Review transfer</Button>
+      <Button type="submit" name="transferAction" value="review" disabled={busy || (!correction && !context.destinationAccounts.length)} aria-busy={busy || undefined}>Review transfer</Button>
     </form>}
   </section>
 }

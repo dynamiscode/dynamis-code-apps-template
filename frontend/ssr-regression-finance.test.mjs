@@ -1524,19 +1524,29 @@ for (const app of ['root', 'generated-finance']) {
       const [readerContext, reader] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        const create = async (name, amount) => {
-          await createAccount(page, origin, workspace, { name, amount, date: '2026-01-01' })
-          return page.url()
-        }
-        const sourceURL = await create('Transfer till', '100.00')
-        await create('Transfer bank', '0.00')
-
-        await go(page, sourceURL)
+        await createAccount(page, origin, workspace, { name: 'Transfer till', amount: '100.00', date: '2026-01-01' })
+        const sourceURL = page.url()
         await page.locator('button[name="transferAction"][value="start"]').focus()
         await page.keyboard.press('Enter')
-        await page.locator('select[name="destinationAccountId"]').selectOption({ label: 'Transfer bank' })
         await page.locator('input[name="amount"]').fill('25.00')
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
+        const refreshAccounts = page.getByRole('button', { name: 'Refresh accounts' })
+        await refreshAccounts.click()
+        await page.locator('#transfer-error').waitFor()
+        const [accounts] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('link', { name: 'Open accounts in a new tab' }).click(),
+        ])
+        await accounts.getByRole('link', { name: 'Create account', exact: true }).first().waitFor()
+        await createAccount(accounts, origin, workspace, { name: 'Transfer bank', amount: '0.00', date: '2026-01-01' })
+        await accounts.close()
+        await refreshAccounts.click()
+        await wait(page, `document.activeElement?.id === 'transfer-destination'`, 'destination did not regain focus')
+        const destination = page.locator('#transfer-destination')
+        assert.equal(await destination.inputValue(), '')
+        assert.equal(await page.locator('#transfer-amount').inputValue(), '25.00')
+        assert.equal(await page.locator('#transfer-date').inputValue(), '2026-01-02')
+        await destination.selectOption({ label: 'Transfer bank' })
         await page.locator('button[name="transferAction"][value="review"]').click()
         await wait(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
         let writes = 0
