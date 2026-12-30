@@ -2698,7 +2698,7 @@ for (const app of ['root', 'generated-finance']) {
             page.getByRole('link', { name: /Check this client’s receivables/ }).press('Enter'),
           ])
           await lookup.locator('strong:visible').filter({ hasText: '12.34' }).first().waitFor()
-          assert.equal(new URL(lookup.url()).searchParams.get('clientId'), String(client))
+          assert.equal(await lookup.locator('input[name="clientId"]').inputValue(), String(client))
           assert.equal(new URL(lookup.url()).searchParams.get('asOf'), '2026-01-01')
           await lookup.close()
           assert.ok(await retry.isVisible())
