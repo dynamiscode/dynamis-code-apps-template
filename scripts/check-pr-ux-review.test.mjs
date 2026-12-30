@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,24 @@ const reviewed = `## Browser UX review
 - Actions and outcomes: Recorded a transaction and saw it in history.
 ## Safety and scope
 `;
+
+test("Hunt v2 requires a distinct transformation alongside browser review", () => {
+  const marker = "<!-- ux-transformation-hunt:v2 -->";
+  const example = readFileSync(new URL("../docs/design/review.md", import.meta.url), "utf8")
+    .split("```markdown\n")[1].split("```")[0];
+  assert.ok(example.startsWith(marker));
+  const body = example + reviewed;
+  assert.equal(check(body), null);
+  assert.equal(check(marker.replace("v2", "v1") + "\n" + reviewed), null);
+  assert.match(check(marker + "\n" + reviewed), /exactly one/);
+  assert.match(check(body + example), /exactly one/);
+  assert.match(check(body.replace("L4", "L3")), /level L4/);
+  assert.match(check(body.replace("L4", "L5\n- Level: L6")), /Duplicate transformation/);
+  assert.match(check(body.replace(/- Independent review:.*/, "- Independent review: TBD")), /Missing transformation/);
+  assert.match(check(body.replace("https:", "http:")), /HTTPS link/);
+  assert.match(check(body.replace(/model:.*/g, "model: same")), /models must differ/);
+  assert.match(check(body.replace("reviewed", "blocked")), /blocked reviews/);
+});
 
 test("accepts a complete review or an explained non-visual exemption", () => {
   assert.equal(check(reviewed), null);
