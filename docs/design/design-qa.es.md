@@ -58,8 +58,13 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 - Revisión. Solo estado vacío.
 - Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
 - Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
-- E01.2 · Desde la segunda página de Acciones pendientes, el propietario abrió la gestión 21 y avanzó a la segunda página de actividad. Con 51 entradas, el enlace para volver a la cola filtrada desapareció en las cuatro pruebas en `0683ee57`. En `d8bf85ac` se recuperaron los filtros y la página en las cuatro pruebas de Chrome (360×840 con toque simulado y 1280×840 con teclado, aplicación y plantilla). Impacto alto, frecuencia desconocida.
-- E01.2 · Falta comprobar la paginación de archivos del acuerdo junto con la actividad. La aplicación no mostró el enlace a la segunda página con 101 archivos de prueba. No se verificó la conservación de cambios sin guardar.
+
+## E01.2 · Consultar la actividad sin perder la cola
+
+- El propietario abrió la gestión 21 desde la segunda página de la cola filtrada por día, responsable y categoría. Avanzó hasta la entrada 51 de actividad. En `0683ee57` desapareció el enlace de vuelta en las cuatro pruebas. En `3d82b510` volvió a la página y los filtros originales en las cuatro. Chrome con datos sintéticos, 360 × 840 con toque simulado y 1280 × 840 con teclado, aplicación y plantilla completa. Impacto alto, frecuencia desconocida.
+- El enlace de vuelta recibió foco visible y la página no se desbordó. La tercera página, vacía, conservó el destino. Al retroceder desde la segunda página con una dirección externa como destino, el enlace Anterior descartó esa dirección y conservó el filtro de la lista en el enlace del cliente.
+- Un miembro con lectura de clientes sin acceso a gestiones abrió la segunda página de actividad. No vio datos de la gestión. La aplicación ofreció volver al inicio y la plantilla ofreció volver a la cola. Queda por comprobar si ese miembro puede usar la cola.
+- No se modificó el selector de archivos del acuerdo. Con 101 archivos disponibles, la aplicación no mostró la segunda página porque la vista activa deshabilita el selector. Probar por separado el acceso autorizado a archivos. No se evaluó la conservación de cambios sin guardar.
 
 ## F05.1 · Consultar Clientes con un gasto a medio registrar
 
