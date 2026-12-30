@@ -146,11 +146,13 @@ function WeekDraft({ resource, timeZone, canRead, disabled, labels, es, save, re
       <form.AppForm>
         <Button type="button" variant="secondary" className="min-h-11 w-fit" aria-controls={id} aria-expanded={expanded}
           disabled={busy} onClick={() => setExpanded(!expanded)}>
-          {expanded ? (es ? 'Ocultar horario' : 'Hide editor') : (es ? 'Retomar horario' : 'Resume editing hours')}
+          {blocked ? (expanded ? (es ? 'Ocultar borrador' : 'Hide draft') : (es ? 'Ver borrador' : 'Show draft'))
+            : expanded ? (es ? 'Ocultar horario' : 'Hide editor') : (es ? 'Retomar horario' : 'Resume editing hours')}
         </Button>
         <div id={id} hidden={!expanded}>
           <h3 ref={heading} tabIndex={-1} className="font-semibold break-words">
-            {review ? (es ? 'Revisar semana' : 'Review week') : labels.editHours} · {resource.name} · {expected.timeZone}
+            {blocked ? (es ? 'Borrador de solo lectura' : 'Read-only draft')
+              : review ? (es ? 'Revisar semana' : 'Review week') : labels.editHours} · {resource.name} · {expected.timeZone}
           </h3>
           {!canRead && <p className="my-2 font-medium">{es
             ? 'No puedes ver el horario actual. Guardar reemplaza toda la semana, incluso los horarios que no ves.'
@@ -217,7 +219,7 @@ function WeekDraft({ resource, timeZone, canRead, disabled, labels, es, save, re
                 : !hours.length ? (es ? 'Cerrar todos los días' : 'Close all days')
                 : canRead ? (es ? 'Guardar semana' : 'Save week') : (es ? 'Reemplazar semana oculta' : 'Replace hidden week')}
             </form.SubmitButton>}
-            {review && <Button type="button" disabled={busy} variant="outline" className="min-h-11" onClick={() => showReview(false)}>
+            {review && !blocked && <Button type="button" disabled={busy} variant="outline" className="min-h-11" onClick={() => showReview(false)}>
               {es ? 'Volver a editar' : 'Back to editing'}
             </Button>}
             {blocked && <Button type="button" disabled={busy} variant="outline" className="min-h-11"
@@ -225,11 +227,15 @@ function WeekDraft({ resource, timeZone, canRead, disabled, labels, es, save, re
                 setPending(true)
                 try {
                   await refresh()
-                  fail(es ? 'Comprueba el horario del recurso. Descarta el borrador para empezar de nuevo.' : 'Check the resource hours. Discard this draft to start again.')
+                  if (canRead) {
+                    fail(es ? 'Compara el horario actual con el borrador. Descarta el borrador para empezar de nuevo.' : 'Compare the current hours with this draft. Discard the draft to start again.')
+                  } else {
+                    fail(es ? 'No puedes ver el horario actual. Pide a alguien con acceso que lo compruebe antes de volver a intentarlo.' : 'You cannot see current hours. Ask someone with access to verify before trying again.')
+                  }
                 } catch { fail(labels.failure) }
                 finally { setPending(false) }
               }}>
-              {es ? 'Actualizar horario' : 'Check current hours'}
+              {canRead ? (es ? 'Actualizar horario' : 'Check current hours') : (es ? 'Comprobar acceso' : 'Check access')}
             </Button>}
             <Button type="button" variant="ghost" disabled={busy} className="min-h-11" onClick={() => close(false)}>
               {es ? 'Descartar borrador' : 'Discard draft'}
