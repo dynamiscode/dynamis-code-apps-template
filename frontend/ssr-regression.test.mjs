@@ -525,6 +525,38 @@ async function waitForInteractiveShell(page) {
   await shortcuts.waitFor({ state: 'hidden' })
 }
 
+for (const app of ['root', 'generated']) {
+  test(`SSR closing a conversation restores its filtered history and title focus (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const db = new DatabaseSync(file)
+      try {
+        const stamp = new Date().toISOString()
+        db.prepare(`INSERT INTO ai_conversations(workspace_id, author_user_id, title, mode, model, reasoning_level, created_at, updated_at, last_activity_at)
+          SELECT ?, id, 'Orchid plan', 'require_approval', '', '', ?, ?, ? FROM users WHERE email = ?`).run(workspace, stamp, stamp, stamp, owner)
+      } finally {
+        db.close()
+      }
+      const [context, page] = await contextPage(360, 840)
+      try {
+        await signIn(page, origin)
+        const history = `${origin}/workspaces/${workspace}/conversations?q=Orchid`
+        await page.goto(history)
+        await waitForInteractiveShell(page)
+        const title = page.getByRole('link', { name: 'Orchid plan', exact: true })
+        await title.press('Enter')
+        await page.getByRole('button', { name: 'Close assistant' }).press('Escape')
+        await page.waitForURL(history)
+        await page.waitForFunction(() => document.activeElement?.matches('th, td') && document.activeElement.textContent.includes('Orchid plan'))
+        await page.keyboard.press('Tab')
+        assert.equal(await title.evaluate(link => link === document.activeElement), true)
+      } finally {
+        await context.close()
+      }
+    }, false, { capabilities: 'Core,Identity,AI' })
+  })
+}
+
 async function waitForPasswordToggle(page, id = 'password') {
   const toggle = async () => {
     try {
