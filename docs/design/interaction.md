@@ -228,7 +228,7 @@ Use **guided steps** inside the chosen surface when one answer changes the next 
 | Money | Ledger, commitments, balances | Receipts in panels, allocation and transfers guided with impact | Reconciliation and reporting |
 | Clients | Directory and client record | Create in panel, edit individual contact fields inline | Long relationship history |
 | Engagements | Board or queue | Create in panel, change stage from record | Cross-stage workload planning |
-| Review | Prioritized queue | Inspect evidence in panel, guide resolution | Compare conflicting documents |
+| Review | Prioritized queue | Inspect evidence in a panel and guide resolution. Name the authorized client beside the reason in both queues and through confirmation so repeated reasons do not require a profile lookup. | Compare conflicting documents |
 | Files | File list | Preview, history and restore action at file | Full document comparison |
 | Conversations | Thread | Rename inline, contextual composer, confirm destructive deletion | Long thread with accessible URL |
 | Home and notifications | Prioritized activity | Mark read inline, open source with return | Notification history |
