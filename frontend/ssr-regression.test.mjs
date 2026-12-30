@@ -838,6 +838,49 @@ test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async 
   })
 })
 
+test('SSR member invitation retains submit during email validation', async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const [context, page] = await contextPage(360, 840)
+    const release = Promise.withResolvers()
+    const database = new DatabaseSync(db)
+    try {
+      await signIn(page, origin)
+      await page.goto(`${origin}/workspaces/${workspace}/settings/invitations`)
+      await waitForInteractiveShell(page)
+      const form = page.locator('form:has(#invite-email)')
+      const email = form.locator('#invite-email')
+      const target = 'workshop@example.invalid'
+      const count = database.prepare('SELECT count(*) AS n FROM invitations WHERE workspace_id=? AND email=?')
+      await form.getByRole('checkbox').first().click()
+      await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      })
+      const checking = page.waitForRequest(request => request.method() === 'POST')
+      await email.fill(target)
+      await checking
+      await form.locator('button[type="submit"]').click()
+      assert.ok(await email.isDisabled())
+      assert.equal(count.get(workspace, target).n, 0)
+      await form.evaluate(element => element.requestSubmit())
+      release.resolve()
+      await wait(page, `document.querySelector('#invite-email')?.value === ''`, 'invitation did not clear after confirmation', 15000)
+      assert.equal(count.get(workspace, target).n, 1)
+      await form.getByRole('checkbox').first().click()
+      await email.fill(target)
+      await email.press('Enter')
+      await page.locator('#invite-email-error').waitFor()
+      assert.equal(await email.inputValue(), target)
+      assert.equal(count.get(workspace, target).n, 1)
+    } finally {
+      release.resolve()
+      database.close()
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR invitation denial preserves workspace access', async () => {
   await appFixture('root', false, async (origin, db) => {
     const workspace = run(seedBinary, [db, 'workspace']).trim()
