@@ -209,7 +209,7 @@ Comprobar quién puede hacer cada cosa. Ver cambios de permisos antes de guardar
 | Entrada | Ruta | Acción propuesta | Criterio de lectura o interacción | Interacción propuesta |
 |---|---|---|---| --- |
 | Miembros | `W/settings/members` | Invitar persona | Buscar por correo y abrir permisos desde cada persona. | Lista + invitación lateral |
-| Invitaciones | `W/settings/invitations` | Invitar persona | Correo, rol y estado. Evitar duplicar invitaciones pendientes. | Panel + revisión de acceso |
+| Invitaciones | `W/settings/invitations` | Invitar persona | Conservar el destinatario y los permisos mientras se valida el correo. Evitar duplicar invitaciones pendientes. | I01.1 · Chrome, propietario con un rol seleccionado para la persona invitada. En `0683ee57`, desde Miembros a 360 px el primer toque durante la consulta no creó la invitación. Desde el enlace directo a 1280 px, Intro sí funcionó. Tras el ajuste, ambas rutas crearon una sola invitación al primer intento. Al repetir el correo se mantuvieron el rol y el destinatario y se indicó cómo reenviar o revocar. |
 | Roles | `W/settings/roles` | Crear rol | Comparar alcance y cantidad de personas afectadas. | Lista + panel |
 | Permisos del rol | `W/settings/roles/$roleId` | Revisar cambios | Agrupar por tarea y mostrar diferencias antes de guardar. | Página de matriz |
 | Transferir propiedad | `W/settings/ownership` | Revisar transferencia | Identificar al sucesor y explicar cuándo cambian los permisos. | Flujo dedicado con verificación |
