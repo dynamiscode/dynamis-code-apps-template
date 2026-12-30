@@ -103,6 +103,9 @@ paths pending.
 - Use one page title. Give each group a distinct purpose. Keep return
   links reachable by keyboard and restore focus to the initiating action.
   Test both the main app and the smallest starter that supports the route.
+- When paging one section of a record, retain the other sections' page
+  numbers and the validated return path. Test the second page of a record
+  opened from the second page of a filtered list.
 
 ## Actions in compact lists
 
