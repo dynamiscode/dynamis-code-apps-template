@@ -66,6 +66,19 @@ Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos 
 | Ficha del proveedor | `W/finance/suppliers/$supplierId` | Ver facturas | Mostrar contacto y documentos pendientes juntos. | Panel + relaciones |
 | Alta de proveedor | `W/finance/suppliers/new` | Crear proveedor | Nombre primero. Conservar la factura de origen al volver. | Alta dentro del selector |
 
+### F06.1 · Comparar una factura sin perder el borrador
+
+La alerta muestra número, fecha, importe y moneda. Abrir el detalle en otra pestaña permite consultar pagos e historial sin abandonar la factura nueva. El borrador sigue en la pestaña original y se pierde al recargarla o cerrarla.
+
+Prueba con Chrome y SQLite en la aplicación y en el proyecto generado con Finanzas. Datos sintéticos. No se midió la frecuencia ni se hicieron pruebas con usuarios.
+
+| Estado y acción | Resultado observado |
+|---|---|
+| Inicio | El formulario vacío no mostró coincidencias. Al elegir Oak supplier y escribir `oak-123`, apareció la factura OAK-123 de 50,00 USD. |
+| Comparación como propietario · 360 × 812 táctil y 1280 × 812 con Intro | Se completaron nueve campos, incluido un importe nuevo de 82,50 USD. En `0683ee57`, abrir el detalle y volver borró los nueve valores en los cuatro recorridos. Se mantuvo el filtro de pagadas. |
+| Regreso · `18bcb4c9` | Al cerrar la pestaña de detalle se conservaron los nueve valores, el filtro y el foco en el enlace en los cuatro recorridos. Tab llevó al importe. No hubo solicitudes POST ni cambios en el número de facturas, operaciones o revisiones. |
+| Acceso revocado · 320 × 812, español y texto al 200 % | En ambos proyectos, un miembro escribió un número de 200 caracteres sin desbordamiento horizontal. Tras perder el permiso de lectura, la pestaña nueva indicó «Factura no disponible» sin mostrar el número. El borrador permaneció en la pestaña original. |
+
 ## Clientes
 
 Encontrar la persona correcta y retomar el contacto. Mantener el nombre al abrir acciones y conservar la búsqueda al volver.
