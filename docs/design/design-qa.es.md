@@ -122,7 +122,8 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Nueva gestión · `W/engagements/new` | Carga y ancho | Crear gestión · Cliente, etapa inicial y responsable antes de datos adicionales. |
 | Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
 | Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
-| Resolver caso · `W/review-cases/$caseId_/resolve` | Pendiente | Confirmar resolución · Previsualizar consecuencias y pedir motivo antes de confirmar. |
+| Resolver caso · `W/review-cases/$caseId_/resolve` | R01.3 · Prioridad alta, frecuencia desconocida. Propietario, Chrome a 360×880 con toque simulado y 1280×880 con teclado. | Al caducar la sesión al elegir Resolver, volver al caso permitió recuperar la cola con fecha, responsable, categoría y página en 0 de 4 pruebas en `0683ee57` y 4 de 4 en `4d6101ea` entre aplicación y plantilla. Se conservó la página solicitada en la URL. |
+| R01.3 · Confirmación | Aplicación, prueba de navegador | Una nota en blanco produjo un aviso y conservó el texto. Tras corregirla y confirmar la resolución, el detalle mostró la nota y mantuvo los enlaces a la cola y a la entrada de origen. |
 | Nuevo caso · `W/review-cases/new` | Pendiente | Crear caso · Mantener vinculado el registro que originó la revisión. |
 | Archivos · `W/files/` | Carga y ancho | Cargar archivo · Buscar por nombre y comparar tipo, fecha y tamaño. |
 | Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
