@@ -1,14 +1,31 @@
 # QA del lenguaje de diseño
 
-## Seguimiento de recorridos · 2026-12-29
+## Seguimiento de recorridos · 2026-12-30
 
 Esta lista complementa el inventario histórico. El orden refleja el impacto, la evidencia y la posibilidad de intervenir sin interferir con otros cambios. No hay datos de frecuencia de uso.
 
 | Prioridad e ID | Tarea y alcance | Estado, riesgo y siguiente prueba |
 | --- | --- | --- |
-| 1 · N04.1 | Marcar una notificación como leída en `/notifications`. El destinatario entra desde Cuenta o por enlace directo y vuelve a la lista filtrada. | Fallo reproducido en la aplicación y en el proyecto generado con Core e Identity. Impacto alto por confirmación falsa. Corrección local verificada, de esfuerzo y riesgo bajos. Se puede revertir el código. La lectura sigue sin opción de deshacer. Comprobar la recuperación sin instrucciones con personas que usan teclado y móvil. |
-| 2 · F05.1 | Retomar un gasto tras cerrar el formulario de Transacciones y visitar Clientes. | Hipótesis de pérdida de datos sin enviar. Impacto alto, esfuerzo y riesgo medios. Coordinar con el trabajo de listas en curso. Probar Cerrar, cambiar de módulo y volver con Atrás antes de decidir si hace falta un aviso de salida. |
-| 3 · N04.2 | Volver de un cliente a una bandeja con varias páginas cargadas. | Sin verificar. Impacto medio, esfuerzo y riesgo por estimar. Usar dos avisos de admisión parecidos, volver tras un cambio de permisos y comprobar filtro, posición y foco. Mantener la paginación de la aplicación y la del proyecto generado. |
+| 1 · N04.2 | Abrir un cliente desde la segunda página de avisos sin leer y volver con Atrás. | Impacto alto, riesgo medio. Se comprobó la vuelta en ambos proyectos. Repetir con un aviso que cambie de página mientras se consulta el cliente. |
+| 2 · N04.3 | Abrir el mismo cliente desde el correo de admisión como propietario o administrador. | Impacto alto, riesgo medio. El enlace corto dio «Page not found» al propietario. Hace falta resolver el espacio con la sesión autenticada sin publicar su clave interna en el correo. |
+| 3 · F05.1 | Retomar un gasto después de consultar Clientes. | [Integrado en 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852). Probar si se descubre cómo retomar el borrador. |
+| 4 · N04.1 | Recuperarse de un error al marcar un aviso como leído. | [Integrado en 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Probar la recuperación sin instrucciones con teclado y móvil. |
+
+### N04.2 · De la bandeja al cliente
+
+En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), Chrome a 360 × 880 y 1280 × 880, con movimiento reducido. Se insertaron 40 avisos sintéticos para un miembro con permiso de lectura de clientes. La admisión real avisa a propietarios y administradores. Esta prueba aísla la navegación y permite retirar el permiso.
+
+- En `/notifications?filter=unread&page=2`, se activó «Ver cliente» en el aviso 33 con un toque o con Intro. La aplicación mostró «Page not found» en ambos tamaños. Las capturas del proyecto generado aún mostraban la bandeja al comprobar el destino.
+- En la aplicación, abrir directamente `/workspaces/1/clients/hdsy` mostró a Ada River en ambos tamaños. El enlace original usaba `njuz` en lugar de `1`.
+- La [corrección local](https://github.com/dynamiscode/dynamis-code-apps-template/commit/16be31de636ed55ae9e89cf77e61ba8dd6a8b9a0) usa el espacio numérico de la API al crear el enlace. Se conserva la clave del cliente. Cambiar el aviso almacenado impediría que el servicio comprobara su visibilidad. Una redirección general afectaría otras rutas.
+
+#### Resultado de la prueba de navegación
+
+- En la [prueba de regresión](https://github.com/dynamiscode/dynamis-code-apps-template/blob/703211df59da087c994a1b41911a4389c1774575/frontend/ssr-regression.test.mjs#L483-L518), un propietario abrió el aviso 33 con Intro y volvió con Atrás en ambos proyectos. El enlace quedó visible y enfocado. Tab llevó a «Marcar como leído» en la misma fila. Los 40 avisos siguieron sin leer.
+- Con el miembro de prueba, un toque o Intro abrió a Ada River en las cuatro combinaciones de proyecto y ancho. Atrás conservó la segunda página y el filtro. Antes de restaurar el foco, Tab desplazaba la bandeja al principio en la aplicación. El proyecto generado ahora usa la restauración de desplazamiento del enrutador, igual que la aplicación.
+- Al retirar el permiso durante la consulta, el proyecto generado llegó a mostrar 20 enlaces antes de recibir la respuesta. Vaciar la caché no bastó. Al comprobar el acceso antes de montar la bandeja, el observador del DOM registró cero enlaces en ambas versiones y los dos anchos. El foco volvió a «No leídas». La bandeja siguió vacía al recargar.
+- Abrir directamente el cliente sin permiso mostró «Client not found.» en la aplicación y «Workspace not available» en el proyecto generado. Ninguna pantalla mostró el nombre de la persona. Al restablecer el permiso, un título largo en español se ajustó al ancho disponible en las cuatro pruebas.
+- Chrome informó de una diferencia de hidratación al entrar directamente en la bandeja con datos. El recorrido funcionó tras la hidratación. Falta aislar la causa. No se probaron un lector de pantalla, dispositivos físicos ni la comprensión de los enlaces con participantes.
 
 ### N04.1 · Recuperación de una lectura
 
@@ -61,14 +78,14 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 
 ## F05.1 · Consultar Clientes con un gasto a medio registrar
 
-Prioridad alta por pérdida reproducida de trabajo. Esta prueba sustituye la hipótesis F05.1 del [seguimiento de recorridos en la propuesta 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Tiene prioridad sobre N04.2, donde aún falta comprobar si se pierde la posición. No hay datos de frecuencia.
+La pérdida de trabajo se reprodujo antes de integrar la corrección. No hay datos de frecuencia.
 
 - **Antes.** En [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit/395dae2bcd99dde2568b6554ea377f1c5a1d051c), el propietario abrió un gasto, escribió una descripción, 42.35 y una nota, cerró con Escape, abrió Clientes desde la paleta y volvió con Atrás. Perdió los tres valores en cuatro recorridos, sin movimientos registrados. Chrome 159.0.8154.113, SQLite de prueba, 360 × 880 con tacto simulado y 1280 × 880 con ratón y teclado, movimiento reducido. Se probaron la aplicación y el proyecto generado con Transacciones.
 - **Prototipos.** Quedarse conservó los tres valores, pero interrumpió la consulta. Abrir Clientes en otra pestaña permitió consultar y retomar los tres valores en ambos tamaños. Supone cambiar de pestaña. Guardar automáticamente ampliaría la retención de datos financieros sin enviar.
 - **[Implementación y prueba](https://github.com/dynamiscode/dynamis-code-apps-template/blob/030ef43a4659b19f0758f709511653e7350d8c2e/frontend/ssr-regression-finance.test.mjs#L3095-L3160).** Al salir dentro de la aplicación, se puede conservar o descartar el borrador. El acceso directo a Clientes del mismo espacio permite consultar en otra pestaña con permiso de lectura. El aviso del navegador sigue cubriendo la recarga cuando el navegador lo permite. No se guarda el borrador al recargar. Se conserva el mecanismo de comprobación de solicitudes enviadas.
 - **Después.** En [49baa65e](https://github.com/dynamiscode/dynamis-code-apps-template/blob/49baa65e47f980072903e78223864bf95bfdfd2b/frontend/ssr-regression-finance.test.mjs#L3095-L3162), con los mismos perfiles de pantalla y datos, se recuperaron los tres valores y la dirección del gasto en los cuatro recorridos. La primera pestaña de Clientes recibió un 503 simulado. Al cerrarla y repetir la consulta, el borrador seguía en la pestaña original. Al descartar y volver con Atrás, la lista seguía vacía, sin borrador ni movimientos registrados.
 - **Teclado y permisos.** El foco inicial quedó en Quedarme aquí. Antes de la corrección, Escape dejaba el foco en la página o en Configuración de movimientos. Ahora vuelve a Retomar borrador. A 320 × 880 con el tamaño raíz al 200 %, el aviso en español permitió retomar sin conexión una descripción larga. En ambas versiones, la paleta no ofreció Clientes al miembro con permiso para registrar movimientos pero sin lectura de clientes.
-- **Pendiente en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Esfuerzo y riesgo medios. Se puede revertir el código sin migrar datos. Probar la revocación del permiso con el aviso ya abierto. No se ha medido la facilidad de descubrimiento con participantes.
+- **Integrado en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Se puede revertir el código sin migrar datos. No se ha medido la facilidad de descubrimiento con participantes.
 
 ## Cobertura por pantalla
 
@@ -79,7 +96,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
 | Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
-| Transacciones · `W/transactions` | Carga y ancho. F05.1 verificado en PR 852, sin integrar | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
+| Transacciones · `W/transactions` | F05.1 integrado en PR 852 | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
 | Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |
 | Detalle de cuenta · `W/finance/accounts/$accountId` | Carga y ancho | Registrar movimiento · Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. |
 | Nueva cuenta · `W/finance/accounts/new` | Carga y ancho | Crear cuenta · Moneda y fecha de apertura junto al saldo inicial. |

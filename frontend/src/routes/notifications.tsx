@@ -75,18 +75,23 @@ export const Route = createFileRoute('/notifications')({
   validateSearch: notificationsSearchSchema,
 
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  loader: async ({ deps, context }) => {
-    // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
-    // the first page (the SSR ?page=N page, 1 by default) so SSR
-    // render is unchanged and the suspense read in the component resolves
-    // synchronously at commit; later pages append client-side only.
-    // Signed-out first page still redirects here (never reaches the
-    // component); a failed load propagates to the error boundary as before.
-    const result = await context.queryClient.infiniteQuery(
-      notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
-    )
-    if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
-    return result
+  // Recheck visibility before restoring a cached inbox on Back.
+  staleTime: 0,
+  loader: {
+    staleReloadMode: 'blocking',
+    handler: async ({ deps, context }) => {
+      // QUERY-10/11/17 + ADR0028: mandatory awaited infiniteQuery prefetch of
+      // the first page (the SSR ?page=N page, 1 by default) so SSR
+      // render is unchanged and the suspense read in the component resolves
+      // synchronously at commit; later pages append client-side only.
+      // Signed-out first page still redirects here (never reaches the
+      // component); a failed load propagates to the error boundary as before.
+      const result = await context.queryClient.infiniteQuery(
+        notificationsInfiniteOptions({ filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE }),
+      )
+      if (result.pages[0]?.status === 'signed-out') throwSignedOut({ returnTo: '/notifications' })
+      return result
+    },
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
   pendingComponent: RoutePending,
@@ -199,6 +204,13 @@ function NotificationsPage() {
   }, [search.filter, search.page])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  useEffect(() => {
+    const origin = history.state?.notificationOrigin
+    if (!origin?.key || origin.key !== history.state.__TSR_key) return
+    const link = document.getElementById(`notification-client-${origin.id}`)
+    if (link) link.focus({ preventScroll: true })
+    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
+  }, [search.filter, search.page])
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
   // to one invalidateQueries; a single event refreshes after <=500ms. The hook
   // cancels/aborts a pending trailing run on unmount.
@@ -287,6 +299,7 @@ function NotificationsPage() {
           {filters.map((item) => (
             <Link
               key={item.value}
+              id={`notification-filter-${item.value}`}
               to="/notifications"
               activeOptions={{ exact: true, includeSearch: true }}
               search={{ filter: item.value, page: 1 }}
@@ -331,7 +344,17 @@ function NotificationsPage() {
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
                     <p className="mt-2">
-                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
+                      {/* Intake stores a short workspace ID. Browser routes use the numeric workspace ID. */}
+                      <Link
+                        id={`notification-client-${notification.id}`}
+                        onClick={(event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id }
+                          history.replaceState({ ...history.state, notificationOrigin }, '')
+                        }}
+                        to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                      >{labels.viewClient}</Link>
                     </p>
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>

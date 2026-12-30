@@ -480,6 +480,43 @@ async function openSavedViews(page, trigger, ready = '#list-view-panel', timeout
 }
 
 for (const app of ['root', 'generated-full']) {
+  test(`SSR intake notification returns to the opened row ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const db = new DatabaseSync(file)
+      const [context, page] = await contextPage(360, 880)
+      try {
+        const { workspace_id: workspace, user_id: user } = db.prepare("SELECT workspace_id, user_id FROM workspace_members WHERE role='owner'").get()
+        const now = new Date().toISOString()
+        const client = db.prepare("INSERT INTO clients(workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Ada River', 1, ?, ?)").run(workspace, user, now, now).lastInsertRowid
+        const body = `/workspaces/${encodeKey('workspace', workspace)}/clients/${encodeKey('client', client)}`
+        const insert = db.prepare("INSERT INTO notifications(user_id, workspace_id, notification_type, title, body, created_at) VALUES (?, ?, 'public_intake', ?, ?, ?)")
+        for (let i = 1; i <= 40; i++) insert.run(user, workspace, `Intake ${i}`, body, new Date(Date.now() - i * 1000).toISOString())
+        await signIn(page, origin)
+        const inbox = origin + '/notifications?filter=unread&page=2'
+        await page.goto(inbox)
+        await waitForInteractiveShell(page)
+        const row = page.getByRole('listitem').filter({ hasText: 'Intake 33' })
+        const link = row.getByRole('link', { name: 'View client' })
+        await link.evaluate(element => element.scrollIntoView({ block: 'center' }))
+        await link.press('Enter')
+        await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
+        await page.goBack()
+        await link.and(page.locator(':focus')).waitFor()
+        assert.equal(page.url(), inbox)
+        await page.waitForFunction(() => {
+          const rect = document.activeElement.getBoundingClientRect()
+          return rect.top >= 0 && rect.bottom <= innerHeight
+        })
+        await page.keyboard.press('Tab')
+        await row.locator('button:focus').waitFor()
+        assert.equal(db.prepare('SELECT count(*) AS n FROM notifications WHERE user_id=? AND body=? AND read_at IS NULL').get(user, body).n, 40)
+      } finally {
+        db.close()
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR remaining migrated interactions ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = run(seedBinary, [db, 'workspace']).trim()

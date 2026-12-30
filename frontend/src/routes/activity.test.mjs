@@ -15,7 +15,7 @@ mock.module('@tanstack/react-router', () => ({
   createFileRoute: () => options => ({
     ...options, useLoaderData: () => ({ pages }), useSearch: () => search, useParams: () => ({ workspaceId: '1' }),
   }),
-  Link: ({ children, search }) => createElement('a', { href: '?' + new URLSearchParams(search) }, children),
+  Link: ({ children, search, to }) => createElement('a', { href: search ? '?' + new URLSearchParams(search) : to }, children),
 }))
 mock.module('@tanstack/react-query', () => ({
   ...query, useSuspenseQuery: () => ({ data }), useSuspenseInfiniteQuery: () => ({ data: { pages }, hasNextPage: true }),
@@ -29,6 +29,17 @@ mock.module('../settings/FeatureSettingsLink', () => ({ FeatureSettingsLink: () 
 
 const { Route: notifications } = await import('./notifications')
 const { Route: conversations } = await import('./workspaces/$workspaceId/conversations')
+
+test('intake notifications open the client in the numeric browser workspace', () => {
+  search = { filter: 'unread', page: 2 }
+  pages = [{ status: 'ok', context: {
+    ...search, total: 21, totalPages: 2, unreadCount: 21,
+    notifications: [{ id: 'intake', notificationType: 'public_intake', workspaceId: 1, read: false,
+      title: 'New intake submission', body: '/workspaces/njuz/clients/hdsy', createdAt: '2026-01-01' }],
+  } }]
+  const html = renderToStaticMarkup(createElement(notifications.component))
+  expect(html).toContain('href="/workspaces/1/clients/hdsy"')
+})
 
 test('notification range brackets unique rows and preserves direct paging with the filter', () => {
   search = { filter: 'read', page: 2 }
