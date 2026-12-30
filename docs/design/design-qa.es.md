@@ -82,6 +82,8 @@ Un propietario buscó `River` en Clientes, abrió la ficha de Ada River y sigui�
 - Gestiones. Cambiar entre lista, tablero y cola. Dos etapas con 13 registros cada una. Falta probar mover registros.
 - Programación. Revisar zona horaria y abrir recurso, opciones avanzadas y cancelar. Sin reservas disponibles.
 - Revisión. Solo estado vacío.
+- R01.1 · Nuevo caso desde una entrada de la ficha. Impacto alto por pérdida silenciosa del vínculo, frecuencia desconocida. Tras caducar la sesión, el propietario conservó la entrada al guardar en 0 de 2 pruebas en `0683ee57` y 2 de 2 en `c17a6724` (Chrome, 360×880 táctil y 1280×880 con teclado). La plantilla también pasó ambas pruebas. El enlace directo mantuvo el vínculo.
+- R01.1 · Al retirar el permiso de creación, el miembro volvió sin formulario. A 360 px se rechazaron una entrada inexistente y otra de un cliente distinto sin guardar ni borrar los 2000 caracteres del motivo. El aviso sigue siendo genérico. Crear sin origen conservó el valor nulo.
 - Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
 - Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
 

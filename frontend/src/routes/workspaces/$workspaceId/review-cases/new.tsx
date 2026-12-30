@@ -18,7 +18,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/review-cases/new'
     const workspaceId = parseRouteId(params.workspaceId)
     if (workspaceId === null || !deps.clientId) return { status: 'denied' as const }
     const result = await context.queryClient.query(reviewQueueOptions({ workspaceId, status: 'open', assigneeId: '', clientId: deps.clientId, page: 1 }))
-    if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases/new?clientId=${encodeURIComponent(deps.clientId)}` })
+    if (result.status === 'signed-out') {
+      const search = new URLSearchParams({ clientId: deps.clientId })
+      if (deps.sourceId) search.set('sourceId', deps.sourceId)
+      throwSignedOut({ returnTo: `/workspaces/${params.workspaceId}/review-cases/new?${search}` })
+    }
     return result
   },
   component: NewReviewCasePage,

@@ -81,6 +81,10 @@ paths pending.
 
 ## Location and return
 
+- After sign-in, restore the identifiers the user explicitly selected.
+  For example, creating a case from the timeline needs both the client
+  and the entry. Omit the entry for a general case. Recheck access and
+  the relationship on save. Never replay a write or put draft text in a URL.
 - Check unsaved work on in-app navigation as well as document unload.
   Closing a panel keeps the draft. Warn before leaving the owning route,
   keep same-page lookups usable and name what leaving discards. Where a
