@@ -116,6 +116,8 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Alta de cliente · `W/clients/new` | Carga y ancho | Crear cliente · Detectar posibles duplicados sin borrar lo escrito. |
 | Resultado del registro · `W/clients/result` | Pendiente | Ver cliente · Distinguir guardado, conflicto y error antes de reintentar. |
 | Gestiones · `W/engagements/` | Carga y ancho | Crear gestión · Responsable, etapa y próxima acción en la misma fila. |
+| E01.1 · Consultar una gestión desde el tablero antes de moverla | Chrome a 360×800 en español con toque simulado y 1280×800 en inglés con teclado. Frecuencia desconocida | En `0683ee57` la tarjeta no tenía enlace al detalle. En la aplicación, el propietario abrió la última de diez gestiones con nombres largos y volvió al tablero filtrado con la etapa elegida sin cambiar ningún registro. La columna de destino seguía vacía. |
+| E01.1 · Solo lectura | Aplicación a 360 px | El miembro abrió la ficha sin controles para mover la gestión. Tras retirar el permiso de lectura, la misma tarjeta abrió una página de gestión no encontrada sin mostrar el contenido. |
 | Detalle de gestión · `W/engagements/$engagementId` | Carga y ancho | Actualizar etapa · Mostrar siguiente paso antes del historial y conservar el origen. |
 | Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
 | Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |

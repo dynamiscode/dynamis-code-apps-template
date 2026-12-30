@@ -238,7 +238,8 @@ for (const app of ['root', 'generated-full']) {
             await waitForInteractiveShell(page)
             page.setDefaultTimeout(5000)
             const card = page.getByRole('region', { name: 'Signed', exact: true }).locator('ul > li').last()
-            const name = await card.locator('p').first().innerText()
+            const detail = card.getByRole('link', { name: locale === 'es' ? /nueva pestaña/ : /new tab/ })
+            const name = await detail.locator('span').first().innerText()
             const picker = card.locator('[id^=move-target-]')
             const move = card.locator('button[type=submit]')
             assert.ok((await move.boundingBox()).y > 800)
@@ -246,6 +247,14 @@ for (const app of ['root', 'generated-full']) {
             await page.getByRole('option', { name: destination }).waitFor()
             await page.keyboard.press('Home')
             await page.keyboard.press('Enter')
+            const [inspection] = await Promise.all([page.waitForEvent('popup'), detail.press('Enter')])
+            try {
+              await inspection.getByText(name, { exact: true }).first().waitFor()
+            } finally {
+              await inspection.close()
+            }
+            assert.equal(page.url(), url)
+            assert.equal(await picker.innerText(), destination)
             await move.focus()
             await assertStageFits(card, name)
             let writes = 0
