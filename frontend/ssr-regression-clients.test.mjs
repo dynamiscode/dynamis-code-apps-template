@@ -2356,7 +2356,8 @@ test(`SSR client email dispatch history, access and preference draft retention $
     const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
     try {
-      await go(ownerPage, clientPath)
+      const list = 'q=Dispatch&sort=name'
+      await go(ownerPage, `${clientPath}?${new URLSearchParams({ list })}`)
       await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
       if (app === 'generated-full') {
         const attest = ownerPage.getByRole('button', { name: 'Record staff attestation' })
@@ -2378,6 +2379,9 @@ test(`SSR client email dispatch history, access and preference draft retention $
         assert.ok(historyText.includes(expected), `delivery history missing ${expected}`)
       }
       await assertNoOverflow(ownerPage, 'delivery history overflowed at 390px')
+      await ownerPage.getByRole('link', { name: 'Back to Dispatch Client' }).click()
+      await waitVisible(ownerPage, historyLink)
+      assert.equal(new URL(ownerPage.url()).searchParams.get('list'), list)
 
       await go(readerPage, preferencePath)
       await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Communication preferences' }))
