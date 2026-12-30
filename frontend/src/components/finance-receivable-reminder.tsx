@@ -49,7 +49,8 @@ function labelFor(labels: Record<string, { en: string; es: string }>, code: stri
   return code || fallback
 }
 
-export function ReceivableReminderSection({ workspaceId, receivableId, reminder: initial, csrf, locale }: {
+export function ReceivableReminderSection({ clientQuery, workspaceId, receivableId, reminder: initial, csrf, locale }: {
+  clientQuery: string
   workspaceId: string
   receivableId: string
   reminder: ReceivableReminderView | null | undefined
@@ -107,7 +108,7 @@ export function ReceivableReminderSection({ workspaceId, receivableId, reminder:
     <section aria-labelledby="receivable-reminder-heading" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 shadow-card sm:p-6">
       <h2 id="receivable-reminder-heading" className="text-xl font-bold">{t('Overdue reminder', 'Recordatorio de vencimiento')}</h2>
       <a className="underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/settings/receivable-reminders`}>{t('Reminder settings','Configurar recordatorios')}</a>
-      <a className="underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/clients/${reminder.clientId}`}>{t('Review recipient and permission in client profile','Revisar destinatario y permiso en la ficha del cliente')}</a>
+      <a className="underline" href={`/workspaces/${encodeURIComponent(workspaceId)}/clients/${reminder.clientId}${clientQuery}`}>{t('Review recipient and permission in client profile','Revisar destinatario y permiso en la ficha del cliente')}</a>
       <p>{t('One operational email can remind the client after the due date using the approved template and lawful basis. It is not a payment request or a charge.', 'Un correo operativo puede recordar al cliente después del vencimiento usando la plantilla y base legal aprobadas. No es una solicitud de pago ni un cargo.')}</p>
       <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
         <div><dt className="text-muted-foreground">{t('Reminder status', 'Estado del recordatorio')}</dt><dd>{statusText}</dd></div>

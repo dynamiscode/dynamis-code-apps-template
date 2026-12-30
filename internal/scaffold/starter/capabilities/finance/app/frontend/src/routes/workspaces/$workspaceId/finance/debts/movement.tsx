@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate } from '@tanstack/react-router'
 import { z } from 'zod'
 import { loadFinanceList } from '../../../../../server/finance-accounts'
 import { previewPrincipalMovement, savePrincipalMovement, type PrincipalMovementReview } from '../../../../../server/finance-principal'
@@ -15,7 +15,8 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/debts/mov
 function MovementPage(){
  const result=Route.useLoaderData();const {workspaceId}=Route.useParams();const search=Route.useSearch();const navigate=useNavigate();const list=`/workspaces/${encodeURIComponent(workspaceId)}/finance/debts`;const returnTo=/^(new|[1-9][0-9]*)$/.test(search.returnTo??'')?search.returnTo??'':'';const back=returnTo?`${list}/${returnTo}`:list;const path=`${list}/movement`
  const es=result.status==='ok'&&result.data.locale==='es'
- const [draft,setDraft]=useState({accountId:'',direction:'in',amount:'',effectiveOn:'',reference:'',reason:''})
+ const repaymentDirection = useLocation({ select: location => location.state.repaymentDirection })
+ const [draft,setDraft]=useState({accountId:'',direction:repaymentDirection ?? 'in',amount:'',effectiveOn:'',reference:'',reason:''})
  const [review,setReview]=useState<PrincipalMovementReview|null>(null)
  const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);const errorRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
@@ -40,7 +41,12 @@ function MovementPage(){
   setBusy(true); setError(null)
   try {
    const outcome=await savePrincipalMovement({data:{workspaceId:workspaceIdNum,csrf,...draft,operationKey,expectedBalanceMinor:review.account.balanceMinor,expectedRevision:review.account.movementVersion}})
-   if (outcome.status>=200&&outcome.status<300) { await navigate({href:returnTo?`${list}/${returnTo}`:list}); return }
+   if (outcome.status>=200&&outcome.status<300 && outcome.result?.id) {
+    await navigate({ href: back, state: returnTo && returnTo !== 'new' ? {
+     savedPrincipal: { workspaceId, debtId: returnTo, movementId: outcome.result.id },
+    } : {} })
+    return
+   }
    if (outcome.status===401) { goToLogin(`${path}?${new URLSearchParams({...(returnTo?{returnTo}:{}),...(page>1?{page:String(page)}:{})})}`); return }
    if (!outcome.uncertain) setReview(null)
    setError(outcome.status===409?(es?'La cuenta cambió. Revisa el saldo actual antes de reintentar.':'The account changed. Review its current balance before trying again.')
@@ -59,7 +65,7 @@ function MovementPage(){
    </section>
    :<form onSubmit={(event)=>void reviewDraft(event)} aria-busy={busy} className="space-y-4">
     <div><label htmlFor="accountId">{es?'Cuenta':'Account'}</label><select id="accountId" name="accountId" required disabled={busy} aria-describedby={error?'movement-error':undefined} value={draft.accountId} onChange={event=>setDraft(current=>({...current,accountId:event.target.value}))} className="block w-full rounded border bg-background p-2"><option value="" disabled>{es?'Selecciona una cuenta':'Select an account'}</option>{accounts.map(account=><option key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}</select></div>
-    <div><label htmlFor="direction">{es?'Dirección':'Direction'}</label><select id="direction" name="direction" disabled={busy} aria-describedby={error?'movement-error':undefined} value={draft.direction} onChange={event=>setDraft(current=>({...current,direction:event.target.value}))} className="block w-full rounded border bg-background p-2"><option value="in">{es?'Entrada de dinero':'Money in'}</option><option value="out">{es?'Salida de dinero':'Money out'}</option></select></div>
+    <div><label htmlFor="direction">{es?'Dirección':'Direction'}</label><select id="direction" name="direction" disabled={busy} aria-describedby={error?'movement-error':undefined} value={draft.direction} onChange={event=>setDraft(current=>({...current,direction:event.target.value==='out'?'out':'in'}))} className="block w-full rounded border bg-background p-2"><option value="in">{es?'Entrada de dinero':'Money in'}</option><option value="out">{es?'Salida de dinero':'Money out'}</option></select></div>
     <div><label htmlFor="amount">{es?'Importe':'Amount'}</label><Input id="amount" name="amount" inputMode="decimal" required {...field('amount')}/></div>
     <div><label htmlFor="effectiveOn">{es?'Fecha':'Date'}</label><Input id="effectiveOn" name="effectiveOn" type="date" required {...field('effectiveOn')}/></div>
     <div><label htmlFor="reference">{es?'Referencia':'Reference'}</label><Input id="reference" name="reference" {...field('reference')}/></div>

@@ -4,7 +4,7 @@ import { badgeVariants } from '../components/ui/badge'
 import { buttonVariants } from '../components/ui/button'
 import { Tooltip } from '../components/ui/tooltip'
 import { useEffect, useRef, useState } from 'react'
-import { createFileRoute, getRouteApi, Link, redirect, useRouter } from '@tanstack/react-router'
+import { createFileRoute, getRouteApi, Link, redirect, useHydrated, useRouter } from '@tanstack/react-router'
 import { loadNotifications, markNotificationRead } from '../server/notifications'
 import type { NotificationFilter } from '../server/notifications'
 import type { Notification } from '../server/private-ui-types'
@@ -67,27 +67,32 @@ export const Route = createFileRoute('/notifications')({
     }
   },
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  loader: async ({ deps }) => {
-    const result = await loadNotifications({ data: { filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE } })
+  // Check visibility before mounting the inbox. Access can change while viewing a client.
+  beforeLoad: async ({ search }) => {
+    const result = await loadNotifications({ data: { filter: search.filter, page: search.page, pageSize: PAGE_SIZE } })
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
-    return result
+    return { inbox: result }
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
   component: NotificationsPage,
 })
 
-function formatDate(locale: Locale, iso: string): string {
-  return new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+function formatDate(locale: Locale, iso: string, hydrated: boolean): string {
+  const date = new Intl.DateTimeFormat(locale === 'es' ? 'es-ES' : 'en-US', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: hydrated ? undefined : 'UTC',
+  }).format(new Date(iso))
+  return hydrated ? date : `${date} UTC`
 }
 
 
 function NotificationsPage() {
-  const data = Route.useLoaderData()
+  const data = Route.useRouteContext().inbox
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
   const labels = LABELS[locale]
   const router = useRouter()
+  const hydrated = useHydrated()
   const csrf = data.csrf ?? ''
 
   const [markingID, setMarkingID] = useState<string | null>(null)
@@ -103,6 +108,13 @@ function NotificationsPage() {
   }, [search.filter, search.page])
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
+  useEffect(() => {
+    const origin = history.state?.notificationOrigin
+    if (!origin?.key || origin.key !== history.state.__TSR_key) return
+    const link = document.getElementById(`notification-client-${origin.id}`)
+    if (link) link.focus({ preventScroll: true })
+    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
+  }, [search.filter, search.page])
   useEffect(() => {
     const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
     const refresh = () => { void router.invalidate() }
@@ -174,6 +186,7 @@ function NotificationsPage() {
           {filters.map((item) => (
             <Link
               key={item.value}
+              id={`notification-filter-${item.value}`}
               to="/notifications"
               search={{"{{"}} filter: item.value, page: 1 {{"}}"}}
               aria-current={filter === item.value ? 'page' : undefined}
@@ -209,24 +222,34 @@ function NotificationsPage() {
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
                     <p className="mt-2">
-                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
+                      {/* Intake stores a short workspace ID. Browser routes use the numeric workspace ID. */}
+                      <Link
+                        id={`notification-client-${notification.id}`}
+                        onClick={(event) => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id }
+                          history.replaceState({ ...history.state, notificationOrigin }, '')
+                        }}
+                        to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                      >{labels.viewClient}</Link>
                     </p>
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
-                  <p className="mt-2 text-sm opacity-70">
-                    <Tooltip label={formatDate(locale, notification.createdAt)}>
-                      <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt)}</time>
+                  <div className="mt-2 text-sm opacity-70">
+                    <Tooltip label={formatDate(locale, notification.createdAt, hydrated)}>
+                      <time dateTime={notification.createdAt}>{formatDate(locale, notification.createdAt, hydrated)}</time>
                     </Tooltip>
-                  </p>
+                  </div>
                   {!notification.read && error?.retryId === notification.id ? errorAlert : null}
                 </div>
                 {!notification.read ? (
                   <button
                     type="button"
-                    className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0' })}
+                    className={buttonVariants({ variant: 'outline', size: 'sm', className: 'shrink-0 disabled:opacity-50' })}
                     onClick={() => void onMarkRead(notification)}
-                    disabled={markingID !== null}
+                    disabled={!hydrated || markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
                   >
                     {markingID === notification.id ? labels.markingRead : labels.markRead}

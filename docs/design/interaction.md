@@ -43,8 +43,10 @@ where state changes. Assert what the user can see or do after that transition.
 
 | Control | Exercise | Expected result |
 |---|---|---|
+| Initial scroll | Delay scripts on a long server-rendered page. Scroll to an action, release scripts and retry at the same point. | The action stays in place. Honor explicit fragment links and restore history on subsequent navigation. |
 | Navigation menu | Expand a group on a narrow screen and tap a destination once. Repeat with keyboard and Escape. | The first tap navigates. Escape closes the open group and restores focus to its trigger. |
 | View switcher | Filter a list, open a peer view, interrupt loading and retry. | Retry is keyboard reachable. The requested view and supported filters survive recovery. |
+| Queue link | Expire the session before opening a booking or case from a filtered queue. Sign in and return. | The destination keeps the selected record. The return link restores the same workspace, category, filters and page. Recheck access for the signed-in user. |
 | Selection toolbar | Select records, change the filter, then switch workspace. | The count describes the actual targets. No selection survives the workspace change. |
 | Record lookup | Enter a draft, interrupt a lookup and retry it. | Other inputs survive. A late result cannot replace a newer choice. |
 | Confirmation | Open the dialog at short viewport height and tab to the final action. | The action stays visible and identifies the effect even when the heading scrolls away. |
@@ -81,6 +83,10 @@ paths pending.
 
 ## Location and return
 
+- After sign-in, restore the identifiers the user explicitly selected.
+  For example, creating a case from the timeline needs both the client
+  and the entry. Omit the entry for a general case. Recheck access and
+  the relationship on save. Never replay a write or put draft text in a URL.
 - Check unsaved work on in-app navigation as well as document unload.
   Closing a panel keeps the draft. Warn before leaving the owning route,
   keep same-page lookups usable and name what leaving discards. Where a
@@ -98,8 +104,16 @@ paths pending.
 - Use one page title. Give each group a distinct purpose. Keep return
   links reachable by keyboard and restore focus to the initiating action.
   Test both the main app and the smallest starter that supports the route.
+- When paging one section of a record, retain the other sections' page
+  numbers and the validated return path. Test the second page of a record
+  opened from the second page of a filtered list.
 
 ## Actions in compact lists
+
+- Link the named record to its own detail. If people also need its parent,
+  provide a separate link with enough context to distinguish it in a list
+  of links. For bookings, show the engagement name alongside the client
+  and stage only when the viewer can read that relationship.
 
 For a new list or a change to an existing list, trace one real record at
 360px and desktop from discovery through completion and return.
@@ -107,6 +121,10 @@ For a new list or a change to an existing list, trace one real record at
 - Put the record link and its actions beside each other. Keep checkboxes,
   menu triggers and other controls outside links. A person should be able
   to open a file, inspect versions or download it without switching layouts.
+- Return to the same list history entry after previewing a file or canceling
+  a copy. Keep direct links usable without a previous list. Restore only
+  visible selections for the same user and workspace. A completed copy
+  still returns to the unfiltered list so the new file can be found.
 - Derive actions once per record from the same permissions in every layout.
   Keep destructive actions under a named disclosure when they distract from
   reading. Identify the subject and effect again before confirmation. Avoid
@@ -214,6 +232,7 @@ Apply these checks to new forms and fixes in both the app and its starter.
 | Find a secondary action | Named menu on the object | A frequent action should be visible directly |
 | Pick an option or read a hint | Anchored popover | Searching or creating an object needs more space |
 | Inspect, add or edit one object from a list | Side panel retaining source context | Simultaneous interaction with both sides needs a nonmodal split view |
+| Inspect a record before committing a board move | Link the record name to its full detail in a clearly labelled new tab | Keep the chosen stage and scroll position on the board. Recheck permission and stage before committing. |
 | Decide whether to proceed with a consequential change | Short modal with named object, impact and specific verb | Inside an overlay replace its content with the decision |
 | Work across many objects or enter independently | Dedicated page with a stable return path | A subordinate task can return to the object in place |
 
@@ -228,7 +247,7 @@ Use **guided steps** inside the chosen surface when one answer changes the next 
 | Money | Ledger, commitments, balances | Receipts in panels, allocation and transfers guided with impact | Reconciliation and reporting |
 | Clients | Directory and client record | Create in panel, edit individual contact fields inline | Long relationship history |
 | Engagements | Board or queue | Create in panel, change stage from record | Cross-stage workload planning |
-| Review | Prioritized queue | Inspect evidence in panel, guide resolution | Compare conflicting documents |
+| Review | Prioritized queue | Inspect evidence in a panel and guide resolution. Name the authorized client beside the reason in both queues and through confirmation so repeated reasons do not require a profile lookup. | Compare conflicting documents |
 | Files | File list | Preview, history and restore action at file | Full document comparison |
 | Conversations | Thread | Rename inline, contextual composer, confirm destructive deletion | Long thread with accessible URL |
 | Home and notifications | Prioritized activity | Mark read inline, open source with return | Notification history |

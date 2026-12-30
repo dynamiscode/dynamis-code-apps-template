@@ -42,7 +42,7 @@ func TestReviewCasesUIRespectsConditionalClientScopeAndRevocation(t *testing.T) 
 	otherAssignee := seed(ownClient, f.owner.UserID, "Hidden assignee case", "other-assignee")
 	base := fmt.Sprintf("/workspaces/%d/review-cases", f.owner.WorkspaceID)
 	response := f.request(http.MethodGet, base, "", f.reader, "")
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Own case") || strings.Contains(response.Body.String(), "Hidden") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Own case") || !strings.Contains(response.Body.String(), `"clientName":"Own client"`) || strings.Contains(response.Body.String(), "Hidden") {
 		t.Fatalf("scoped case list = %d %s", response.Code, response.Body.String())
 	}
 	for _, test := range []struct {

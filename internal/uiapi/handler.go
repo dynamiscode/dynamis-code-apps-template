@@ -845,6 +845,7 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request) {
 
 type shellWorkspace struct {
 	ID          int64         `json:"id"`
+	ShortID     string        `json:"shortId"`
 	Name        string        `json:"name"`
 	Role        identity.Role `json:"role"`
 	Locale      string        `json:"locale"`
@@ -928,7 +929,7 @@ func (h *Handler) shellContext(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.Name, summary.Role, summary.Locale, permissions, features})
+		workspaces = append(workspaces, shellWorkspace{int64(summary.ID), summary.ID.String(), summary.Name, summary.Role, summary.Locale, permissions, features})
 	}
 	featuresElapsed = time.Since(featuresStarted)
 	var currentID *int64

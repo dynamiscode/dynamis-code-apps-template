@@ -126,7 +126,7 @@ func (s *Service) EngagementOptions(ctx context.Context, actor identity.Principa
 	if _, err := s.auth.AuthorizePrincipal(ctx, actor, workspace, "engagement_stages:read"); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT e.id, c.id, c.display_name, st.name, COALESCE(e.assignee_id, 0), COALESCE(c.created_by_user_id, 0) FROM engagements e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id JOIN engagement_stages st ON st.id = e.stage_id AND st.workspace_id = e.workspace_id WHERE e.workspace_id = $1 ORDER BY c.display_name, e.id`, workspace)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id, c.id, c.display_name, e.name, st.name, COALESCE(e.assignee_id, 0), COALESCE(c.created_by_user_id, 0) FROM engagements e JOIN clients c ON c.id = e.client_id AND c.workspace_id = e.workspace_id JOIN engagement_stages st ON st.id = e.stage_id AND st.workspace_id = e.workspace_id WHERE e.workspace_id = $1 ORDER BY c.display_name, e.id`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -134,15 +134,15 @@ func (s *Service) EngagementOptions(ctx context.Context, actor identity.Principa
 	var options []EngagementOption
 	for rows.Next() {
 		var option EngagementOption
-		var client, stage string
+		var client, name, stage string
 		var assigned, creator identity.UserID
-		if err := rows.Scan(&option.ID, &option.ClientID, &client, &stage, &assigned, &creator); err != nil {
+		if err := rows.Scan(&option.ID, &option.ClientID, &client, &name, &stage, &assigned, &creator); err != nil {
 			return nil, err
 		}
 		if !engagementPlan.Allows(identity.ResourceAttributes{AssignedTo: assigned}) || !clientPlan.Allows(identity.ResourceAttributes{CreatedBy: creator}) {
 			continue
 		}
-		option.Label = client + " — " + stage + " (" + option.ID.String() + ")"
+		option.Label = client + " — " + name + " — " + stage + " (" + option.ID.String() + ")"
 		options = append(options, option)
 	}
 	return options, rows.Err()

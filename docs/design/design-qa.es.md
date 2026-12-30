@@ -1,14 +1,31 @@
 # QA del lenguaje de diseño
 
-## Seguimiento de recorridos · 2026-12-29
+## Seguimiento de recorridos · 2026-12-30
 
 Esta lista complementa el inventario histórico. El orden refleja el impacto, la evidencia y la posibilidad de intervenir sin interferir con otros cambios. No hay datos de frecuencia de uso.
 
 | Prioridad e ID | Tarea y alcance | Estado, riesgo y siguiente prueba |
 | --- | --- | --- |
-| 1 · N04.1 | Marcar una notificación como leída en `/notifications`. El destinatario entra desde Cuenta o por enlace directo y vuelve a la lista filtrada. | Fallo reproducido en la aplicación y en el proyecto generado con Core e Identity. Impacto alto por confirmación falsa. Corrección local verificada, de esfuerzo y riesgo bajos. Se puede revertir el código. La lectura sigue sin opción de deshacer. Comprobar la recuperación sin instrucciones con personas que usan teclado y móvil. |
-| 2 · F05.1 | Retomar un gasto tras cerrar el formulario de Transacciones y visitar Clientes. | Hipótesis de pérdida de datos sin enviar. Impacto alto, esfuerzo y riesgo medios. Coordinar con el trabajo de listas en curso. Probar Cerrar, cambiar de módulo y volver con Atrás antes de decidir si hace falta un aviso de salida. |
-| 3 · N04.2 | Volver de un cliente a una bandeja con varias páginas cargadas. | Sin verificar. Impacto medio, esfuerzo y riesgo por estimar. Usar dos avisos de admisión parecidos, volver tras un cambio de permisos y comprobar filtro, posición y foco. Mantener la paginación de la aplicación y la del proyecto generado. |
+| 1 · N04.2 | Abrir un cliente desde la segunda página de avisos sin leer y volver con Atrás. | Impacto alto, riesgo medio. Se comprobó la vuelta en ambos proyectos. Repetir con un aviso que cambie de página mientras se consulta el cliente. |
+| 2 · N04.3 | Abrir el mismo cliente desde el correo de admisión como propietario o administrador. | Impacto alto, riesgo medio. El enlace corto dio «Page not found» al propietario. Hace falta resolver el espacio con la sesión autenticada sin publicar su clave interna en el correo. |
+| 3 · F05.1 | Retomar un gasto después de consultar Clientes. | [Integrado en 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852). Probar si se descubre cómo retomar el borrador. |
+| 4 · N04.1 | Recuperarse de un error al marcar un aviso como leído. | [Integrado en 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Probar la recuperación sin instrucciones con teclado y móvil. |
+
+### N04.2 · De la bandeja al cliente
+
+En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), Chrome a 360 × 880 y 1280 × 880, con movimiento reducido. Se insertaron 40 avisos sintéticos para un miembro con permiso de lectura de clientes. La admisión real avisa a propietarios y administradores. Esta prueba aísla la navegación y permite retirar el permiso.
+
+- En `/notifications?filter=unread&page=2`, se activó «Ver cliente» en el aviso 33 con un toque o con Intro. La aplicación mostró «Page not found» en ambos tamaños. Las capturas del proyecto generado aún mostraban la bandeja al comprobar el destino.
+- En la aplicación, abrir directamente `/workspaces/1/clients/hdsy` mostró a Ada River en ambos tamaños. El enlace original usaba `njuz` en lugar de `1`.
+- La [corrección local](https://github.com/dynamiscode/dynamis-code-apps-template/commit/16be31de636ed55ae9e89cf77e61ba8dd6a8b9a0) usa el espacio numérico de la API al crear el enlace. Se conserva la clave del cliente. Cambiar el aviso almacenado impediría que el servicio comprobara su visibilidad. Una redirección general afectaría otras rutas.
+
+#### Resultado de la prueba de navegación
+
+- En la [prueba de regresión](https://github.com/dynamiscode/dynamis-code-apps-template/blob/703211df59da087c994a1b41911a4389c1774575/frontend/ssr-regression.test.mjs#L483-L518), un propietario abrió el aviso 33 con Intro y volvió con Atrás en ambos proyectos. El enlace quedó visible y enfocado. Tab llevó a «Marcar como leído» en la misma fila. Los 40 avisos siguieron sin leer.
+- Con el miembro de prueba, un toque o Intro abrió a Ada River en las cuatro combinaciones de proyecto y ancho. Atrás conservó la segunda página y el filtro. Antes de restaurar el foco, Tab desplazaba la bandeja al principio en la aplicación. El proyecto generado ahora usa la restauración de desplazamiento del enrutador, igual que la aplicación.
+- Al retirar el permiso durante la consulta, el proyecto generado llegó a mostrar 20 enlaces antes de recibir la respuesta. Vaciar la caché no bastó. Al comprobar el acceso antes de montar la bandeja, el observador del DOM registró cero enlaces en ambas versiones y los dos anchos. El foco volvió a «No leídas». La bandeja siguió vacía al recargar.
+- Abrir directamente el cliente sin permiso mostró «Client not found.» en la aplicación y «Workspace not available» en el proyecto generado. Ninguna pantalla mostró el nombre de la persona. Al restablecer el permiso, un título largo en español se ajustó al ancho disponible en las cuatro pruebas.
+- Chrome informó de una diferencia de hidratación al entrar directamente en la bandeja con datos. El recorrido funcionó tras la hidratación. Falta aislar la causa. No se probaron un lector de pantalla, dispositivos físicos ni la comprensión de los enlaces con participantes.
 
 ### N04.1 · Recuperación de una lectura
 
@@ -19,6 +36,14 @@ Base [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit
 - Al perder la respuesta tras guardar, la bandeja orienta a Leídas sin reenviar. Si el aviso ya no está disponible, el mensaje recibe el foco fuera de la fila. Sin sesión, el enlace directo abre el acceso.
 - En ambas versiones, se abrió una bandeja vacía y se probó el menú de Cuenta con un título largo en español a 320 × 880. Atrás y Adelante conservaron el filtro. Tras interrumpir la respuesta, axe no detectó infracciones en ese estado. A 768 × 1024, con 25 avisos, Cargar más mostró los 25 en la aplicación y Siguiente mostró los cinco restantes en el proyecto generado.
 - Se conservan las acciones explícitas y los enlaces. No se marca por mera exposición ni se repite la escritura automáticamente. No se midieron tiempos de usuario ni se probó un lector de pantalla.
+
+### R01.3 · Volver a la cola al resolver un caso
+
+| Recorrido | Verificación | Resultado |
+| --- | --- | --- |
+| Resolver caso · `W/review-cases/$caseId_/resolve` | R01.3 · Prioridad alta, frecuencia desconocida. Propietario, Chrome a 360×880 con toque simulado y 1280×880 con teclado. | Al caducar la sesión al elegir Resolver, volver al caso permitió recuperar la cola con fecha, responsable, categoría y página en 0 de 4 pruebas en `0683ee57` y 4 de 4 en `4d6101ea` entre aplicación y plantilla. Se conservó la página solicitada en la URL. |
+| R01.3 · Confirmación | Aplicación, prueba de navegador | Una nota en blanco produjo un aviso y conservó el texto. Tras corregirla y confirmar la resolución, el detalle mostró la nota y mantuvo los enlaces a la cola y a la entrada de origen. |
+| R01.3 · Límites | Aplicación y plantilla | La aplicación permitió revisar y guardar 2000 caracteres sin desbordamiento horizontal a ambos anchos. Reabrir el caso resuelto no permitió resolverlo otra vez. La plantilla a 360 px negó el formulario a un miembro de solo lectura. Ambos descartaron destinos externos y de otro espacio al volver al caso. |
 
 ## Revisión histórica de `transaction-fixes`
 
@@ -49,48 +74,100 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 19. Alternar vista compacta y tabla en móvil. Comprobar descripción e importe de la misma fila.
 20. Revisar permisos financieros con pruebas simuladas. Falta una sesión real de permisos reducidos.
 
+### C08.1 · Identificar al cliente de una cuenta por cobrar y volver a la búsqueda
+
+Un propietario buscó `River` en Clientes, abrió la ficha de Ada River y siguió el enlace del recordatorio a una cuenta de USD 25. Volvió por el enlace del cliente y después por «Volver a clientes». Usamos datos sintéticos en Chrome, con toque a 360 × 840 e Intro a 1280 × 840, tanto en la aplicación como en el proyecto generado con Finanzas.
+
+- En `0683ee57`, el detalle mostraba el número 1 y los cuatro recorridos perdían la búsqueda.
+- En [ffdc2714](https://github.com/dynamiscode/dynamis-code-apps-template/commit/ffdc27141a63a2f9eb451a8f9812cf6f82dbdc71), los cuatro mostraron Ada River y recuperaron la búsqueda. En ambos proyectos, un enlace directo sin filtro conservó su destino con un nombre de 105 caracteres a 320 px, sin desbordamiento horizontal.
+- Mostrar el nombre con los mismos permisos que en la lista evita abrir la ficha solo para identificar al cliente. El enlace conserva la consulta de Clientes separada de los filtros de Finanzas. Depender de Atrás impediría recuperar la búsqueda desde otra pestaña.
+- No se midieron la frecuencia del problema ni el descubrimiento sin instrucciones. Queda por comprobar el regreso tras expirar la sesión.
+
 ## Otros recorridos
 
 - Catálogo a 1126 × 861. La primera fila pasó de y=658 a y=345. Caben siete filas completas frente a dos. Buscar zzz devuelve 0 de 26, Stándard y USD devuelven 26 y service 01 devuelve uno. Abrir el detalle y volver conserva el filtro. Se abrió el formulario de alta.
 - Clientes. Abrir alta, cancelar, consultar detalle, seguimientos y redactar sin enviar.
 - Gestiones. Cambiar entre lista, tablero y cola. Dos etapas con 13 registros cada una. Falta probar mover registros.
+- S02.2 · De la reserva a la gestión o al cliente. Impacto alto, frecuencia desconocida. En `0683ee57` dos gestiones del mismo cliente y etapa se distinguían solo por código. Ninguno de los cuatro enlaces abrió la gestión ni conservó el espacio en la ruta del cliente. En Chrome a 360×840 con toque simulado y 1280×840 con teclado el propietario abrió la gestión por nombre y la ficha por separado, y volvió con Atrás en 8 de 8 pruebas entre aplicación y plantilla.
+- S02.2 · El lector de agenda vio los horarios sin nombres de clientes ni enlaces de gestión. Un recurso vacío indicó que no había reservas. Un nombre de 96 letras acentuadas sin espacios se ajustó a 360 px en ambas versiones. La aplicación avisó al abrir una reserva inexistente.
 - Programación. Revisar zona horaria y abrir recurso, opciones avanzadas y cancelar. Sin reservas disponibles.
 - Revisión. Solo estado vacío.
+- R01.1 · Nuevo caso desde una entrada de la ficha. Impacto alto por pérdida silenciosa del vínculo, frecuencia desconocida. Tras caducar la sesión, el propietario conservó la entrada al guardar en 0 de 2 pruebas en `0683ee57` y 2 de 2 en `c17a6724` (Chrome, 360×880 táctil y 1280×880 con teclado). La plantilla también pasó ambas pruebas. El enlace directo mantuvo el vínculo.
+- R01.1 · Al retirar el permiso de creación, el miembro volvió sin formulario. A 360 px se rechazaron una entrada inexistente y otra de un cliente distinto sin guardar ni borrar los 2000 caracteres del motivo. El aviso sigue siendo genérico. Crear sin origen conservó el valor nulo.
 - Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
 - Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
 
+## E01.2 · Consultar la actividad sin perder la cola
+
+- El propietario abrió la gestión 21 desde la segunda página de la cola filtrada por día, responsable y categoría. Avanzó hasta la entrada 51 de actividad. En `0683ee57` desapareció el enlace de vuelta en las cuatro pruebas. En `3d82b510` volvió a la página y los filtros originales en las cuatro. Chrome con datos sintéticos, 360 × 840 con toque simulado y 1280 × 840 con teclado, aplicación y plantilla completa. Impacto alto, frecuencia desconocida.
+- El enlace de vuelta recibió foco visible y la página no se desbordó. La tercera página, vacía, conservó el destino. Al retroceder desde la segunda página con una dirección externa como destino, el enlace Anterior descartó esa dirección y conservó el filtro de la lista en el enlace del cliente.
+- Un miembro con lectura de clientes sin acceso a gestiones abrió la segunda página de actividad. No vio datos de la gestión. La aplicación ofreció volver al inicio y la plantilla ofreció volver a la cola. Queda por comprobar si ese miembro puede usar la cola.
+- No se modificó el selector de archivos del acuerdo. Con 101 archivos disponibles, la aplicación no mostró la segunda página porque la vista activa deshabilita el selector. Probar por separado el acceso autorizado a archivos. No se evaluó la conservación de cambios sin guardar.
+
 ## F05.1 · Consultar Clientes con un gasto a medio registrar
 
-Prioridad alta por pérdida reproducida de trabajo. Esta prueba sustituye la hipótesis F05.1 del [seguimiento de recorridos en la propuesta 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Tiene prioridad sobre N04.2, donde aún falta comprobar si se pierde la posición. No hay datos de frecuencia.
+La pérdida de trabajo se reprodujo antes de integrar la corrección. No hay datos de frecuencia.
 
 - **Antes.** En [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit/395dae2bcd99dde2568b6554ea377f1c5a1d051c), el propietario abrió un gasto, escribió una descripción, 42.35 y una nota, cerró con Escape, abrió Clientes desde la paleta y volvió con Atrás. Perdió los tres valores en cuatro recorridos, sin movimientos registrados. Chrome 159.0.8154.113, SQLite de prueba, 360 × 880 con tacto simulado y 1280 × 880 con ratón y teclado, movimiento reducido. Se probaron la aplicación y el proyecto generado con Transacciones.
 - **Prototipos.** Quedarse conservó los tres valores, pero interrumpió la consulta. Abrir Clientes en otra pestaña permitió consultar y retomar los tres valores en ambos tamaños. Supone cambiar de pestaña. Guardar automáticamente ampliaría la retención de datos financieros sin enviar.
 - **[Implementación y prueba](https://github.com/dynamiscode/dynamis-code-apps-template/blob/030ef43a4659b19f0758f709511653e7350d8c2e/frontend/ssr-regression-finance.test.mjs#L3095-L3160).** Al salir dentro de la aplicación, se puede conservar o descartar el borrador. El acceso directo a Clientes del mismo espacio permite consultar en otra pestaña con permiso de lectura. El aviso del navegador sigue cubriendo la recarga cuando el navegador lo permite. No se guarda el borrador al recargar. Se conserva el mecanismo de comprobación de solicitudes enviadas.
 - **Después.** En [49baa65e](https://github.com/dynamiscode/dynamis-code-apps-template/blob/49baa65e47f980072903e78223864bf95bfdfd2b/frontend/ssr-regression-finance.test.mjs#L3095-L3162), con los mismos perfiles de pantalla y datos, se recuperaron los tres valores y la dirección del gasto en los cuatro recorridos. La primera pestaña de Clientes recibió un 503 simulado. Al cerrarla y repetir la consulta, el borrador seguía en la pestaña original. Al descartar y volver con Atrás, la lista seguía vacía, sin borrador ni movimientos registrados.
 - **Teclado y permisos.** El foco inicial quedó en Quedarme aquí. Antes de la corrección, Escape dejaba el foco en la página o en Configuración de movimientos. Ahora vuelve a Retomar borrador. A 320 × 880 con el tamaño raíz al 200 %, el aviso en español permitió retomar sin conexión una descripción larga. En ambas versiones, la paleta no ofreció Clientes al miembro con permiso para registrar movimientos pero sin lectura de clientes.
-- **Pendiente en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Esfuerzo y riesgo medios. Se puede revertir el código sin migrar datos. Probar la revocación del permiso con el aviso ya abierto. No se ha medido la facilidad de descubrimiento con participantes.
+- **Integrado en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Se puede revertir el código sin migrar datos. No se ha medido la facilidad de descubrimiento con participantes.
+
+## F10.1 · Volver al abono después de registrar el movimiento
+
+- En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), el propietario registró una salida de USD 12,34 desde una deuda por pagar. Chrome a 360 × 820 y 1280 × 820, con datos ficticios en la aplicación y en la plantilla de Finanzas. En ocho regresos con un movimiento válido, la selección y el importe quedaron vacíos. El selector apareció entre 1096 y 1226 px desde el borde superior de la ventana.
+- Elegir por fecha e importe falla cuando hay dos movimientos iguales. Usar la identidad devuelta por el servidor solo en el regreso a la misma deuda y comprobar que siga entre los movimientos permitidos. Si no aparece, explicar el motivo posible y dejar disponible la selección manual. No guardar el importe ni el identificador del movimiento en el enlace.
+- El movimiento de dinero y el abono de capital tienen efectos distintos. Conservar la revisión y la confirmación del abono, la edición del importe y las asignaciones a cuotas. El prototipo enfocó el aviso de movimiento guardado en ambos tamaños. Volver al inicio de la ficha obligaba a buscar otra vez el formulario.
+- En `b5195576`, ocho de ocho regresos seleccionaron el movimiento exacto y el importe. El selector quedó entre 611 y 772 px. Cuatro entradas de dinero de sentido contrario quedaron sin seleccionar y el aviso explicó la incompatibilidad. En las cuatro pruebas, Atrás, Adelante y recargar descartaron la propuesta. Se pudo cambiar el movimiento y liquidar la deuda tras confirmarla. Sin prueba con lectores de pantalla ni dispositivos físicos.
+- Frecuencia desconocida. Prioridad alta por el riesgo de elegir otro movimiento. Sin cambios de datos ni de permisos. Revertir el cambio de interfaz restaura la selección manual.
+
+## E01.5 · Mantener la posición al abrir una gestión
+
+Prioridad alta por el riesgo de activar otro control al repetir un toque. Frecuencia desconocida. Prueba con propietario, Chrome, movimiento reducido y datos sintéticos. Desde la segunda página de acciones de hoy se abrió la gestión 21 con 51 entradas de historial. Se retrasó la carga de los scripts y se centró «Edit agreement» antes de liberarlos.
+
+| Pantalla | Antes, en `0683ee57` | Con la corrección |
+| --- | --- | --- |
+| 360 × 840, toque simulado | La página volvió al inicio desde 988 px. El botón salió de la pantalla. | Conservó los 988 px. Un segundo toque en el mismo punto abrió el formulario. |
+| 1280 × 840, ratón | La página volvió al inicio desde 799 px. «Clear next action» ocupó el punto anterior. | Conservó los 799 px. Un segundo clic abrió el formulario. |
+
+El salto también se produjo sin tocar el botón. No se activó ninguna acción de borrado. En ambas pantallas se cerró el formulario con el teclado y se comprobó el regreso a la cola filtrada, Atrás, Adelante y la apertura de `#main-content`. El primer toque antes de cargar los scripts sigue sin abrir el formulario. Falta comprobar el comportamiento en dispositivos físicos.
 
 ## Cobertura por pantalla
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
 
+### Consultar fichas antes de confirmar una reserva
+
+Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Aplicación y proyecto generado con Core, Identity, Agent, Clients, Catalog y GroupSessions. Desde la segunda página de 21 reservas próximas, el propietario abrió la sesión de las 10:00 y eligió pasar la reserva a las 15:00. Se probaron el teclado a 1280 × 880 y el tacto simulado a 360 × 880, con movimiento reducido.
+
+- En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), consultar al cliente y volver con Atrás borró la revisión y el destino en cuatro de cuatro casos. Había que volver a elegir la sesión y pedir la revisión. Consultar la sesión original ocultó el enlace de vuelta a las reservas hasta pulsar Atrás en los otros cuatro casos.
+- En [f6c5af9a](https://github.com/dynamiscode/dynamis-code-apps-template/blob/f6c5af9a463f74f2fe3041255e6101b75c3e1dfb/frontend/ssr-regression-clients.test.mjs#L524-L575), los enlaces anuncian la pestaña nueva. Al cerrarla, las ocho consultas conservaron el foco, la selección, el resumen y el regreso a la segunda página con sus filtros. La consulta no confirma la operación. Se mantienen los enlaces a las fichas completas sin guardar datos del borrador en el navegador.
+- En escritorio se simuló otra reserva del mismo cliente en el destino. Al confirmar, el conflicto dejó intacta la reserva original. Tras cancelar el duplicado de prueba y volver a confirmar, la reserva pasó a las 15:00. Un miembro sin lectura de clientes vio la sala sin el nombre del cliente ni la acción de traslado.
+- En español a 320 × 740, un nombre con 105 caracteres seguidos provocó 566 px de desbordamiento en la aplicación y 633 px en el proyecto generado. En ambas versiones quedó en cero. Por enlace directo se pudo consultar la sesión y cerrar la revisión de cancelación sin confirmar. En la base generada no se pudo comprobar la recarga por ese enlace directo.
+- Riesgo bajo y frecuencia desconocida. La revisión sigue en memoria y se pierde al recargar la pestaña original. Falta observar si las personas vuelven a la pestaña correcta en un teléfono real.
+
+### Inventario de pantallas
+
 | Pantalla | Verificación | Tarea y criterio por comprobar |
 | --- | --- | --- |
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
 | Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| Reservas de grupo · `W/scheduling?groupSession=…` | [S02.1](#consultar-fichas-antes-de-confirmar-una-reserva) verificado localmente | Revisar un traslado, consultar al cliente o la sesión y regresar a las reservas filtradas. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
-| Transacciones · `W/transactions` | Carga y ancho. F05.1 verificado en PR 852, sin integrar | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
+| Transacciones · `W/transactions` | F05.1 integrado en PR 852 | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
 | Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |
 | Detalle de cuenta · `W/finance/accounts/$accountId` | Carga y ancho | Registrar movimiento · Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. |
 | Nueva cuenta · `W/finance/accounts/new` | Carga y ancho | Crear cuenta · Moneda y fecha de apertura junto al saldo inicial. |
 | Tarjetas · `W/finance/cards/` | Carga y ancho | Añadir tarjeta · Comparar vencimiento y saldo pendiente sin mostrar el número completo. |
 | Detalle de tarjeta · `W/finance/cards/$cardId` | Pendiente | Registrar compra · Distinguir compras, pagos y cierre del período. |
 | Nueva tarjeta · `W/finance/cards/new` | Carga y ancho | Guardar tarjeta · Nombre identificable y moneda antes de opciones de ciclo. |
-| Cierre de caja · `W/finance/closing` | Carga y ancho | Revisar cierre · Mostrar saldo inicial, movimientos y saldo final de la misma cuenta. |
+| Cierre de caja · `W/finance/closing` | F13.1 · Chrome, propietario, noviembre de 2020. En `0683ee57`, Atrás recuperó el cierre mensual, pero el libro abierto en otra pestaña no ofrecía un enlace de regreso. Con el enlace se recuperaron la cuenta, el mes y el 30 de noviembre, aunque se había escrito el 1 de diciembre sin aplicar el filtro. | Usar el período del cierre consultado como origen. Mantenerlo separado de los filtros editables del libro y de la descarga CSV. |
 | Comparación · `W/finance/comparison` | Carga y ancho | Comparar períodos · Alinear períodos, moneda y variación. Identificar períodos incompletos. |
 | Deudas y préstamos · `W/finance/debts/` | Carga y ancho | Registrar deuda · Separar quién debe a quién y mostrar capital pendiente. |
-| Detalle de deuda · `W/finance/debts/$debtId` | Pendiente | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
-| Movimiento de deuda · `W/finance/debts/movement` | Pendiente | Revisar movimiento · Mostrar dirección del dinero y efecto sobre el capital. |
+| Detalle de deuda · `W/finance/debts/$debtId` | F10.1 · Retorno verificado | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
+| Movimiento de deuda · `W/finance/debts/movement` | F10.1 · Salida y dirección contraria | Revisar movimiento · Mostrar dirección del dinero y efecto sobre el capital. |
 | Nueva deuda · `W/finance/debts/new` | Carga y ancho | Revisar deuda · Preguntar primero quién presta a quién. |
 | Gastos previstos · `W/finance/expected-expenses/` | Carga y ancho | Añadir previsión · Distinguir previsiones de facturas y pagos realizados. |
 | Detalle de previsión · `W/finance/expected-expenses/$expenseId` | Pendiente | Revisar previsión · Mostrar frecuencia, próxima fecha y vínculo con la factura. |
@@ -110,25 +187,32 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Alta de proveedor · `W/finance/suppliers/new` | Carga y ancho | Crear proveedor · Nombre primero. Conservar la factura de origen al volver. |
 | Clientes · `W/clients/` | Carga y ancho | Nuevo cliente · Buscar por nombre o correo. Distinguir homónimos antes de abrir. |
 | Ficha del cliente · `W/clients/$clientId` | Carga y ancho | Registrar seguimiento · Identidad y próxima acción primero. Separar historial de administración. |
-| Permisos de contacto · `W/clients/$clientId_/communication-preferences` | Pendiente | Revisar permiso · Separar finalidad, canal, fecha y procedencia antes de cambiar. |
+| Permisos de contacto · `W/clients/$clientId_/communication-preferences` | C07.1 · Historial de envíos y regreso verificados | Revisar permiso · Separar finalidad, canal, fecha y procedencia antes de cambiar. |
 | Seguimientos · `W/clients/$clientId_/follow-ups` | Carga y ancho | Registrar seguimiento · Próxima fecha arriba y cronología debajo. |
 | Mensaje al cliente · `W/clients/$clientId_/messages/new` | Carga y ancho | Revisar mensaje · Destinatario y canal junto al texto. Separar borrador de envío. |
 | Alta de cliente · `W/clients/new` | Carga y ancho | Crear cliente · Detectar posibles duplicados sin borrar lo escrito. |
 | Resultado del registro · `W/clients/result` | Pendiente | Ver cliente · Distinguir guardado, conflicto y error antes de reintentar. |
 | Gestiones · `W/engagements/` | Carga y ancho | Crear gestión · Responsable, etapa y próxima acción en la misma fila. |
+| E01.1 · Consultar una gestión desde el tablero antes de moverla | Chrome a 360×800 en español con toque simulado y 1280×800 en inglés con teclado. Frecuencia desconocida | En `0683ee57` la tarjeta no tenía enlace al detalle. En la aplicación, el propietario abrió la última de diez gestiones con nombres largos y volvió al tablero filtrado con la etapa elegida sin cambiar ningún registro. La columna de destino seguía vacía. |
+| E01.1 · Solo lectura | Aplicación a 360 px | El miembro abrió la ficha sin controles para mover la gestión. Tras retirar el permiso de lectura, la misma tarjeta abrió una página de gestión no encontrada sin mostrar el contenido. |
 | Detalle de gestión · `W/engagements/$engagementId` | Carga y ancho | Actualizar etapa · Mostrar siguiente paso antes del historial y conservar el origen. |
-| Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
+| Acciones pendientes · `W/engagements/actions` | AQ01.1 · Prioridad alta, frecuencia desconocida. Chrome a 360×880 con toque simulado y 1280×880 con teclado | Al caducar la sesión antes de abrir un caso o una reserva, el propietario pudo volver a la cola con categoría, fecha, responsable y página 2 en 0 de 8 pruebas en `0683ee57` y 8 de 8 tras el cambio, entre aplicación y plantilla. Las cuatro reservas conservaron su identificador. |
+| AQ01.1 · Recuperación | Verificado en la aplicación a 360 px | Un motivo de 1300 caracteres cabía sin desplazamiento horizontal. Desde una reserva inexistente se pudo volver a una cola vacía. Un miembro sin acceso a los dos registros conservó el enlace de vuelta sin ver el contenido. |
 | Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |
+| E01.3 · Vincular un acuerdo desde la cola | Prioridad alta, frecuencia desconocida. Propietario, Chrome a 360×840 con toque simulado y 1280×840 con teclado. | Con 101 archivos disponibles no se podía elegir por nombre en ninguna de las cuatro pruebas de `0683ee57`. En `ecae5911` se pudo buscar en la segunda página, guardar el archivo 101 y volver a la cola filtrada en las cuatro pruebas de aplicación y plantilla. Se comprobó la clave guardada en SQLite. |
+| E01.3 · Permisos y recuperación | Aplicación y plantilla | Un editor sin permiso de lectura de archivos no vio el selector. Un ID incorrecto se conservó tras el error y se pudo corregir. Sin archivos disponibles se mantuvo la entrada manual. La búsqueda filtra la página actual de hasta 100 archivos. Cambiar de página puede descartar cambios sin guardar. |
+| E01.3 · Nombres largos | Aplicación, `853d3809` | Al solicitar la página 99 se ofreció la última página disponible. Un nombre de 177 caracteres y su ID se ajustaron al ancho de la pantalla sin recortes a 360 y 1280 px. Falta evaluar la elección entre archivos de igual nombre con usuarios. |
 | Nueva gestión · `W/engagements/new` | Carga y ancho | Crear gestión · Cliente, etapa inicial y responsable antes de datos adicionales. |
-| Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
-| Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
-| Resolver caso · `W/review-cases/$caseId_/resolve` | Pendiente | Confirmar resolución · Previsualizar consecuencias y pedir motivo antes de confirmar. |
+| Casos de revisión · `W/review-cases/` | R01.2 · Alta | Chrome con propietario, 360 × 840 táctil simulado y 1280 × 840 con teclado, aplicación y plantilla con Clientes. Dos clientes, mismo motivo, responsable y próxima acción. En 0683ee57 aparecía un solo texto para dos enlaces en la cola de acciones y en la de casos. En 34d82e44 se distinguían ambos en las ocho comparaciones. |
+| Detalle del caso · `W/review-cases/$caseId` | R01.2 · Verificado | Abrir Orchard West por nombre sin consultar el perfil. El panel de la aplicación y la página de la plantilla identificaron al cliente en las cuatro pruebas. La prueba de [acceso condicionado](https://github.com/dynamiscode/dynamis-code-apps-template/blob/34d82e443cbf7827d30657f28f385e78239985be/frontend/ssr-regression-clients.test.mjs#L1565-L1598) comprobó que no aparecieran el otro cliente ni su caso. |
+| Resolver caso · `W/review-cases/$caseId_/resolve` | R01.2 · Verificado | La aplicación mostró el cliente en 2 de 2 confirmaciones frente a 0 de 2. Escape conservó la nota sin resolver el caso. La plantilla lo mostró en el formulario de resolución directa en ambos tamaños. A 320 × 840 en español, el nombre con 96 letras seguidas se ajustó al ancho en ambas colas, el panel y la confirmación. Si coinciden también los nombres, aún puede ser necesario revisar el perfil. |
 | Nuevo caso · `W/review-cases/new` | Pendiente | Crear caso · Mantener vinculado el registro que originó la revisión. |
-| Archivos · `W/files/` | Carga y ancho | Cargar archivo · Buscar por nombre y comparar tipo, fecha y tamaño. |
-| Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
-| Copiar archivo · `W/files/$fileId/copy` | Pendiente | Confirmar copia · Distinguir origen y destino. Advertir nombres repetidos. |
-| Versiones · `W/files/$fileId/versions` | Carga y ancho | Descargar versión · Marcar la vigente y ordenar por fecha y autor. |
+| Archivos · `W/files/` | FI01.1 · Retorno | Como propietario, buscar «fixture» y seleccionar el informe de 16 bytes entre dos archivos. Chrome, 360 × 840 con tacto simulado y 1280 × 840 con teclado. |
+| Vista de archivo · `W/files/$fileId/` | FI01.1 · Verificado | Abrir por nombre o desde el menú y volver. En 0683ee57 se perdieron filtro y selección en 4 de 4 regresos. En 20993f36 se conservaron en los cuatro y el foco volvió al enlace o menú de origen. |
+| Copiar archivo · `W/files/$fileId/copy` | FI01.1 · Cancelación | Cancelar conservó filtro y selección en 2 de 2 regresos frente a 0 de 2. Se reutiliza la entrada del historial de Versiones. Una copia completada sigue abriendo la lista sin filtro. Falta evaluar nombres repetidos. |
+| Versiones · `W/files/$fileId/versions` | FI01.2 · Prioridad alta | Tras subir 25 bytes en la plantilla, la pantalla falló en ambos tamaños en 6c6aa74a. Solo recibía filas. Con el contexto privado de la aplicación, [la prueba de carga y regreso](https://github.com/dynamiscode/dynamis-code-apps-template/blob/700c95c26fca3822e9c0d1bf5b36253cddce545c/frontend/ssr-regression.test.mjs#L48-L71) mostró la versión 1 y recuperó el foco. Comprobar también el enlace directo sin lectura y con solo lectura. Solo quien pueda crear debe ver el formulario para añadir versiones. |
 | Conversaciones · `W/conversations` | Carga y ancho | Nueva conversación · Historial al lado del hilo. En móvil volver a la misma posición. |
+| AI01.1 · Regreso al historial de conversaciones | Prioridad alta. Frecuencia desconocida. | Propietario, Chrome a 360 × 840 con toque simulado y 1280 × 840 con teclado. De 22 conversaciones de prueba se abrió la 21 en la segunda página de la búsqueda «Orchid». En `0683ee57`, Cerrar y Escape dejaban al usuario en Inicio (0/2 regresos). Con la corrección, ambos devolvieron la búsqueda, la página y el foco a la celda del título. Tab llegó al enlace (2/2). La prueba de teclado también pasó en el proyecto generado con IA. No se enviaron mensajes. |
 | Fuentes de respuesta · `W/settings/reply-sources` | Carga y ancho | Guardar borrador · Separar contenido en revisión del aprobado. |
 | Inicio · `W/` | Carga y ancho | Retomar actividad · Ordenar pendientes por urgencia y enlazar al registro exacto. |
 | Elegir espacio · `/` | Pendiente | Abrir espacio · Nombre, rol y último uso juntos. No mezclar empresas. |
@@ -143,7 +227,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Asistente de empresa · `W/settings/ai` | Carga y ancho | Revisar configuración · Distinguir permisos del espacio y preferencias personales. |
 | Ajustes de transacciones · `W/settings/transactions/` | Carga y ancho | Elegir ajuste · Separar categorías y métodos de pago con ejemplos. |
 | Categorías de gasto · `W/settings/transactions/categories` | Carga y ancho | Crear categoría · Buscar antes de crear. Permitir retorno al gasto en curso. |
-| Métodos de pago · `W/settings/transactions/payment-methods` | Carga y ancho | Añadir método · Distinguir método de pago y cuenta de origen. |
+| Métodos de pago · `W/settings/transactions/payment-methods` | F11.3 · Chrome a 360 × 840 y 1280 × 840, propietario con cuatro métodos activos. En `0683ee57`, al validar el nombre se perdía el primer envío en ambos tamaños. Con el ajuste se guardó una sola vez al primer toque o con Intro. El nombre largo se ajustó a la tarjeta y se pudo corregir un duplicado. | Desde un gasto de 42,35, añadir en el formulario devolvió el foco al método seleccionado. Desde Administrar opciones, cerrar la pestaña de ajustes, actualizar y elegir el nuevo método conservó importe y descripción. Mantener ambas entradas para crear y administrar. |
 | Miembros · `W/settings/members` | Carga y ancho | Invitar persona · Buscar por correo y abrir permisos desde cada persona. |
 | Invitaciones · `W/settings/invitations` | Carga y ancho | Invitar persona · Correo, rol y estado. Evitar duplicar invitaciones pendientes. |
 | Roles · `W/settings/roles` | Carga y ancho | Crear rol · Comparar alcance y cantidad de personas afectadas. |
@@ -196,3 +280,13 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Cancelar suscripción · `/unsubscribe/$token` | Pendiente | Confirmar baja · Especificar qué mensajes se dejarán de recibir. |
 | Baja por enlace · `/unsubscribe_` | Pendiente | Revisar suscripción · Mostrar resultado sin exigir iniciar sesión. |
 | Correo del cliente · `/verify-client-email/$workspaceId` | Pendiente | Verificar dirección · Confirmar empresa y destinatario antes de continuar. |
+
+## C07.1 · Consultar los envíos sin perder la búsqueda de clientes
+
+En Chrome, un propietario abrió Clientes con el filtro `q=River`, eligió a Ada River entre dos registros de prueba y activó «Ver historial de envíos». La prueba cubrió la aplicación y el proyecto generado con Clientes, a 360 × 840 con toque simulado y 1280 × 840 con Intro.
+
+- **Antes, 0683ee57.** Ninguno de los cuatro intentos abrió el historial. La ficha volvió a cargarse porque la dirección añadía la ruta del historial dentro del filtro de regreso. Una prueba que entraba directamente en la ficha sin filtro omitía el fallo.
+- **Después, 554e2700.** En los cuatro recorridos se abrió el historial vacío sin desbordamiento horizontal. «Volver a Ada River» y «Volver a clientes» recuperaron la búsqueda original sin repetirla. No se envió correo.
+- **Criterio.** Construir la ruta del destino antes de añadir los parámetros. Conservar la búsqueda como un solo valor codificado permite volver desde ambas vistas del historial sin guardar preferencias nuevas ni depender del historial del navegador. Las decisiones de contacto siguen requiriendo una acción explícita y los permisos existentes.
+
+La prueba `SSR client email dispatch history, access and preference draft retention` comprueba el regreso desde un historial con envíos. Quedan sin medir la frecuencia real del fallo y el descubrimiento del enlace sin instrucciones.

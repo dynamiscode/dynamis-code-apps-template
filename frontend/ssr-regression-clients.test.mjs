@@ -428,7 +428,7 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
 test('SSR client context journey', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => db.prepare(`SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id)
-    const { clientID } = withDb(dbPath, db => {
+    const { clientID, nextActionEngagement } = withDb(dbPath, db => {
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
       const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Ada Lovelace', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, ownerID)
       const openStage = insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace)
@@ -444,7 +444,7 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, 3, '09:00', '17:00')`, roomB)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'booked', ?)`, workspace, resourceID, entryID, nextActionEngagement)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2020-01-02T10:00:00.000000000Z', '2020-01-02T11:00:00.000000000Z', 'done', ?)`, workspace, resourceID, entryID, nextActionEngagement)
-      return { clientID }
+      return { clientID, nextActionEngagement }
     })
     const [context, page] = await openTab(origin, owner)
     try {
@@ -452,6 +452,9 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await wait(page, `document.body.innerText.includes('Ada Lovelace')`, 'filtered client list unavailable')
       await page.locator(`a.min-w-0:has-text("Ada Lovelace")`).click()
       await wait(page, `location.pathname.includes('/clients/') && document.body.innerText.includes('Open work')`, 'client context unavailable')
+      await page.getByRole('link', { name: 'Compose message' }).press('Enter')
+      await page.getByRole('link', { name: 'Cancel', exact: true }).press('Enter')
+      await wait(page, `new URLSearchParams(location.search).get('list') === 'q=Ada' && document.body.innerText.includes('Open work')`, 'canceling a message lost the client search')
       await wait(page, `document.body.innerText.includes('Room A') && document.body.innerText.includes('Consultation')`, 'client bookings unavailable')
       const text = await bodyText(page)
       for (const expected of ['Open work', 'Open follow-up', 'Closed work', 'Call about renewal', 'No next action set', '2030-01-02', owner, 'Room A', 'Consultation']) {
@@ -463,6 +466,11 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await wait(page, `location.pathname.endsWith('/scheduling') && location.search.includes('booking=')`, 'booking link did not open the schedule entry')
       await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
       await waitHydrated(page)
+      const selectedBooking = page.locator('li[aria-current="true"][id^="booking-"]')
+      assert.equal(await selectedBooking.getByRole('link', { name: /^Ada Lovelace — Open work/ }).getAttribute('href'),
+        `/workspaces/${workspace}/engagements/${encodeKey('engagement', nextActionEngagement)}`)
+      assert.equal(await selectedBooking.getByRole('link', { name: /^View client: .*Open work/ }).getAttribute('href'),
+        `/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
       const bookRoom = name => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) }).getByRole('button', { name: 'Book', exact: true })
       const dialog = page.getByRole('dialog')
       const start = dialog.locator('input[name="start"]')
@@ -556,10 +564,18 @@ test('staff reservation review focuses its heading and supports keyboard confirm
       await page.keyboard.press('Enter')
       await page.locator('#group-review-heading').waitFor()
       await wait(page, `document.activeElement?.id === 'group-review-heading'`, 'review heading did not receive focus')
-      await page.keyboard.press('Tab')
-      assert.equal(await page.getByRole('link', { name: 'Focus Client' }).evaluate(el => el === document.activeElement), true, 'client link was not next')
-      await page.keyboard.press('Tab')
-      assert.equal(await page.getByRole('link', { name: 'Focus Session' }).evaluate(el => el === document.activeElement), true, 'session link was not next')
+      const review = page.getByRole('alertdialog', { name: 'Review reservation' })
+      const summary = await review.innerText()
+      for (const name of ['Focus Client', 'Focus Session']) {
+        await page.keyboard.press('Tab')
+        const lookup = review.getByRole('link', { name: name + ' (new tab)', exact: true })
+        assert.equal(await lookup.evaluate(el => el === document.activeElement), true)
+        const [detail] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')])
+        await waitVisible(detail, detail.getByRole('heading', { name, level: 1, exact: true }))
+        await detail.close()
+        assert.equal(await review.innerText(), summary)
+        assert.equal(await lookup.evaluate(el => el === document.activeElement), true)
+      }
       await page.keyboard.press('Tab')
       assert.equal(await page.getByRole('button', { name: 'Confirm' }).evaluate(el => el === document.activeElement), true, 'confirmation was not next')
       await page.keyboard.press('Enter')
@@ -1582,7 +1598,7 @@ test('SSR review cases conditional client scope', { timeout: 900_000 }, async ()
       await go(page, `${root}/clients/${encodeKey('client', ownClient)}`)
       await wait(page, `document.body.innerText.includes('Own client') && document.body.innerText.includes('Own case')`, 'own client and case unavailable')
       await go(page, `${root}/review-cases`)
-      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case') && !document.body.innerText.includes('Hidden case')), true, 'conditional case list leaked another client')
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case · Own client') && !document.body.innerText.includes('Hidden client') && !document.body.innerText.includes('Hidden case')), true, 'conditional case list leaked another client')
       await go(page, `${root}/review-cases/${encodeKey('review_case', hiddenCase)}`)
       await wait(page, `document.body.innerText.includes('Case unavailable')`, 'other client case was not denied')
       await go(page, `${origin}/workspaces/${otherWorkspace}/review-cases/${encodeKey('review_case', ownCase)}`)
@@ -1615,7 +1631,7 @@ test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () 
       let focused = false
       for (let i = 0; i < 80; i++) {
         await wide.keyboard.press('Tab')
-        if (await wide.evaluate(() => document.activeElement?.tagName === 'A' && document.activeElement.textContent.trim() === 'Wide case')) {
+        if (await wide.evaluate(() => document.activeElement?.tagName === 'A' && document.activeElement.textContent.trim() === 'Wide case · Case fixture')) {
           focused = await wide.evaluate(() => document.activeElement.matches(':focus-visible'))
           break
         }
@@ -1682,23 +1698,47 @@ test('SSR review cases JavaScript', { timeout: 900_000 }, async () => {
       await go(page, `${root}/review-cases`)
       await wait(page, `document.body.innerText.includes('No cases match these filters.')`, 'empty queue missing')
       await go(page, `${root}/clients/${encodeKey('client', client)}`)
-      await page.locator(`a:has-text("Create case from this entry")`).click()
+      const createFromEntry = page.getByRole('link', { name: 'Create case from this entry' })
+      const destination = await createFromEntry.getAttribute('href')
+      await context.clearCookies({ name: 'session' })
+      await createFromEntry.click()
+      await page.waitForURL(url => url.pathname === '/login')
+      assert.equal(new URL(page.url()).searchParams.get('return_to'), destination)
+      await waitForSignIn(page)
+      await page.locator('#email').fill(owner)
+      await page.locator('#password').fill(password)
+      await page.locator('form:has(#email) button[type="submit"]').click()
+      await waitVisible(page, page.getByText('Source: linked client timeline entry'))
       await page.locator(`textarea[name="reason"]`).fill('Needs staff review')
       await page.locator(`textarea[name="nextAction"]`).fill('Call client')
       await page.locator(`button:has-text("Create case")`).click()
       await wait(page, `document.body.innerText.includes('Needs staff review')`, 'created case missing')
       await page.locator(`a:has-text("Needs staff review")`).click()
       await wait(page, `document.body.innerText.includes('View source entry')`, 'source link missing')
+      const queue = `/workspaces/${workspace}/engagements/actions?category=reviewCases&page=2`
+      const detail = new URL(page.url())
+      detail.searchParams.set('returnTo', queue)
+      await go(page, detail.href)
+      await context.clearCookies({ name: 'session' })
       await page.locator(`a:has-text("Resolve case")`).click()
+      await page.waitForURL(url => url.pathname === '/login')
+      await waitForSignIn(page)
+      await page.locator('#email').fill(owner)
+      await page.locator('#password').fill(password)
+      await page.locator('form:has(#email) button[type="submit"]').click()
+      const cancel = page.getByRole('link', { name: 'Back to case', exact: true })
+      assert.equal(new URL(await cancel.getAttribute('href'), origin).searchParams.get('returnTo'), queue)
       await page.locator(`textarea[name="note"]`).fill(' ')
       await page.getByRole('button', { name: 'Review resolution' }).click()
       await waitVisible(page, page.locator('[role="alert"]:not([data-ui-sdk-announcer])').first())
       assert.ok((await page.evaluate(() => document.querySelector('[name=note]').value)).includes(' '), 'invalid note draft was lost')
       await page.locator(`textarea[name="note"]`).fill('Called client')
       await page.getByRole('button', { name: 'Review resolution' }).click()
+      assert.ok((await page.getByRole('dialog').innerText()).includes('Case fixture'))
       await page.locator(`button:has-text("Resolve case")`).click()
       await waitVisible(page, page.getByRole('heading', { name: 'Review case', exact: true }))
       await wait(page, `document.body.innerText.includes('Called client')`, 'resolution missing')
+      assert.equal(await page.getByRole('link', { name: 'Back to action queue' }).getAttribute('href'), queue)
       await page.locator(`a:has-text("View source entry")`).click()
       await waitVisible(page, `#timeline-${encodeKey('client_timeline_entry', entry)}`)
       await assertNoOverflow(page, 'mobile overflow')
@@ -1790,6 +1830,21 @@ test('Home opens the selected booking on the schedule', { timeout: 900_000 }, as
   }, true)
 })
 
+async function resumeQueueItem(page, link) {
+  const target = new URL(await link.getAttribute('href'), page.url())
+  await page.context().clearCookies({ name: 'session' })
+  await link.press('Enter')
+  await page.waitForURL(url => url.pathname === '/login')
+  const destination = new URL(new URL(page.url()).searchParams.get('return_to'), page.url())
+  assert.equal(destination.pathname, target.pathname)
+  assert.equal(destination.searchParams.get('booking'), target.searchParams.get('booking'))
+  await waitForSignIn(page)
+  await page.locator('#email').fill(owner)
+  await page.locator('#password').fill(password)
+  await page.locator('form:has(#email) button[type="submit"]').click()
+  await page.waitForURL(url => url.pathname === target.pathname)
+}
+
 test('action queue shows mixed work and returns from a booking with keyboard navigation', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => {
@@ -1858,8 +1913,7 @@ test('action queue shows mixed work and returns from a booking with keyboard nav
         `Review should be filtered out. Selected category: ${await page.getByRole('combobox', { name: 'Category', exact: true }).inputValue()}\nRendered page:\n${await bodyText(page)}`)
       const booking = page.getByRole('link', { name: 'Queue appointment' })
       await waitVisible(page, booking)
-      await booking.focus()
-      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')])
+      await resumeQueueItem(page, booking)
       await page.waitForURL((url) => url.pathname.endsWith('/scheduling') && url.searchParams.has('booking'))
       assert.ok(new URL(page.url()).searchParams.get('booking'), 'booking destination lost its record')
       assert.ok(!(await bodyText(page)).includes('This booking is no longer available on the schedule.'))
@@ -1896,13 +1950,15 @@ test('action queue categories retain filters and safe return navigation', { time
       await go(page, `${root}/engagements/actions?filter=today&owner=unassigned&page=2`)
       await page.locator('#queue-category').selectOption('reviewCases')
       await page.locator('#queue-category').locator('..').locator('..').getByRole('button', { name: 'Apply filters' }).click()
+      await page.waitForURL(url => url.searchParams.get('category') === 'reviewCases')
       assert.equal(new URL(page.url()).searchParams.get('filter'), 'today')
       assert.equal(new URL(page.url()).searchParams.get('owner'), 'unassigned')
       assert.equal(new URL(page.url()).searchParams.get('category'), 'reviewCases')
       assert.equal(new URL(page.url()).searchParams.get('page'), '2')
       const review = page.getByRole('link', { name: /Queue review/ })
+      await review.and(page.locator('a[href*="reviewCases"]')).waitFor()
       assert.equal(await review.count(), 1, `Review link missing. Rendered page:\n${await bodyText(page)}`)
-      await review.click()
+      await resumeQueueItem(page, review)
       const back = page.getByRole('link', { name: 'Back to action queue' })
       assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('category'), 'reviewCases')
       assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('page'), '2')
@@ -1934,6 +1990,10 @@ test('due action returns to the filtered action queue and rejects external retur
       for (let index = 1; index <= 21; index += 1) {
         const engagement = insertId(db, `INSERT INTO engagements (workspace_id, client_id, stage_id, name, notes) VALUES (?, ?, ?, ?, '') RETURNING id`, workspace, client, stage, `Queue engagement ${index}`)
         runSql(db, `INSERT INTO engagement_next_actions (workspace_id, engagement_id, action_text, due_date, owner_id, version) VALUES (?, ?, ?, ?, ?, 1)`, workspace, engagement, `Queue due action ${index}`, today, user)
+        if (index !== 21) continue
+        for (let call = 1; call <= 51; call++) {
+          runSql(db, `INSERT INTO engagement_action_history (workspace_id, engagement_id, action_text, due_date, owner_id, outcome, actor_user_id, created_at) VALUES (?, ?, ?, ?, ?, 'completed', ?, ?)`, workspace, engagement, `Prior call ${call}`, today, user, user, new Date(Date.now() - call * 60000).toISOString())
+        }
       }
       return { workspace, ownerID: user }
     })
@@ -1951,6 +2011,9 @@ test('due action returns to the filtered action queue and rejects external retur
       await wait(page, `location.pathname === ${JSON.stringify(detailUrl.pathname)} && document.body.innerText.includes('Queue engagement 21')`, 'due action detail did not open')
       const back = page.getByRole('link', { name: 'Back to action queue', exact: true })
       await waitVisible(page, back)
+      assert.equal(await back.getAttribute('href'), queuePath)
+      await page.locator('a[href*="activity_page=2"]').click()
+      await waitVisible(page, page.getByText(/Prior call 51/))
       assert.equal(await back.getAttribute('href'), queuePath)
       await back.click()
       await wait(page, `location.pathname + location.search === ${JSON.stringify(queuePath)}`, 'queue return did not preserve filters and page')
@@ -2356,7 +2419,8 @@ test(`SSR client email dispatch history, access and preference draft retention $
     const [ownerContext, ownerPage] = await openTab(origin, owner, { width: 390, height: 844, javaScript: true })
     const [readerContext, readerPage] = await openTab(origin, member, { width: 390, height: 844, javaScript: true })
     try {
-      await go(ownerPage, clientPath)
+      const list = 'q=Dispatch&sort=name'
+      await go(ownerPage, `${clientPath}?${new URLSearchParams({ list })}`)
       await waitVisible(ownerPage, ownerPage.getByRole('link', { name: 'View email delivery history' }))
       if (app === 'generated-full') {
         const attest = ownerPage.getByRole('button', { name: 'Record staff attestation' })
@@ -2378,6 +2442,9 @@ test(`SSR client email dispatch history, access and preference draft retention $
         assert.ok(historyText.includes(expected), `delivery history missing ${expected}`)
       }
       await assertNoOverflow(ownerPage, 'delivery history overflowed at 390px')
+      await ownerPage.getByRole('link', { name: 'Back to Dispatch Client' }).click()
+      await waitVisible(ownerPage, historyLink)
+      assert.equal(new URL(ownerPage.url()).searchParams.get('list'), list)
 
       await go(readerPage, preferencePath)
       await waitVisible(readerPage, readerPage.getByRole('heading', { name: 'Communication preferences' }))

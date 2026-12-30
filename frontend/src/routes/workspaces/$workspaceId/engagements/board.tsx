@@ -25,6 +25,7 @@ const KINDS: EngagementBoardKind[] = ['open', 'won', 'lost']
 
 const LABELS = createLabels({
   title: 'Engagement board', back: 'Back to engagements',
+  newTab: 'new tab',
   signedOut: 'Sign in to view the engagement board.',
   denied: 'Engagement board not available',
   deniedBody: 'You do not have access to the engagement board in this workspace.',
@@ -43,6 +44,7 @@ const LABELS = createLabels({
   notAvailable: 'This engagement is not available.',
 }, {
   title: 'Tablero de gestiones', back: 'Volver a gestiones',
+  newTab: 'nueva pestaña',
   signedOut: 'Inicia sesión para ver el tablero de gestiones.',
   denied: 'Tablero de gestiones no disponible',
   deniedBody: 'No tienes acceso al tablero de gestiones en este espacio de trabajo.',
@@ -419,7 +421,10 @@ function EngagementBoardContent({ workspaceIdNum }: { workspaceIdNum: number }) 
                 <ul className="mt-3 flex flex-col gap-3">
                   {column.engagements.map((item) => (
                     <li key={item.id} className="rounded-md bg-background p-3">
-                      <p className="font-medium [overflow-wrap:anywhere]">{item.name}</p>
+                      <a className="block font-medium [overflow-wrap:anywhere]" href={`${engagementsHref}/${encodeURIComponent(item.id)}`} target="_blank" rel="noopener noreferrer">
+                        <span className="underline underline-offset-4">{item.name}</span>{' '}
+                        <span className="text-sm font-normal">({labels.newTab})</span>
+                      </a>
                       <p className={MUTED_TEXT}>{item.clientName}</p>
                       {item.canUpdate && csrf ? (
                         <BoardMoveForm

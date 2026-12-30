@@ -51,11 +51,11 @@ function ReviewQueue({ workspaceId, id, search }: { workspaceId: string; id: num
       {search.clientId && <input type="hidden" name="clientId" value={search.clientId} />}
       <button className={buttonVariants({ variant: 'secondary' })} type="submit">{labels.apply}</button>
     </form>
-    {data.queue.cases.length === 0 ? <p>{labels.empty}</p> : <ul className="divide-y divide-border border-y border-border">{data.queue.cases.map((item) => <li key={item.id} className="p-3 odd:bg-muted"><a className="inline-flex min-h-11 items-center font-semibold underline" href={`${root}/${encodeURIComponent(item.id)}?${context}`} onClick={(event) => {
+    {data.queue.cases.length === 0 ? <p>{labels.empty}</p> : <ul className="divide-y divide-border border-y border-border">{data.queue.cases.map((item) => <li key={item.id} className="p-3 odd:bg-muted"><a className="inline-flex min-h-11 max-w-full items-center font-semibold underline [overflow-wrap:anywhere]" href={`${root}/${encodeURIComponent(item.id)}?${context}`} onClick={(event) => {
       if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
       setSelected(item.id)
-    }}>{item.reason}</a><p>{labels.nextAction}: {item.nextAction}</p><p>{labels.assignee}: {data.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === data.queue.currentUserId ? labels.you : labels.noAssignee)}</p><p>{item.resolvedAt ? labels.resolved : labels.open}</p></li>)}</ul>}
+    }}>{item.reason}{item.clientName && ` · ${item.clientName}`}</a><p>{labels.nextAction}: {item.nextAction}</p><p>{labels.assignee}: {data.queue.members.find((member) => member.id === item.assigneeId)?.email ?? (item.assigneeId === data.queue.currentUserId ? labels.you : labels.noAssignee)}</p><p>{item.resolvedAt ? labels.resolved : labels.open}</p></li>)}</ul>}
     <Dialog surface="panel" size="form" open={!!selected} title={labels.detail} closeLabel={labels.backCases} onClose={() => setSelected(null)}>
       {selected && <Suspense fallback={<p role="status">{labels.detail}…</p>}>
         <ReviewCaseDetail panel key={selected} workspaceId={workspaceId} id={id} caseId={selected} search={search} />

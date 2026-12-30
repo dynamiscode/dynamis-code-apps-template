@@ -40,6 +40,7 @@ export function getRouter() {
   })
   const router = createRouter({
     routeTree,
+    scrollRestoration: true,
     context: { queryClient },
   })
   setupRouterSsrQueryIntegration({ router, queryClient })

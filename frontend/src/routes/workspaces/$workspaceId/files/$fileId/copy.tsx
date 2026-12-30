@@ -1,6 +1,7 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { returnToFiles } from '../-return'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { copyFile, fileCopyOptions, type FileCopyLoadResult } from '../../../../../server/file-copy'
@@ -217,7 +218,7 @@ function FileCopyContent({ workspaceIdNum, loaderData }: { workspaceIdNum: numbe
           <p>{labels.help}</p>
           {phase === 'pending' ? <p role="status">{labels.pending}</p> : null}
           <p>
-            <a className={buttonVariants({ variant: 'secondary' })} href={filesPath}>{labels.cancel}</a>
+            <a className={buttonVariants({ variant: 'secondary' })} href={filesPath} onClick={returnToFiles}>{labels.cancel}</a>
           </p>
           {phase !== 'terminal' ? (
             <form onSubmit={(event) => void submit(event)}>

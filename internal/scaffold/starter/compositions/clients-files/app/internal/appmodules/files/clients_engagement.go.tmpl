@@ -25,4 +25,20 @@ func AttachEngagement(engagementService *engagement.Service, fileService *appfil
 		}
 		return key, nil
 	})
+	engagementService.SetAgreementFileList(func(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, number int) (engagement.AgreementFilePage, error) {
+		input := appfiles.ListInput{Limit: 100, Page: number, Sort: "original_name"}
+		page, err := fileService.ListPage(ctx, actor, workspaceID, input)
+		if err == nil && page.Page > max(1, (page.Total+99)/100) {
+			input.Page = max(1, (page.Total+99)/100)
+			page, err = fileService.ListPage(ctx, actor, workspaceID, input)
+		}
+		if err != nil {
+			return engagement.AgreementFilePage{}, err
+		}
+		options := make([]engagement.AgreementFileOption, len(page.Files))
+		for i, file := range page.Files {
+			options[i] = engagement.AgreementFileOption{ID: file.ID.String(), Name: file.OriginalName}
+		}
+		return engagement.AgreementFilePage{Files: options, Page: page.Page, Total: page.Total}, nil
+	})
 }

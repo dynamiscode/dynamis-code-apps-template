@@ -442,6 +442,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const assistantState = assistantWorkspaceKey
     ? assistantByWorkspace[assistantWorkspaceKey] ?? emptyAssistantState
     : emptyAssistantState
+  const assistantReferences = assistantReferencesFor(assistantState.references, assistantState.conversationId)
   const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
     if (!assistantWorkspaceKey) return
     setAssistantByWorkspace((previous) => {
@@ -503,11 +504,28 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   }, [assistantWorkspaceKey, assistantState.conversationId])
   const closeAssistant = useCallback(() => {
     updateAssistant({ open: false })
+    const params = new URLSearchParams(searchStr)
+    const thread = params.get('assistantConversation')
+    const source = params.get('assistantReturn')
+    if (
+      current && pathname === `/workspaces/${current.id}` && thread && source &&
+      source === safeConversationsReturnHref(current.id, source) &&
+      !new URL(source, window.location.origin).searchParams.has('assistantConversation')
+    ) {
+      void navigate({ href: source, replace: true }).then(() => requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return
+        // The table remounts link content during revalidation. The title cell survives.
+        const title = document.getElementById(`conversation-open-${thread}`)?.closest<HTMLElement>('th, td')
+        const target = title ?? document.getElementById('conversation-search')
+        target?.focus()
+      }))
+      return
+    }
     const trigger = assistantTrigger.current
     assistantTrigger.current = null
     if (trigger?.isConnected) trigger.focus()
     else assistantToggleRef.current?.focus()
-  }, [updateAssistant])
+  }, [current, navigate, pathname, searchStr, updateAssistant])
   useEffect(() => {
     if (!assistantWorkspaceKey) return
     const params = new URLSearchParams(searchStr)
@@ -593,6 +611,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     <AssistantLauncherContext.Provider
       value={{
         available: Boolean(current && features.has('ai')),
+        referenceCount: assistantReferences.length,
         openWithReference,
         openNew: (trigger) => {
           assistantTrigger.current = trigger
@@ -761,7 +780,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             open={assistantState.open}
             conversationId={assistantState.conversationId}
             draft={assistantDraftFor(assistantState.drafts, assistantState.conversationId)}
-            references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
+            references={assistantReferences}
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
             canReviewProviders={current.role === 'owner'}

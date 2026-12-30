@@ -47,16 +47,21 @@ export function useLabels(dict) { return dict.en }`
         if (id !== '\0record-actions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { AssistantLauncherContext } from '/src/lib/assistant-launcher.ts'
 import { RecordActionsMenu, RecordSelectionBar } from ${JSON.stringify(`/@fs${component}`)}
 import { entityAction } from ${JSON.stringify(`/@fs${recordActions}`)}
 function App() {
-  return React.createElement(React.Fragment, null,
+  const [referenceCount, setReferenceCount] = React.useState(7)
+  const launcher = { available: true, referenceCount, openWithReference: ref => (window.__added ||= []).push(ref.id) }
+  return React.createElement(AssistantLauncherContext.Provider, { value: launcher },
+    React.createElement('button', { onClick: () => setReferenceCount(6) }, 'Remove reference'),
     React.createElement(RecordActionsMenu, {
       label: 'Acme',
       items: [entityAction('conversation', 'delete', { label: 'Delete', onSelect: () => { window.__menuClicked = true } })],
     }),
     React.createElement(RecordSelectionBar, {
       count: 2,
+      askAI: ['one', 'two'].map(id => ({ reference: { kind: 'record', type: 'client', id }, label: id })),
       onClear: () => { window.__cleared = true },
       actions: React.createElement('button', { type: 'button', id: 'bulk-action' }, 'Bulk move'),
     }))
@@ -74,6 +79,18 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/record-actions-test`)
     await page.getByRole('button', { name: 'More actions: Acme' }).waitFor({ state: 'visible', timeout: 5000 })
     assert.match(await page.locator('[role="status"]').innerText(), /2 selected/)
+    const ask = page.getByRole('button', { name: 'Ask AI about selected' })
+    assert.equal(await ask.isDisabled(), true)
+    assert.match(await page.locator('[role="status"]').innerText(), /Select up to 1/)
+    await page.getByRole('button', { name: 'Clear selection' }).focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await ask.evaluate(button => button === document.activeElement), true)
+    await page.keyboard.press('Enter')
+    assert.equal(await page.evaluate(() => window.__added), undefined)
+    assert.equal(await page.locator('#bulk-action').isEnabled(), true)
+    await page.getByRole('button', { name: 'Remove reference' }).click()
+    await ask.click()
+    assert.deepEqual(await page.evaluate(() => window.__added), ['one', 'two'])
     await page.getByRole('button', { name: 'Clear selection' }).click()
     assert.equal(await page.evaluate(() => window.__cleared), true)
     await page.getByRole('button', { name: 'More actions: Acme' }).click()

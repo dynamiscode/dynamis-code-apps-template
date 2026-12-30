@@ -339,6 +339,8 @@ function ClientDetailPage() {
     ...(search.list ? { list: search.list } : {}), ...extra,
   }).toString()
   const clientURL = `${base}/clients/${encodeURIComponent(clientId)}`
+  const preferencePath = `${clientURL}/communication-preferences`
+  const listQuery = search.list ? `&${new URLSearchParams({ list: search.list })}` : ''
 
   return (
     <div className="flex flex-col gap-4">
@@ -458,10 +460,10 @@ function ClientDetailPage() {
             const item = data.preferences?.current[purpose]
             const title = purpose === 'operational' ? (locale === 'es' ? 'Correo operativo' : 'Operational email') : (locale === 'es' ? 'Correo promocional' : 'Promotional email')
             const state = !item ? (locale === 'es' ? 'Sin registrar' : 'Not recorded') : item.decision === 'granted' ? (locale === 'es' ? 'Permiso registrado' : 'Permission recorded') : (locale === 'es' ? 'Retirado' : 'Withdrawn')
-            const path = `${native.actionPath}/communication-preferences`
-            return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${path}?purpose=${purpose}&decision=granted`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${path}?purpose=${purpose}&decision=withdrawn`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
+
+            return <div key={purpose} className="border-t pt-3"><h3 className="font-semibold">{title}</h3><p>{state}{item ? ` — ${item.createdAt} — ${item.source}${item.actorId ? ` — ${locale === 'es' ? 'Registrado por' : 'Recorded by'} ${item.actorId}` : ''}` : ''}</p>{data.preferences?.canRecord ? <p className="mt-2 flex flex-wrap gap-4"><a className="underline" href={`${preferencePath}?purpose=${purpose}&decision=granted${listQuery}`}>{locale === 'es' ? 'Registrar permiso' : 'Record permission'}</a><a className="underline" href={`${preferencePath}?purpose=${purpose}&decision=withdrawn${listQuery}`}>{locale === 'es' ? 'Registrar retirada' : 'Record withdrawal'}</a></p> : null}</div>
           })}
-          <p><a className="underline" href={`${native.actionPath}/communication-preferences?view=history`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a> · <a className="underline" href={`${native.actionPath}/communication-preferences?view=dispatches`}>{locale === 'es' ? 'Ver historial de envíos' : 'View email delivery history'}</a></p>
+          <p><a className="underline" href={`${preferencePath}?view=history${listQuery}`}>{locale === 'es' ? 'Ver historial' : 'View preference history'}</a> · <a className="underline" href={`${preferencePath}?view=dispatches${listQuery}`}>{locale === 'es' ? 'Ver historial de envíos' : 'View email delivery history'}</a></p>
         </section>
       ) : null}
 
@@ -677,13 +679,13 @@ function ClientDetailPage() {
         </section>
       ) : null}
 
-      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} reminders={data.receivableReminders} locale={locale} /> : null}
+      {data.status === 'ok' && data.receivableReminders.length > 0 ? <ClientReceivableReminders workspaceId={workspaceId} clientList={search.list} reminders={data.receivableReminders} locale={locale} /> : null}
 
       <section aria-labelledby="client-timeline-heading" className="flex flex-col border-t border-border py-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
           {data.status === 'ok' && !archived && data.preferences?.canRecord ? (
-            <a href={`${base}/clients/${encodeURIComponent(clientId)}/messages/new`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
+            <a href={`${clientURL}/messages/new${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
           ) : null}
         </div>
         {context.timeline.length === 0 ? (

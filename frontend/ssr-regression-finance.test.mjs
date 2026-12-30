@@ -304,6 +304,15 @@ for (const app of ['root', 'generated-finance']) {
             await page.locator('#supplierId').selectOption({ label: 'Oak supplier' })
             await page.locator('[name=documentNumber]').fill(reference.toLowerCase())
             await page.getByText('Possible duplicate').waitFor()
+            await page.locator('#amount').fill('82.50')
+            const duplicate = page.getByRole('link', { name: /OAK-123.*new tab/ })
+            const [detail] = await Promise.all([page.waitForEvent('popup'), duplicate.press('Enter')])
+            await detail.getByText(reference, { exact: true }).first().waitFor()
+            await detail.close()
+            assert.equal(page.url(), start)
+            assert.equal(await page.locator('#supplierId option:checked').innerText(), 'Oak supplier')
+            assert.equal(await page.locator('[name=documentNumber]').inputValue(), reference.toLowerCase())
+            assert.equal(await page.locator('#amount').inputValue(), '82.50')
             setGrants(db, workspace, [...grants, { Permission: 'suppliers:create' }])
             await go(page, start)
             await hydrated(page, '#supplierId')
@@ -1163,7 +1172,7 @@ for (const app of ['root', 'generated-finance']) {
 
         await page.getByRole('link', { name: 'Record a principal movement first', exact: true }).click()
         await page.locator('#accountId').selectOption({ label: 'Debt cash · USD' })
-        await page.locator('#direction').selectOption({ value: 'out' })
+        assert.equal(await page.locator('#direction').inputValue(), 'out', 'repaying an amount we owe should suggest money out')
         await page.locator('#amount').fill('12.34')
         await page.locator('#effectiveOn').fill('2024-01-02')
         await page.locator('#reference').fill('Repayment evidence')
@@ -1176,7 +1185,13 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Record principal repayment') && !!document.querySelector('select[name="movementId"] option:not([disabled])')`, 'principal movement was not available for repayment')
 
         const movementID = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
+        assert.equal(await page.locator('#movementId').inputValue(), movementID)
+        assert.equal(await page.locator('#amount').inputValue(), '12.34')
+        await page.getByText('Movement saved. Review and confirm the repayment separately.').waitFor({ timeout: 5000 })
+        await go(page, page.url())
+        assert.equal(await page.locator('#movementId').inputValue(), '', 'refresh reused a saved movement')
         await page.locator('#movementId').selectOption({ value: movementID })
+        assert.equal(await page.locator('#amount').inputValue(), '12.34', 'manual selection did not update the amount')
         await page.locator('#amount').fill('13.00')
         await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="amount"]').value === '13.00'`, 'overpayment was not rejected with draft retained')
@@ -1243,9 +1258,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('button[value="save"]').click()
         await wait(page, `!!document.querySelector('#movementId option:not([disabled])')`, 'large repayment movement was unavailable')
 
-        const repaymentMovement = await page.evaluate(() => document.querySelector('#movementId option:not([disabled])').value)
-        await page.locator('#movementId').selectOption({ value: repaymentMovement })
-        await page.locator('#amount').fill('90071992547409.93')
+        assert.equal(await page.locator('#amount').inputValue(), '90,071,992,547,409.93', 'repayment amount lost precision')
         await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Review principal repayment') && document.body.textContent.includes('90,071,992,547,409.93') && document.body.textContent.includes('0.00')`, 'large repayment preview was not exact')
         await page.getByRole('button', { name: 'Confirm repayment' }).click()
@@ -1622,7 +1635,6 @@ for (const app of ['root', 'generated-finance']) {
   test(`SSR expected expense journey ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = workspaceId(db)
-      run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
       const [context, page] = await openPage(375, 812)
       try {
         await page.route('**/*', route => requestAllowed(route, origin))
@@ -1649,6 +1661,14 @@ for (const app of ['root', 'generated-finance']) {
         await wait(page, `document.body.textContent.includes('Forecast saved.') && document.body.textContent.includes('Rent forecast')`, 'forecast creation failed')
         await assertNoOverflow(page, 'forecast detail overflowed at 375px')
         const forecastURL = page.url().split('?')[0]
+        assert.equal(await page.getByRole('button', { name: 'Convert to bill' }).count(), 0)
+        const setup = page.getByRole('link', { name: 'Manage expense categories (new tab)' })
+        assert.equal(await setup.getAttribute('href'), `/workspaces/${workspace}/settings/transactions/categories`)
+        assert.equal(await setup.getAttribute('target'), '_blank')
+        run(db, `INSERT INTO transactions_expense_categories(workspace_id,name) VALUES (?,'Materials')`, workspace)
+        await page.getByRole('button', { name: 'Check categories' }).click()
+        await page.getByRole('button', { name: 'Convert to bill' }).waitFor()
+        assert.equal(page.url(), forecastURL)
         await go(page, `${base}/payables`)
         await wait(page, `document.body.textContent.includes('No visible supplier bills.')`, 'forecast created a payable')
         await go(page, `${base}/position?asOf=2020-02-01`)
@@ -2214,6 +2234,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#supplier-name').fill('Timber & <supply>')
         await page.locator('form:has(#supplier-name) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        const supplierURL = page.url().split('?')[0]
 
         await createAccount(page, origin, workspace, { name: 'Payable till', amount: '100.00', date: '2020-01-01' })
         const parsedAccount = new URL(page.url().split('?')[0])
@@ -2223,6 +2244,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Record a supplier bill' }).click()
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber & <supply>' })
+        await page.locator('input[name="documentNumber"]').fill('TIMBER-124')
         await page.locator('input[name="amount"]').fill('50.00')
         await page.locator('select[name="currency"]').selectOption({ value: 'USD' })
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Materials' })
@@ -2234,6 +2256,11 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'payable detail overflowed at 375px')
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         const billURL = page.url().split('?')[0]
+        await go(page, supplierURL)
+        const billLink = page.getByRole('link', { name: /TIMBER-124.*50\.00 USD/ })
+        await billLink.waitFor({ timeout: 15000 })
+        assert.equal(new URL(await billLink.getAttribute('href'), origin).href, billURL)
+        await assertNoOverflow(page, 'supplier bill link overflowed at 375px')
 
         const fillCredit = async () => {
           await page.locator('form:has(input[name="kind"][value="credit"]) button[value="start"]').click()
@@ -3169,6 +3196,49 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
+test('SSR payment method creation retains a submit during availability checks', { timeout: 180_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = workspaceId(db)
+    const [context, page] = await openPage(360, 840)
+    const release = Promise.withResolvers()
+    try {
+      await signIn(page, origin)
+      const settings = `${origin}/workspaces/${workspace}/settings/transactions/payment-methods`
+      await go(page, settings)
+      const input = page.locator('#payment-method-new-name')
+      await wait(page, `Object.keys(document.querySelector('#payment-method-new-name') ?? {}).some(key => key.startsWith('__reactProps'))`, 'method field did not hydrate', 30000)
+      await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      })
+      const checking = page.waitForRequest(request => request.method() === 'POST')
+      await input.fill('Workshop transfer')
+      await checking
+      await input.press('Enter')
+      assert.equal(await input.getAttribute('readonly'), '')
+      await input.evaluate(field => field.form.requestSubmit())
+      release.resolve()
+      await page.getByText('Payment method saved.', { exact: true }).waitFor()
+      await page.locator('h3').filter({ hasText: 'Workshop transfer' }).waitFor()
+      await input.fill('Workshop transfer')
+      await input.press('Enter')
+      await page.locator('#payment-method-new-name-error').waitFor()
+      assert.equal(await input.inputValue(), 'Workshop transfer')
+      assert.equal(get(db, 'SELECT count(*) AS n FROM transactions_payment_methods WHERE workspace_id=? AND display_name=?', workspace, 'Workshop transfer').n, 1)
+      const grants = ['workspace:read', 'payment_methods:read'].map(Permission => ({ Permission }))
+      setGrants(db, workspace, grants)
+      await context.clearCookies()
+      await signIn(page, origin, member)
+      await go(page, settings)
+      await page.locator('h3').filter({ hasText: 'Workshop transfer' }).waitFor()
+      assert.equal(await input.count(), 0)
+    } finally {
+      release.resolve()
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR transaction detail keeps drafts and locks interrupted writes', { timeout: 180_000 }, async () => {
   let backendURL
   await appFixture('root', false, async (origin, db) => {
@@ -3511,6 +3581,23 @@ for (const app of ['root', 'generated-finance']) {
           const download = page.waitForEvent('download')
           await page.getByRole('button', { name: 'Export cash movements to Excel' }).click()
           assert.equal((await download).suggestedFilename(), 'cierre-2020-11-30.xlsx')
+          const ledger = await page.getByRole('link', { name: 'View ledger for this period' }).getAttribute('href')
+          await go(page, new URL(ledger, origin).href)
+          await page.locator('#report-scope').waitFor()
+          assert.equal(await page.locator('input[name=to]').inputValue(), '2020-11-30')
+          await page.locator('select[name=accountId]').waitFor()
+          await page.locator('input[name=from]').fill('2020-11-15')
+          await page.getByRole('button', { name: 'Apply report filters' }).click()
+          await page.waitForURL(url => url.searchParams.get('from') === '2020-11-15')
+          await page.locator('#report-scope').filter({ hasText: '2020-11-15' }).waitFor()
+          const csv = new URL(await page.getByRole('link', { name: 'Download CSV' }).getAttribute('href'), origin)
+          assert.equal(csv.searchParams.get('from'), '2020-11-15')
+          assert.equal(csv.searchParams.has('closingAccount'), false)
+          await page.getByRole('link', { name: 'Back to cash closing' }).click()
+          await page.locator('#opening-sources').waitFor()
+          assert.equal(await page.locator('select[name=accountId]').inputValue(), accountId)
+          assert.equal(await page.locator('select[name=period]').inputValue(), 'month')
+          assert.equal(await end.inputValue(), '2020-11-30')
         }
         await end.fill('2020-11-30')
         assert.equal(await page.locator('a[href="#receipts-sources"], #receipts-sources, a[href="#payments-sources"], #payments-sources, a[href="#transfers-sources"], #transfers-sources').count(), 0)
@@ -4440,10 +4527,21 @@ for (const app of ['root', 'generated-finance']) {
         await waitVisible(page, page.getByText(app === 'root' ? 'Document eligible' : 'Eligible', { exact: true }))
         await assertNoOverflow(page, 'receivable reminder detail overflow at 390px')
 
-        await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}`)
+        const directory = 'q=Reminder&page=2'
+        await go(page, `${origin}/workspaces/${workspace}/clients/${encodeKey('client', client)}?${new URLSearchParams({ list: directory })}`)
         await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
         assert.ok((await page.locator('body').innerText()).includes('Pending'), 'client context reminder status missing')
         await assertNoOverflow(page, 'client reminder context overflow at 390px')
+        await page.locator('section[aria-labelledby="receivable-reminders-heading"] a').first().press('Enter')
+        const clientLink = page.getByRole('link', { name: 'Reminder client', exact: true })
+        await waitVisible(page, clientLink)
+        if (app === 'root') {
+          const review = page.getByRole('link', { name: /Review recipient and permission/ })
+          assert.equal(await review.getAttribute('href'), await clientLink.getAttribute('href'))
+        }
+        await clientLink.press('Enter')
+        await waitVisible(page, page.getByRole('heading', { name: 'Receivable reminders' }))
+        assert.equal(new URL(page.url()).searchParams.get('list'), directory)
 
         const reader = get(db, `INSERT INTO users (email, password_hash, email_verified_at, created_at) SELECT 'reminder-reader@example.com', password_hash, email_verified_at, ? FROM users WHERE email = ? RETURNING id`, now, owner).id
         run(db, `INSERT INTO workspace_members (workspace_id, user_id, role, created_at) VALUES (?, ?, 'member', ?)`, workspace, reader, now)

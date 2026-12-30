@@ -108,7 +108,7 @@ func TestReceivablesSQLite(t *testing.T) {
 	}
 	for _, v := range []struct{ date, status string }{{"2024-02-28", "open"}, {"2024-02-29", "due"}, {"2024-03-01", "overdue"}} {
 		got, _, err := s.GetReceivable(ctx, actor, owner.WorkspaceID, r.ID, v.date)
-		if err != nil || got.Status != v.status {
+		if err != nil || got.Status != v.status || got.ClientName != "Client" {
 			t.Fatalf("date %s: %+v %v", v.date, got, err)
 		}
 	}

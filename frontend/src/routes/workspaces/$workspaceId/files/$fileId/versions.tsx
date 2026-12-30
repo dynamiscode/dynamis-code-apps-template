@@ -1,6 +1,7 @@
 import { Alert } from '../../../../../components/ui/alert'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { returnToFiles } from '../-return'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { Button, buttonVariants } from '../../../../../components/ui/button'
 import { FileInput } from '../../../../../components/ui/file-input'
@@ -263,11 +264,7 @@ function FileVersionsContent({ workspaceIdNum, loaderData }: { workspaceIdNum: n
     <div className={pageStackClass}>
       <h1 tabIndex={-1} autoFocus className="text-stat leading-tight font-semibold tracking-tight outline-none">{labels.title}</h1>
       <a className="self-start underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files`}
-        onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || history.state?.filesFrom !== event.currentTarget.pathname) return
-          event.preventDefault()
-          history.back()
-        }}>
+        onClick={returnToFiles}>
         {locale === 'es' ? 'Volver a archivos' : 'Back to files'}
       </a>
 

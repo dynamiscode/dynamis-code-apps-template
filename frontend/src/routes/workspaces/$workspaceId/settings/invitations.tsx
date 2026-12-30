@@ -171,7 +171,7 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
   const context = data.status === 'ok' ? data.context : null
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
-  const createForm = useAppForm(busyFormOptions({
+  const createOptions = busyFormOptions({
     busyKey: 'create', setBusy,
     defaultValues: { email: '', role: 'member' as 'member' | 'admin', roleIds: [] as string[], replaceId: '', lifetime: '10080', expiry: 'week' },
     onSubmit: async (value) => {
@@ -196,7 +196,10 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
         await queryClient.invalidateQueries({ queryKey: ['workspace-invitations', { workspaceId: routeWorkspaceId }] })
       })
     },
-  }))
+  })
+  // Revalidate the chosen recipient on submit even when the email lookup is pending.
+  const createForm = useAppForm({ ...createOptions, canSubmitWhenInvalid: true })
+  const submitting = useSelector(createForm.store, (state) => state.isSubmitting)
   // FORM-08: availability peek shared by onChangeAsync/onBlurAsync. Any
   // failure resolves undefined — submit-time validation stays authoritative.
   const peekEmail = async ({ value, signal }: { value: string; signal: AbortSignal }): Promise<string | undefined> => {
@@ -534,10 +537,15 @@ function WorkspaceInvitationsContent({ workspaceIdNum, initialColumns }: { works
             {restored ? <p role="status">{labels.restored}</p> : null}
             <form
               className="mt-4 flex min-w-0 flex-col gap-4"
-              onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}
+              aria-busy={submitting}
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (busy !== null || createForm.state.isSubmitting) return
+                void createForm.handleSubmit()
+              }}
             >
             <createForm.AppForm>
-              <fieldset disabled={busy === 'create'} className="flex min-w-0 flex-col gap-4">
+              <fieldset disabled={submitting || busy === 'create'} className="flex min-w-0 flex-col gap-4">
               <div>
                 <createForm.AppField
                   name="email"

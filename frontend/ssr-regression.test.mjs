@@ -8,6 +8,7 @@ import {
   appFixture,
   assertNoOverflow,
   contextPage,
+  go,
   member,
   owner,
   password,
@@ -23,6 +24,43 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 
 before(setupHarness)
 after(teardownHarness)
+
+test('SSR keeps the reading position when scripts finish loading', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const db = new DatabaseSync(file)
+    let engagement
+    try {
+      const now = new Date().toISOString()
+      const client = db.prepare("INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) SELECT ?,id,'Ada',1,?,? FROM users WHERE email=? RETURNING id").get(workspace, now, now, owner)
+      const stage = db.prepare("INSERT INTO engagement_stages(workspace_id,name,kind,position) VALUES(?,'Active','open',1) RETURNING id").get(workspace)
+      engagement = db.prepare("INSERT INTO engagements(workspace_id,client_id,stage_id,name,notes) VALUES(?,?,?,'Contract','') RETURNING id").get(workspace, client.id, stage.id)
+    } finally {
+      db.close()
+    }
+    const [context, page] = await contextPage(360, 840)
+    const scripts = Promise.withResolvers()
+    try {
+      await signIn(page, origin)
+      await page.route('**/*', async route => {
+        if (route.request().resourceType() === 'script') await scripts.promise
+        await route.continue()
+      })
+      await page.goto(`${origin}/workspaces/${workspace}/engagements/${encodeKey('engagement', engagement.id)}`, { waitUntil: 'commit' })
+      const edit = page.getByRole('button', { name: 'Edit agreement' })
+      await edit.evaluate(button => button.scrollIntoView({ block: 'center' }))
+      const position = await page.evaluate(() => window.scrollY)
+      assert.ok(position > 0)
+      scripts.resolve()
+      await page.waitForLoadState('load')
+      await waitForInteractiveShell(page)
+      assert.equal(await page.evaluate(() => window.scrollY), position)
+    } finally {
+      scripts.resolve()
+      await context.close()
+    }
+  })
+})
 
 test('SSR failed journeys close their own pages and release the next fixture', async () => {
   const [outer, retained] = await contextPage()
@@ -42,6 +80,31 @@ test('SSR failed journeys close their own pages and release the next fixture', a
   } finally {
     await outer.close()
   }
+})
+
+test('SSR generated file history returns to the filtered list after upload', async () => {
+  await appFixture('generated', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const [context, page] = await contextPage()
+    try {
+      await signIn(page, origin, owner)
+      const list = `${origin}/workspaces/${workspace}/files?q=report`
+      await go(page, list)
+      await page.locator('#file-upload').setInputFiles({
+        name: 'report.txt', mimeType: 'text/plain', buffer: Buffer.from('Monthly report'),
+      })
+      await page.getByRole('button', { name: 'Upload file', exact: true }).click()
+      const history = page.getByRole('link', { name: 'Version history: report.txt' })
+      await history.press('Enter')
+      await page.getByRole('link', { name: 'Version 1', exact: true }).waitFor()
+      await page.getByRole('link', { name: 'Back to files', exact: true }).press('Enter')
+      await page.waitForURL(list)
+      await history.waitFor()
+      assert(await history.evaluate(link => link === document.activeElement))
+    } finally {
+      await context.close()
+    }
+  })
 })
 
 test('SSR stage setup restores only the signed-in actor’s drafts after expiry', async () => {
@@ -238,7 +301,8 @@ for (const app of ['root', 'generated-full']) {
             await waitForInteractiveShell(page)
             page.setDefaultTimeout(5000)
             const card = page.getByRole('region', { name: 'Signed', exact: true }).locator('ul > li').last()
-            const name = await card.locator('p').first().innerText()
+            const detail = card.getByRole('link', { name: locale === 'es' ? /nueva pestaña/ : /new tab/ })
+            const name = await detail.locator('span').first().innerText()
             const picker = card.locator('[id^=move-target-]')
             const move = card.locator('button[type=submit]')
             assert.ok((await move.boundingBox()).y > 800)
@@ -246,6 +310,14 @@ for (const app of ['root', 'generated-full']) {
             await page.getByRole('option', { name: destination }).waitFor()
             await page.keyboard.press('Home')
             await page.keyboard.press('Enter')
+            const [inspection] = await Promise.all([page.waitForEvent('popup'), detail.press('Enter')])
+            try {
+              await inspection.getByText(name, { exact: true }).first().waitFor()
+            } finally {
+              await inspection.close()
+            }
+            assert.equal(page.url(), url)
+            assert.equal(await picker.innerText(), destination)
             await move.focus()
             await assertStageFits(card, name)
             let writes = 0
@@ -453,6 +525,38 @@ async function waitForInteractiveShell(page) {
   await shortcuts.waitFor({ state: 'hidden' })
 }
 
+for (const app of ['root', 'generated']) {
+  test(`SSR closing a conversation restores its filtered history and title focus (${app})`, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const workspace = run(seedBinary, [file, 'workspace']).trim()
+      const db = new DatabaseSync(file)
+      try {
+        const stamp = new Date().toISOString()
+        db.prepare(`INSERT INTO ai_conversations(workspace_id, author_user_id, title, mode, model, reasoning_level, created_at, updated_at, last_activity_at)
+          SELECT ?, id, 'Orchid plan', 'require_approval', '', '', ?, ?, ? FROM users WHERE email = ?`).run(workspace, stamp, stamp, stamp, owner)
+      } finally {
+        db.close()
+      }
+      const [context, page] = await contextPage(360, 840)
+      try {
+        await signIn(page, origin)
+        const history = `${origin}/workspaces/${workspace}/conversations?q=Orchid`
+        await page.goto(history)
+        await waitForInteractiveShell(page)
+        const title = page.getByRole('link', { name: 'Orchid plan', exact: true })
+        await title.press('Enter')
+        await page.getByRole('button', { name: 'Close assistant' }).press('Escape')
+        await page.waitForURL(history)
+        await page.waitForFunction(() => document.activeElement?.matches('th, td') && document.activeElement.textContent.includes('Orchid plan'))
+        await page.keyboard.press('Tab')
+        assert.equal(await title.evaluate(link => link === document.activeElement), true)
+      } finally {
+        await context.close()
+      }
+    }, false, { capabilities: 'Core,Identity,AI' })
+  })
+}
+
 async function waitForPasswordToggle(page, id = 'password') {
   const toggle = async () => {
     try {
@@ -480,6 +584,43 @@ async function openSavedViews(page, trigger, ready = '#list-view-panel', timeout
 }
 
 for (const app of ['root', 'generated-full']) {
+  test(`SSR intake notification returns to the opened row ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, file) => {
+      const db = new DatabaseSync(file)
+      const [context, page] = await contextPage(360, 880)
+      try {
+        const { workspace_id: workspace, user_id: user } = db.prepare("SELECT workspace_id, user_id FROM workspace_members WHERE role='owner'").get()
+        const now = new Date().toISOString()
+        const client = db.prepare("INSERT INTO clients(workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Ada River', 1, ?, ?)").run(workspace, user, now, now).lastInsertRowid
+        const body = `/workspaces/${encodeKey('workspace', workspace)}/clients/${encodeKey('client', client)}`
+        const insert = db.prepare("INSERT INTO notifications(user_id, workspace_id, notification_type, title, body, created_at) VALUES (?, ?, 'public_intake', ?, ?, ?)")
+        for (let i = 1; i <= 40; i++) insert.run(user, workspace, `Intake ${i}`, body, new Date(Date.now() - i * 1000).toISOString())
+        await signIn(page, origin)
+        const inbox = origin + '/notifications?filter=unread&page=2'
+        await page.goto(inbox)
+        await waitForInteractiveShell(page)
+        const row = page.getByRole('listitem').filter({ hasText: 'Intake 33' })
+        const link = row.getByRole('link', { name: 'View client' })
+        await link.evaluate(element => element.scrollIntoView({ block: 'center' }))
+        await link.press('Enter')
+        await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
+        await page.goBack()
+        await link.and(page.locator(':focus')).waitFor()
+        assert.equal(page.url(), inbox)
+        await page.waitForFunction(() => {
+          const rect = document.activeElement.getBoundingClientRect()
+          return rect.top >= 0 && rect.bottom <= innerHeight
+        })
+        await page.keyboard.press('Tab')
+        await row.locator('button:focus').waitFor()
+        assert.equal(db.prepare('SELECT count(*) AS n FROM notifications WHERE user_id=? AND body=? AND read_at IS NULL').get(user, body).n, 40)
+      } finally {
+        db.close()
+        await context.close()
+      }
+    }, true)
+  })
+
   test(`SSR remaining migrated interactions ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, db) => {
       const workspace = run(seedBinary, [db, 'workspace']).trim()
@@ -732,9 +873,21 @@ for (const app of ['root', 'generated-identity']) {
           const removed = insert.run(user_id, 'Workshop West', new Date().toISOString()).lastInsertRowid
           const read = db.prepare('SELECT read_at FROM notifications WHERE id = ?')
           await signIn(page, origin)
+          const mark = page.getByRole('button', { name: 'Mark as read: Workshop North' })
+          await page.addInitScript(() => {
+            const observer = new MutationObserver(() => {
+              const button = document.querySelector('button[aria-label="Mark as read: Workshop North"]')
+              if (!button) return
+              window.initialReadButton = { button, disabled: button.disabled }
+              observer.disconnect()
+            })
+            observer.observe(document, { childList: true, subtree: true })
+          })
           await page.goto(origin + '/notifications?filter=unread&page=1')
           await waitForInteractiveShell(page)
-          const mark = page.getByRole('button', { name: 'Mark as read: Workshop North' })
+          await mark.and(page.locator(':enabled')).waitFor()
+          assert.ok(await page.evaluate(() => window.initialReadButton.disabled), 'SSR must not offer an inert read action')
+          assert.ok(await mark.evaluate(button => button === window.initialReadButton.button), 'hydration must preserve the row')
           await mark.press('Enter')
           const alert = page.getByRole('alert').filter({ hasText: /try again/i })
           await alert.and(page.locator(':focus')).waitFor()
@@ -836,6 +989,49 @@ test('SSR settings delivery and invitation expiry', { timeout: 900_000 }, async 
       await context.close()
     }
   })
+})
+
+test('SSR member invitation retains submit during email validation', async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = run(seedBinary, [db, 'workspace']).trim()
+    const [context, page] = await contextPage(360, 840)
+    const release = Promise.withResolvers()
+    const database = new DatabaseSync(db)
+    try {
+      await signIn(page, origin)
+      await page.goto(`${origin}/workspaces/${workspace}/settings/invitations`)
+      await waitForInteractiveShell(page)
+      const form = page.locator('form:has(#invite-email)')
+      const email = form.locator('#invite-email')
+      const target = 'workshop@example.invalid'
+      const count = database.prepare('SELECT count(*) AS n FROM invitations WHERE workspace_id=? AND email=?')
+      await form.getByRole('checkbox').first().click()
+      await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      })
+      const checking = page.waitForRequest(request => request.method() === 'POST')
+      await email.fill(target)
+      await checking
+      await form.locator('button[type="submit"]').click()
+      assert.ok(await email.isDisabled())
+      assert.equal(count.get(workspace, target).n, 0)
+      await form.evaluate(element => element.requestSubmit())
+      release.resolve()
+      await wait(page, `document.querySelector('#invite-email')?.value === ''`, 'invitation did not clear after confirmation', 15000)
+      assert.equal(count.get(workspace, target).n, 1)
+      await form.getByRole('checkbox').first().click()
+      await email.fill(target)
+      await email.press('Enter')
+      await page.locator('#invite-email-error').waitFor()
+      assert.equal(await email.inputValue(), target)
+      assert.equal(count.get(workspace, target).n, 1)
+    } finally {
+      release.resolve()
+      database.close()
+      await context.close()
+    }
+  }, true)
 })
 
 test('SSR invitation denial preserves workspace access', async () => {

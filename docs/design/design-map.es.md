@@ -33,6 +33,18 @@ Comprobar disponibilidad y evitar cruces. Elegir un día y un recurso. Mantener 
 
 Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos sin mezclar las monedas.
 
+### F06.2 · Elegir una factura desde la ficha del proveedor
+
+Prueba en Chrome con datos sintéticos, 30 de diciembre de 2026. La tarea del propietario era abrir OAK-124 entre cuatro facturas vencidas el 1 de febrero de 2020, cada una con saldo de 50.00 USD.
+
+- En `0683ee57` los cuatro enlaces tenían el mismo texto a 360 y 1280 px. Al abrir el primero apareció OAK-123 en ambas pruebas.
+- En `60e12d90` el número completo permitió abrir OAK-124 directamente con toque a 360 × 840 y con Intro a 1280 × 840. En la aplicación y en la plantilla de Finanzas, Atrás devolvió a la ficha y el directorio permitió abrir otro proveedor sin facturas.
+- La referencia de 200 caracteres ocupó varias líneas sin desbordar la página. La factura sin número mantuvo el vencimiento, el saldo y el estado. A 320 × 840 un miembro con acceso a proveedores sin permiso de lectura de facturas no vio los enlaces.
+
+La prueba comprueba el destino de los enlaces. Si faltan los números o se repiten, puede ser necesario consultar el detalle.
+
+### Pantallas de dinero
+
 | Entrada | Ruta | Acción propuesta | Criterio de lectura o interacción | Interacción propuesta |
 |---|---|---|---| --- |
 | Resumen de dinero | `W/finance/` | Exportar a Excel | Saldos por moneda y flujos separados. Anticipar período y filas. | Resumen + desglose lateral |
@@ -50,7 +62,7 @@ Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos 
 | Movimiento de deuda | `W/finance/debts/movement` | Revisar movimiento | Mostrar dirección del dinero y efecto sobre el capital. | Paso dentro del préstamo |
 | Nueva deuda | `W/finance/debts/new` | Revisar deuda | Preguntar primero quién presta a quién. | Panel guiado |
 | Gastos previstos | `W/finance/expected-expenses/` | Añadir previsión | Distinguir previsiones de facturas y pagos realizados. | Filtro de pendientes |
-| Detalle de previsión | `W/finance/expected-expenses/$expenseId` | Revisar previsión | Mostrar frecuencia, próxima fecha y vínculo con la factura. | Panel + conversión guiada |
+| Detalle de previsión | `W/finance/expected-expenses/$expenseId` | Revisar previsión | Mostrar frecuencia, próxima fecha y vínculo con la factura. Antes de pedir los datos de la factura, comprobar que haya una categoría activa. | Panel + conversión guiada. F11.1 · En Chrome a 360 y 1280 px, el propietario llegó a la revisión en 0 de 2 pruebas sin categorías activas en `0683ee57`. Al abrir la configuración desde la previsión, esperar la validación del nombre, crear la categoría y volver a comprobarla, llegó a la revisión en ambas pruebas sin generar facturas. Quien podía facturar pero no crear categorías vio cómo solicitar ayuda. El lector no recibió acciones de conversión. |
 | Nueva previsión | `W/finance/expected-expenses/new` | Guardar previsión | Anticipar próximas fechas y aclarar que no registra un pago. | Panel |
 | Vencimientos | `W/finance/obligations` | Abrir obligación | Ordenar por vencimiento y enlazar al documento de origen. | Cola con filtros |
 | Por pagar | `W/finance/payables/` | Registrar factura | Priorizar vencidas y mostrar el saldo restante. | Cola + pago lateral |
@@ -63,8 +75,21 @@ Distinguir saldos, movimientos reales y previsiones. Alternar ingresos y gastos 
 | Informes | `W/finance/reports` | Descargar CSV | Filtro, período, moneda y alcance de todas las páginas junto a la descarga. | Página con filtros |
 | Detalle de liquidación | `W/finance/settlements/$settlementId` | Ver documento de origen | Relacionar movimiento, documento y fecha efectiva. | Panel de comprobante |
 | Proveedores | `W/finance/suppliers/` | Nuevo proveedor | Buscar por nombre antes de crear otro registro. | Directorio + selector |
-| Ficha del proveedor | `W/finance/suppliers/$supplierId` | Ver facturas | Mostrar contacto y documentos pendientes juntos. | Panel + relaciones |
+| Ficha del proveedor · F06.2 | `W/finance/suppliers/$supplierId` | Abrir la factura por número de documento | Mostrar contacto y facturas juntos. Conservar vencimiento, saldo y estado aunque falte el número. | Panel con enlaces de texto ajustable |
 | Alta de proveedor | `W/finance/suppliers/new` | Crear proveedor | Nombre primero. Conservar la factura de origen al volver. | Alta dentro del selector |
+
+### F06.1 · Comparar una factura sin perder el borrador
+
+La alerta muestra número, fecha, importe y moneda. Abrir el detalle en otra pestaña permite consultar pagos e historial sin abandonar la factura nueva. El borrador sigue en la pestaña original y se pierde al recargarla o cerrarla.
+
+Prueba con Chrome y SQLite en la aplicación y en el proyecto generado con Finanzas. Datos sintéticos. No se midió la frecuencia ni se hicieron pruebas con usuarios.
+
+| Estado y acción | Resultado observado |
+|---|---|
+| Inicio | El formulario vacío no mostró coincidencias. Al elegir Oak supplier y escribir `oak-123`, apareció la factura OAK-123 de 50,00 USD. |
+| Comparación como propietario · 360 × 812 táctil y 1280 × 812 con Intro | Se completaron nueve campos, incluido un importe nuevo de 82,50 USD. En `0683ee57`, abrir el detalle y volver borró los nueve valores en los cuatro recorridos. Se mantuvo el filtro de pagadas. |
+| Regreso · `18bcb4c9` | Al cerrar la pestaña de detalle se conservaron los nueve valores, el filtro y el foco en el enlace en los cuatro recorridos. Tab llevó al importe. No hubo solicitudes POST ni cambios en el número de facturas, operaciones o revisiones. |
+| Acceso revocado · 320 × 812, español y texto al 200 % | En ambos proyectos, un miembro escribió un número de 200 caracteres sin desbordamiento horizontal. Tras perder el permiso de lectura, la pestaña nueva indicó «Factura no disponible» sin mostrar el número. El borrador permaneció en la pestaña original. |
 
 ## Clientes
 
@@ -79,6 +104,30 @@ Encontrar la persona correcta y retomar el contacto. Mantener el nombre al abrir
 | Mensaje al cliente | `W/clients/$clientId_/messages/new` | Revisar mensaje | Destinatario y canal junto al texto. Separar borrador de envío. | Compositor lateral |
 | Alta de cliente | `W/clients/new` | Crear cliente | Detectar posibles duplicados sin borrar lo escrito. | Panel |
 | Resultado del registro | `W/clients/result` | Ver cliente | Distinguir guardado, conflicto y error antes de reintentar. | Resultado en el origen |
+
+### N04.3 · Abrir la ficha desde el correo de admisión
+
+Un propietario que recibe un aviso necesita consultar al cliente sin buscar su nombre
+ni elegir empresa. Los enlaces anteriores usaban el identificador corto del espacio
+donde la aplicación esperaba uno numérico. No se puede deducir el formato por los
+dígitos. Por ejemplo, el identificador corto del espacio 936 puede ser `8992`.
+
+Los correos nuevos abren `/intake-client/$workspaceShortId/$clientId`. Tras iniciar
+sesión, se busca la coincidencia exacta entre los espacios del usuario y se abre la
+ficha existente. Nunca se elige la empresa activa por defecto. Una sesión antigua
+sin identificadores cortos vuelve a Notificaciones. Un espacio desconocido devuelve
+404. La ficha conserva sus controles de acceso. No se modifica el historial de avisos.
+
+En Chrome, con una ficha sintética en la aplicación y el proyecto generado a 360 y
+1280 px, los enlaces anteriores no abrieron la ficha en ninguno de los cuatro casos.
+La aplicación devolvió 404 y el proyecto generado indicó que el espacio no estaba
+disponible. El enlace nuevo abrió la ficha en los cuatro casos con sesión y también
+en los cuatro tras iniciar sesión con Intro. Un espacio desconocido devolvió 404
+sin mostrar el nombre en las cuatro pruebas. No se envió correo real.
+
+Los mensajes anteriores y los que ya estaban en cola conservan su dirección.
+Para esos mensajes, buscar al cliente en el directorio de la empresa correcta.
+Al revertir, dejar de emitir enlaces nuevos antes de retirar la ruta de lectura.
 
 ## Gestiones
 
@@ -134,6 +183,20 @@ Elegir la empresa y localizar la próxima tarea. Mostrar primero la acción más
 | Notificaciones | `/notifications` | Abrir origen | Agrupar por fecha y diferenciar las pendientes sin depender del color. | Lista + lectura en línea |
 | Recuperar espacio | `/workspaces/recoverable` | Revisar restauración | Identificar empresa y plazo restante antes de confirmar. | Recuperación guiada |
 
+### N04.4 · Marcar un aviso al abrir la bandeja
+
+En la aplicación sobre `0683ee57`, un miembro abrió el filtro «Sin leer» con un aviso de prueba.
+Con los scripts retenidos, el botón parecía disponible. Ni el toque a 360 px ni Intro a 1280 px
+registraron la lectura en UTC o Bogotá (0 de 4). Al cargar los scripts se reemplazó la fila.
+El segundo intento funcionó en los cuatro casos. Se desconoce la frecuencia en conexiones reales.
+
+Conservar la fila y mostrar la hora en UTC con su zona hasta poder presentar la hora local.
+Habilitar la acción cuando pueda responder. No marcar al abrir ni aplazar un envío sin confirmación.
+En la aplicación, las cuatro repeticiones conservaron la fila y el primer intento habilitado
+registró la lectura en SQLite. El filtro sin avisos no produjo errores de hidratación.
+La prueba de regresión `SSR notification read retries` comprueba también la identidad del botón
+y la recuperación tras un error. Queda pendiente medir si se reconoce la espera sin instrucciones.
+
 ## Empresa
 
 Encontrar ajustes por lo que se quiere cambiar. Buscar por nombre habitual y mostrar el valor actual.
@@ -148,7 +211,7 @@ Encontrar ajustes por lo que se quiere cambiar. Buscar por nombre habitual y mos
 | Admisión | `W/settings/intake` | Revisar formulario | Separar edición interna y vista pública. Mostrar estado del enlace. | Editor + vista previa |
 | Asistente de empresa | `W/settings/ai` | Revisar configuración | Distinguir permisos del espacio y preferencias personales. | Editor + revisión de permisos |
 | Ajustes de transacciones | `W/settings/transactions/` | Elegir ajuste | Separar categorías y métodos de pago con ejemplos. | Menú de administración |
-| Categorías de gasto | `W/settings/transactions/categories` | Crear categoría | Buscar antes de crear. Permitir retorno al gasto en curso. | Edición en línea |
+| Categorías de gasto | `W/settings/transactions/categories` | Crear categoría | Buscar antes de crear. Permitir retorno al gasto en curso. El primer envío debe esperar la validación del nombre y bloquear envíos repetidos. | Edición en línea. F11.2 · Con la consulta de disponibilidad pendiente, Chrome ignoró el primer envío del propietario en `0683ee57` a 360 px con toque y a 1280 px con teclado. Tras el ajuste se guardó una sola fila por nombre en ambos casos. El nombre largo se ajustó en la lista. Al corregir un duplicado, el botón subía 44 px entre el toque y el clic. Al mostrar el error debajo del botón, la corrección se guardó al primer toque y con Intro. |
 | Métodos de pago | `W/settings/transactions/payment-methods` | Añadir método | Distinguir método de pago y cuenta de origen. | Edición en línea |
 
 ## Equipo
@@ -158,7 +221,7 @@ Comprobar quién puede hacer cada cosa. Ver cambios de permisos antes de guardar
 | Entrada | Ruta | Acción propuesta | Criterio de lectura o interacción | Interacción propuesta |
 |---|---|---|---| --- |
 | Miembros | `W/settings/members` | Invitar persona | Buscar por correo y abrir permisos desde cada persona. | Lista + invitación lateral |
-| Invitaciones | `W/settings/invitations` | Invitar persona | Correo, rol y estado. Evitar duplicar invitaciones pendientes. | Panel + revisión de acceso |
+| Invitaciones | `W/settings/invitations` | Invitar persona | Conservar el destinatario y los permisos mientras se valida el correo. Evitar duplicar invitaciones pendientes. | I01.1 · Chrome, propietario con un rol seleccionado para la persona invitada. En `0683ee57`, desde Miembros a 360 px el primer toque durante la consulta no creó la invitación. Desde el enlace directo a 1280 px, Intro sí funcionó. Tras el ajuste, ambas rutas crearon una sola invitación al primer intento. Al repetir el correo se mantuvieron el rol y el destinatario y se indicó cómo reenviar o revocar. |
 | Roles | `W/settings/roles` | Crear rol | Comparar alcance y cantidad de personas afectadas. | Lista + panel |
 | Permisos del rol | `W/settings/roles/$roleId` | Revisar cambios | Agrupar por tarea y mostrar diferencias antes de guardar. | Página de matriz |
 | Transferir propiedad | `W/settings/ownership` | Revisar transferencia | Identificar al sucesor y explicar cuándo cambian los permisos. | Flujo dedicado con verificación |

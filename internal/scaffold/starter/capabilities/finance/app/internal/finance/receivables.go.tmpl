@@ -623,10 +623,12 @@ func (s *Service) GetReceivable(ctx context.Context, actor identity.Principal, w
 	if err != nil {
 		return Receivable{}, nil, err
 	}
-	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+` FROM finance_receivables WHERE workspace_id=$1 AND id=$2`, workspace, id), asOf)
+	var clientName string
+	r, err := receivableScan(tx.QueryRowContext(ctx, `SELECT `+receivableFields+`, (SELECT c.display_name FROM clients c WHERE c.workspace_id=r.workspace_id AND c.id=r.client_id) FROM finance_receivables r WHERE r.workspace_id=$1 AND r.id=$2`, workspace, id), asOf, &clientName)
 	if err != nil {
 		return Receivable{}, nil, err
 	}
+	r.ClientName = clientName
 	scope, err := s.receivableScope(ctx, tx, actor, workspace)
 	if err != nil {
 		return Receivable{}, nil, err

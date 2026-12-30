@@ -9182,6 +9182,7 @@ export interface components {
             name: string;
             permissions: string[];
             role: string;
+            shortId?: string;
         };
         SignInContext: {
             oidcProviders: components["schemas"]["OIDCProvider"][];
