@@ -557,6 +557,38 @@ for (const app of ['root', 'generated']) {
   })
 }
 
+test('SSR Home offers the next engagement only to creators', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const db = new DatabaseSync(file)
+    try {
+      db.prepare("UPDATE users SET locale='es' WHERE email=?").run(owner)
+    } finally {
+      db.close()
+    }
+    for (const user of [owner, member]) {
+      const [context, page] = await contextPage(390, 844)
+      try {
+        await signIn(page, origin, user)
+        await page.goto(`${origin}/workspaces/${workspace}`)
+        await page.locator('#home-glance').waitFor()
+        const next = page.locator('section[aria-labelledby="home-next-up"]')
+        if (user === member) {
+          assert.equal(await next.count(), 0)
+          continue
+        }
+        const link = next.getByRole('link', { name: 'Crear compromiso', exact: true })
+        await link.waitFor()
+        await assertNoOverflow(page, 'Next engagement fits on a narrow screen')
+        await link.press('Enter')
+        await page.waitForURL(`${origin}/workspaces/${workspace}/engagements/new`)
+      } finally {
+        await context.close()
+      }
+    }
+  }, true)
+})
+
 async function waitForPasswordToggle(page, id = 'password') {
   const toggle = async () => {
     try {
