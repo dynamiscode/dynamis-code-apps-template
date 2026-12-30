@@ -452,6 +452,9 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await wait(page, `document.body.innerText.includes('Ada Lovelace')`, 'filtered client list unavailable')
       await page.locator(`a.min-w-0:has-text("Ada Lovelace")`).click()
       await wait(page, `location.pathname.includes('/clients/') && document.body.innerText.includes('Open work')`, 'client context unavailable')
+      await page.getByRole('link', { name: 'Compose message' }).press('Enter')
+      await page.getByRole('link', { name: 'Cancel', exact: true }).press('Enter')
+      await wait(page, `new URLSearchParams(location.search).get('list') === 'q=Ada' && document.body.innerText.includes('Open work')`, 'canceling a message lost the client search')
       await wait(page, `document.body.innerText.includes('Room A') && document.body.innerText.includes('Consultation')`, 'client bookings unavailable')
       const text = await bodyText(page)
       for (const expected of ['Open work', 'Open follow-up', 'Closed work', 'Call about renewal', 'No next action set', '2030-01-02', owner, 'Room A', 'Consultation']) {

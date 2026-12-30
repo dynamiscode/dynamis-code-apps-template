@@ -685,7 +685,7 @@ function ClientDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="client-timeline-heading" className="text-xl font-bold">{labels.timeline}</h2>
           {data.status === 'ok' && !archived && data.preferences?.canRecord ? (
-            <a href={`${base}/clients/${encodeURIComponent(clientId)}/messages/new`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
+            <a href={`${clientURL}/messages/new${search.list ? `?${new URLSearchParams({ list: search.list })}` : ''}`} className={buttonVariants({ variant: 'secondary', className: 'min-h-11' })}>{locale === 'es' ? 'Redactar mensaje' : 'Compose message'}</a>
           ) : null}
         </div>
         {context.timeline.length === 0 ? (

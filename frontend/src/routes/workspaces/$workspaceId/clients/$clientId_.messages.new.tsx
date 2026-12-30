@@ -1,11 +1,13 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 import { buttonVariants } from '../../../../components/ui/button'
 import { loadOutboundMessageCompose, reconcileOutboundMessage, sendOutboundMessage, type OutboundMessageBlock, type OutboundMessageMutationResult } from '../../../../server/outbound-messages'
 import { throwSignedOut } from '../../../../lib/auth-redirects'
 import { useLocale } from '../../../../lib/locale'
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId_/messages/new')({
+  validateSearch: z.object({ list: z.string().optional().catch(undefined) }),
   loader: async ({ params }) => {
     const workspaceId = Number(params.workspaceId)
     const result = await loadOutboundMessageCompose({ data: { workspaceId, clientId: params.clientId } })
@@ -138,7 +140,9 @@ function ComposeMessagePage() {
   const { compose, csrf, requestKey } = loaderData
   const workspaceId = Number(params.workspaceId)
   const clientId = params.clientId
-  const clientPath = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(clientId)}`
+  const { list } = Route.useSearch()
+  const clientURL = `/workspaces/${encodeURIComponent(params.workspaceId)}/clients/${encodeURIComponent(clientId)}`
+  const clientPath = list ? `${clientURL}?${new URLSearchParams({ list })}` : clientURL
 
   const [step, setStep] = useState<'compose' | 'review' | 'queued'>('compose')
   const [purpose, setPurpose] = useState('')
