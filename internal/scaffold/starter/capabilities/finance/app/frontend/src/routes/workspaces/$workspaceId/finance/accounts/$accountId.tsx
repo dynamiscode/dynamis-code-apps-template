@@ -286,6 +286,26 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
     return () => { cancelled = true }
   }, [workspaceId, accountId, trigger.transferId, trigger.destinationAccountId, routeCsrf, returnHref])
   const payload = () => ({ workspaceId, accountId, csrf, transferId, destinationAccountId, amount: context?.correction ? '' : amount, effectiveOn, reason: context?.correction ? reason : '', operationKey })
+  const refreshAccounts = async () => {
+    if (busy || !context || context.correction || context.destinationAccounts.length) return
+    setError(null)
+    setBusy(true)
+    try {
+      const loaded = await loadTransferForm({ data: { workspaceId, accountId } })
+      if (loaded.status === 'signed-out') { goToLogin(returnHref); return }
+      if (loaded.status === 'error') { setError(loaded.message); return }
+      if (!loaded.context.destinationAccounts.length) {
+        setError('No matching accounts yet. Check the currency and try again.')
+        return
+      }
+      setContext(loaded.context)
+      setCsrf(loaded.csrf ?? routeCsrf)
+      setOperationKey(loaded.context.operationKey)
+      requestAnimationFrame(() => document.getElementById('transfer-destination')?.focus())
+    } catch {
+      setError('Could not refresh accounts. Try again.')
+    } finally { setBusy(false) }
+  }
   const reviewTransfer = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy || !context) return
@@ -333,11 +353,17 @@ function TransferPanel({ workspaceId, accountId, returnHref, csrf: routeCsrf, tr
         <div><label htmlFor="transfer-reason">Reason</label><Input id="transfer-reason" name="reason" required aria-describedby={error ? 'transfer-error' : undefined} value={reason} onChange={event => setReason(event.target.value)} /></div>
       </> : <>
         <div><label htmlFor="transfer-destination">Destination account</label><select id="transfer-destination" name="destinationAccountId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'transfer-error' : undefined} value={destinationAccountId} onChange={event => setDestinationAccountId(event.target.value)}><option value="">Select an account</option>{context.destinationAccounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-        {context.destinationAccounts.length === 0 && <p>No other active account with the same currency is available.</p>}
+        {context.destinationAccounts.length === 0 && <div className="space-y-2">
+          <p>{'You need another active account in'} {context.source.currency}. {'Create one or ask an administrator, then refresh this list.'}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a className="inline-flex min-h-11 items-center underline" href={`/workspaces/${workspaceId}/finance/accounts`} target="_blank" rel="noopener noreferrer">{'Open accounts in a new tab'}</a>
+            <Button type="button" variant="outline" disabled={busy} aria-busy={busy} onClick={refreshAccounts}>{'Refresh accounts'}</Button>
+          </div>
+        </div>}
         <div><label htmlFor="transfer-amount">Amount ({context.source.currency})</label><Input id="transfer-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'transfer-error' : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></div>
         <div><label htmlFor="transfer-date">Date</label><Input id="transfer-date" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
       </>}
-      <Button type="submit" name="transferAction" value="review" disabled={busy} aria-busy={busy || undefined}>Review transfer</Button>
+      <Button type="submit" name="transferAction" value="review" disabled={busy || (!correction && !context.destinationAccounts.length)} aria-busy={busy || undefined}>Review transfer</Button>
     </form>}
   </section>
 }
