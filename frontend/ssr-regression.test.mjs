@@ -640,7 +640,6 @@ for (const app of ['root', 'generated-full']) {
         await link.press('Enter')
         await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
         await page.goBack()
-        await row.locator('button:enabled').waitFor()
         await link.and(page.locator(':focus')).waitFor()
         assert.equal(page.url(), inbox)
         await page.waitForFunction(() => {

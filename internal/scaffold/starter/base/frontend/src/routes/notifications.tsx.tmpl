@@ -109,12 +109,13 @@ function NotificationsPage() {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
   useEffect(() => {
+    if (!hydrated) return
     const origin = history.state?.notificationOrigin
     if (!origin?.key || origin.key !== history.state.__TSR_key) return
     const link = document.getElementById(`notification-client-${origin.id}`)
-    if (link) link.focus({ preventScroll: true })
+    if (link) link.focus()
     else document.getElementById(`notification-filter-${search.filter}`)?.focus()
-  }, [search.filter, search.page])
+  }, [hydrated, search.filter, search.page])
   useEffect(() => {
     const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
     const refresh = () => { void router.invalidate() }
