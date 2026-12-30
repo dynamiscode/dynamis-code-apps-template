@@ -1182,6 +1182,7 @@ for (const app of ['root', 'generated-finance']) {
         await go(page, page.url())
         assert.equal(await page.locator('#movementId').inputValue(), '', 'refresh reused a saved movement')
         await page.locator('#movementId').selectOption({ value: movementID })
+        assert.equal(await page.locator('#amount').inputValue(), '12.34', 'manual selection did not update the amount')
         await page.locator('#amount').fill('13.00')
         await page.getByRole('button', { name: 'Review repayment' }).click()
         await wait(page, `document.body.textContent.includes('Check the counterparty') && document.querySelector('input[name="amount"]').value === '13.00'`, 'overpayment was not rejected with draft retained')
