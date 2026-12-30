@@ -2,6 +2,74 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-30
+
+Supersedes unpublished v0.3.0.
+
+### Features
+
+- validate transformation evidence for new Hunt PRs (#882) (5f1d53f)
+- inspect a board card without losing a pending move (#870) (bc09d86)
+- improve workspace navigation, task discovery and scoped return paths (#810) (58cb655)
+- separate existing payments from new transactions in Money (#807) (1113ef5)
+- simplify money navigation and contextual workflows (#806) (89c1bdd)
+- make settings capability-owned and scoped (#802) (d34edbd)
+
+### Fixes
+
+- let editors choose authorized agreement files by name (#873) (a142577)
+- identify supplier bills by document number (#862) (003a74f)
+- keep the action queue through sign-in and resolution (#871) (c0525a7)
+- return to filtered history when closing a thread (#876) (4abe9c1)
+- return to the original cash closing from a ledger report (#881) (8359cd8)
+- retain invitation submissions during email checks (#879) (7cfde5a)
+- keep the first payment method submission during validation (#878) (bc09c16)
+- save expense categories on the first submit during validation (#877) (577cd39)
+- check expense categories before bill conversion (#875) (5995e69)
+- preserve reading position while the app loads (#874) (f2a0179)
+- retain the filtered queue when paging activity (#872) (6d1c0dc)
+- return to the filtered action queue after sign-in (#869) (2ad4c80)
+- open the named engagement or its client from a booking (#868) (0344c31)
+- keep the selected timeline entry through sign-in (#867) (487657d)
+- preserve reservation reviews during client and session lookups (#866) (4b2d27c)
+- identify clients in queues and resolution confirmation (#865) (64d9e3e)
+- keep filtered selections and restore generated version history (#864) (4378a57)
+- return to repayment with the saved movement selected (#863) (c7c95d3)
+- prevent partial attachments from selected records (#860) (aa25fd6)
+- show the client name and preserve search through receivable reminders (#859) (8bd7000)
+- preserve directory search when leaving Compose (#858) (793b93e)
+- preserve directory filters through email history and preferences (#857) (1eeb7f2)
+- open the submitted client from email after sign-in (#856) (9002021)
+- keep unread actions stable while the inbox loads (#855) (bef58d8)
+- open intake clients and restore the unread inbox on return (#854) (d8ca8ce)
+- preserve the bill draft when comparing possible duplicates (#853) (7b15219)
+- keep unsaved entries during client lookups (#852) (0683ee5)
+- preserve partially saved preferences and report locale errors (#841) (4a08363)
+- keep failed read actions on the right notification (#851) (869bc63)
+- guard pagination, invitation iteration and unknown ID types (#832) (395dae2)
+- recover failed settings actions and render user content literally (#839) (8eb7422)
+- preserve Gemini call IDs and guard email outcome events (#828) (a1cc838)
+- preserve retention cutoff and replay timestamps (#829) (c69f3a9)
+- package the frontend settings generator and run starter tests (#830) (fab4cf4)
+- bound payments report reads after authorization (#831) (39f93f0)
+- align reminder recovery and repayment confirmation (#833) (0677807)
+- preserve run state across stale dispatch and health failures (#834) (ae612a1)
+- enforce historical lot capacity and return purchase account (#835) (c86d4b3)
+- match mounted routes and decode SCIM strings (#836) (bfa4fed)
+- validate formatting of staged Go blobs (#827) (138c308)
+- keep identity reads, revision state and audit targets consistent (#837) (29b628c)
+- protect generated deployments and expire stale worker delegations (#838) (6df856f)
+- preserve file stream socket deadlines through middleware (#840) (8b43e61)
+- simplify workspace screens and recover missing records (#816) (dbe5329)
+- run CodeQL on every pull request (#805) (e3b632b)
+- add server-backed column selectors and sticky layout (#804) (c16a6d8)
+- stop dependabot bumps from failing UX and policy gates (#803) (b23b0d5)
+- keep multi-workspace mode usable with one workspace (#796) (6b7b67a)
+- clarify workspace email settings state (#795) (965a33c)
+- speed login and stream workspace home loading (#794) (6202a70)
+- generate memory limiter secret when unset (#791) (c85cf52)
+- reject out-of-order template migrations (#790) (6b4d194)
+
 ## 0.3.0 - 2026-12-27
 
 ### Features
