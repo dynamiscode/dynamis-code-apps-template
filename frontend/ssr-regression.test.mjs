@@ -571,6 +571,7 @@ test('SSR Home offers the next engagement only to creators', async () => {
       try {
         await signIn(page, origin, user)
         await page.goto(`${origin}/workspaces/${workspace}`)
+        await waitForInteractiveShell(page)
         await page.locator('#home-glance').waitFor()
         const next = page.locator('section[aria-labelledby="home-next-up"]')
         if (user === member) {
@@ -582,6 +583,7 @@ test('SSR Home offers the next engagement only to creators', async () => {
         await assertNoOverflow(page, 'Next engagement fits on a narrow screen')
         await link.press('Enter')
         await page.waitForURL(`${origin}/workspaces/${workspace}/engagements/new`)
+        await page.locator('#stage-setup-title, #engagement-name').first().waitFor()
       } finally {
         await context.close()
       }
