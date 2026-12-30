@@ -533,6 +533,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 				}, nil
 			}
 			var roleNames map[ident.WorkspaceRoleID]string
+			availableRoles := []map[string]string{}
 			canAssign := ex.Actor.Permissions[ident.RolesAssign]
 			if canAssign {
 				roles, err := s.ListWorkspaceRoles(ctx, ex.Actor)
@@ -542,6 +543,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 				roleNames = make(map[ident.WorkspaceRoleID]string, len(roles))
 				for _, role := range roles {
 					roleNames[role.ID] = role.Name
+					availableRoles = append(availableRoles, map[string]string{"id": string(role.ID), "name": role.Name})
 				}
 			}
 			for _, member := range filtered {
@@ -583,6 +585,7 @@ func UseCases(s *ident.Service) ([]*usecases.Descriptor, error) {
 				"total": total, "page": page, "limit": limit,
 				"canDelete": ex.Actor.Permissions[ident.MembersDelete], "canTransfer": ex.Actor.Permissions[ident.OwnershipTransfer],
 				"canAssignWorkspaceRoles": canAssign, "pendingOwnership": pendingOwnership,
+				"availableRoles": availableRoles,
 			}
 			return usecases.Reply[map[string]any]{
 				Data:      data,

@@ -15695,6 +15695,12 @@
       "WorkspaceMembersContext": {
         "additionalProperties": false,
         "properties": {
+          "availableRoles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailRoleOption"
+            },
+            "type": "array"
+          },
           "blind": {
             "type": "boolean"
           },

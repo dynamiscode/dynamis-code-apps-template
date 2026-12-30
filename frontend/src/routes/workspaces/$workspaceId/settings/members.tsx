@@ -1,4 +1,5 @@
 import { defineSettingsPage } from '../../../../settings/types'
+import { RoleAssignments } from '../../../../components/RoleAssignments'
 import { Alert } from '../../../../components/ui/alert'
 import { Select } from '../../../../components/ui/select'
 import { Badge } from '../../../../components/ui/badge'
@@ -802,8 +803,11 @@ function WorkspaceMembersPage() {
                         {showRoles ? (
                           <p className="text-sm">
                             {labels.workspaceRoles}:{' '}
-                            {member.workspaceRoles.length === 0 ? (
-                              labels.assignmentNone
+                            {member.workspaceRoles.length === 0 && labels.assignmentNone}
+                            {member.assignments ? (
+                              <RoleAssignments key={workspaceId} workspaceId={workspaceId} member={member} editable={!isSelf && member.role === 'member'} />
+                            ) : member.workspaceRoles.length === 0 ? (
+                              null
                             ) : (
                               <span className="flex flex-wrap gap-1">
                                 {member.workspaceRoles.map((name) => (

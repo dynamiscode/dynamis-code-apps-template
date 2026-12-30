@@ -10161,6 +10161,7 @@ export interface components {
             workspaceId: number;
         };
         WorkspaceMembersContext: {
+            availableRoles?: components["schemas"]["RoleDetailRoleOption"][];
             blind: boolean;
             canAssignWorkspaceRoles: boolean;
             canDelete: boolean;

@@ -1,4 +1,5 @@
 import { defineSettingsPage } from '../../../../settings/types'
+import { RoleAssignments } from '../../../../components/RoleAssignments'
 import { buttonVariants } from '../../../../components/ui/button'
 import { Link, Outlet, createFileRoute, useMatches } from '@tanstack/react-router'
 import { RoutePending } from '../../../../lib/route-boundaries'
@@ -153,7 +154,9 @@ function WorkspaceRolesContent({ workspaceId: routeWorkspaceId }: { workspaceId:
                 </Link>
                 {parents !== '' ? <span> — {labels.parents}: {parents}</span> : null}
                 <span> · {labels.grants}: {role.grantCount}</span>
-                {role.memberCount !== null ? <span> · {labels.members}: {role.memberCount}</span> : null}
+                {role.memberCount !== null && (data.context.canAssign ? (
+                  <RoleAssignments key={data.workspaceId} workspaceId={data.workspaceId} role={role} count={role.memberCount} />
+                ) : <span> · {labels.members}: {role.memberCount}</span>)}
                 {data.canCreate ? (
                   <span> · <Link className="cursor-pointer underline wrap-anywhere" to="/workspaces/$workspaceId/settings/roles/$roleId" params={{ workspaceId: String(data.workspaceId), roleId: 'new' }} search={{ from: String(role.id) }}>{labels.duplicate}</Link></span>
                 ) : null}
