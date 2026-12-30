@@ -2,6 +2,7 @@ import { alertVariants } from '../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { returnToFiles } from '../-return'
 import { createFileRoute, getRouteApi, redirect } from '@tanstack/react-router'
 import { copyFile, loadFileCopy } from '../../../../../server/file-copy'
 type Locale = 'en' | 'es'
@@ -187,7 +188,7 @@ function FileCopyPage() {
           <p>{labels.help}</p>
           {phase === 'pending' ? <p role="status">{labels.pending}</p> : null}
           <p>
-            <a className={buttonVariants({ variant: 'outline' })} href={filesPath}>{labels.cancel}</a>
+            <a className={buttonVariants({ variant: 'outline' })} href={filesPath} onClick={returnToFiles}>{labels.cancel}</a>
           </p>
           {phase !== 'terminal' ? (
             <form onSubmit={(event) => void submit(event)}>

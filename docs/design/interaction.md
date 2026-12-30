@@ -107,6 +107,10 @@ For a new list or a change to an existing list, trace one real record at
 - Put the record link and its actions beside each other. Keep checkboxes,
   menu triggers and other controls outside links. A person should be able
   to open a file, inspect versions or download it without switching layouts.
+- Return to the same list history entry after previewing a file or canceling
+  a copy. Keep direct links usable without a previous list. Restore only
+  visible selections for the same user and workspace. A completed copy
+  still returns to the unfiltered list so the new file can be found.
 - Derive actions once per record from the same permissions in every layout.
   Keep destructive actions under a named disclosure when they distract from
   reading. Identify the subject and effect again before confirmation. Avoid

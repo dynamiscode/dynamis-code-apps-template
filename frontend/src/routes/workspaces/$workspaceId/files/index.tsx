@@ -389,7 +389,9 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     setSelectedIds(Object.fromEntries(visible.map(file => [file.id, true])))
     const actions = document.querySelectorAll<HTMLElement>('[data-file-actions] button, a[data-file-actions]')
     const target = Array.from(actions).find(el => el.closest<HTMLElement>('[data-file-actions]')?.dataset.fileActions === origin.fileId && el.offsetWidth)
-    const focus = target ?? document.getElementById('file-q')
+    const name = origin.fromName && Array.from(document.links).find(link =>
+      link.pathname === `/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(origin.fileId)}` && link.offsetWidth)
+    const focus = name || target || document.getElementById('file-q')
     focus?.focus()
   }, [actorId, data, params.workspaceId, selectedIds])
 
@@ -429,9 +431,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
         ? `${formatNumber(row.original.size, locale)} ${labels.bytes}`
         : column.key === 'created_at'
           ? formatDate(String(getValue()))
-          : column.key === 'original_name'
-            ? <a className={tableRowCellLinkClass} href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files/${encodeURIComponent(row.original.id)}`}>{String(getValue())}</a>
-            : getValue(),
+          : getValue(),
   }))
   const seededSorting = sortingFromSearch(search, SORTABLE_FILE_KEYS, { prefixed: true, defaultSort: '-created_at', fallbackId: 'created_at' })
   const seededColumnFilters = columnFiltersFromSearch(search)
@@ -520,17 +520,16 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
       }}
     />
   )
-  function openVersions(event: React.MouseEvent<HTMLAnchorElement>, fileId: string) {
+  function openFile(event: React.MouseEvent<HTMLAnchorElement>, fileId: string, fromName = false) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     const filesOrigin = {
-      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId,
+      key: history.state?.__TSR_key, actorId, workspaceId: params.workspaceId, fileId, fromName,
       ids: selectedFiles.map(file => file.id),
     }
     history.replaceState({ ...history.state, filesOrigin }, '')
     void navigate({
-      to: '/workspaces/$workspaceId/files/$fileId/versions',
-      params: { workspaceId: params.workspaceId, fileId },
+      href: event.currentTarget.pathname,
       state: { filesFrom: pagePath },
     })
   }
@@ -539,13 +538,13 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     <RecordActionsMenu
       label={file.name}
       items={[
-        entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }),
+        { ...entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }), render: <a href={pagePath + '/' + encodeURIComponent(file.id)} onClick={event => openFile(event, file.id)} /> },
         entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
       {
         ...entityAction('file', 'versions', { label: labels.versions, href: pagePath + '/' + encodeURIComponent(file.id) + '/versions' }),
-        render: <a href={pagePath + '/' + encodeURIComponent(file.id) + '/versions'} onClick={event => openVersions(event, file.id)} />,
+        render: <a href={pagePath + '/' + encodeURIComponent(file.id) + '/versions'} onClick={event => openFile(event, file.id)} />,
       },
-        ...(context.canUpload ? [entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` })] : []),
+        ...(context.canUpload ? [{ ...entityAction('file', 'copy', { label: labels.copy, href: `${pagePath}/${encodeURIComponent(file.id)}/copy` }), render: <a href={pagePath + '/' + encodeURIComponent(file.id) + '/copy'} onClick={event => openFile(event, file.id)} /> }] : []),
       ]}
       askAI={{ reference: { kind: 'record', type: 'file', id: file.id }, label: file.name, summary: file.mime }}
     />
@@ -866,7 +865,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
               }))}
             />
             <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
-                  href: pagePath + '/' + encodeURIComponent(item.id), name: item.name,
+                  href: pagePath + '/' + encodeURIComponent(item.id), onClick: event => openFile(event, item.id, true), name: item.name,
                   selection: fileSelection(item), actions: fileActions(item),
                   context: [formatDate(item.createdAt), item.mime].filter(Boolean).join(' · '),
                   value: formatNumber(item.size, locale) + ' ' + labels.bytes,
@@ -936,7 +935,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                          </td>
                          {row.getAllCells().map((cell) => cell.column.id === 'original_name' ? (
                            <th key={cell.id} scope="row" className="relative [overflow-wrap:anywhere]">
-                            <table.FlexRender cell={cell} />
+                              <a className={tableRowCellLinkClass} href={pagePath + '/' + encodeURIComponent(file.id)} onClick={event => openFile(event, file.id, true)}>{file.name}</a>
                           </th>
                          ) : (
                            <td key={cell.id} className={`${cell.column.id === 'size' ? 'text-right tabular-nums [overflow-wrap:anywhere]' : '[overflow-wrap:anywhere]'}`}>

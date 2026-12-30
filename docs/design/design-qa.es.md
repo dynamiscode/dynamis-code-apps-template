@@ -158,10 +158,10 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
 | Resolver caso · `W/review-cases/$caseId_/resolve` | Pendiente | Confirmar resolución · Previsualizar consecuencias y pedir motivo antes de confirmar. |
 | Nuevo caso · `W/review-cases/new` | Pendiente | Crear caso · Mantener vinculado el registro que originó la revisión. |
-| Archivos · `W/files/` | Carga y ancho | Cargar archivo · Buscar por nombre y comparar tipo, fecha y tamaño. |
-| Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
-| Copiar archivo · `W/files/$fileId/copy` | Pendiente | Confirmar copia · Distinguir origen y destino. Advertir nombres repetidos. |
-| Versiones · `W/files/$fileId/versions` | Carga y ancho | Descargar versión · Marcar la vigente y ordenar por fecha y autor. |
+| Archivos · `W/files/` | FI01.1 · Retorno | Como propietario, buscar «fixture» y seleccionar el informe de 16 bytes entre dos archivos. Chrome, 360 × 840 con tacto simulado y 1280 × 840 con teclado. |
+| Vista de archivo · `W/files/$fileId/` | FI01.1 · Verificado | Abrir por nombre o desde el menú y volver. En 0683ee57 se perdieron filtro y selección en 4 de 4 regresos. En 20993f36 se conservaron en los cuatro y el foco volvió al enlace o menú de origen. |
+| Copiar archivo · `W/files/$fileId/copy` | FI01.1 · Cancelación | Cancelar conservó filtro y selección en 2 de 2 regresos frente a 0 de 2. Se reutiliza la entrada del historial de Versiones. Una copia completada sigue abriendo la lista sin filtro. Falta evaluar nombres repetidos. |
+| Versiones · `W/files/$fileId/versions` | FI01.2 · Prioridad alta | Tras subir 25 bytes en la plantilla, la pantalla falló en ambos tamaños en 6c6aa74a. Solo recibía filas. Con el contexto privado de la aplicación, [la prueba de carga y regreso](https://github.com/dynamiscode/dynamis-code-apps-template/blob/700c95c26fca3822e9c0d1bf5b36253cddce545c/frontend/ssr-regression.test.mjs#L48-L71) mostró la versión 1 y recuperó el foco. Comprobar también el enlace directo sin lectura y con solo lectura. Solo quien pueda crear debe ver el formulario para añadir versiones. |
 | Conversaciones · `W/conversations` | Carga y ancho | Nueva conversación · Historial al lado del hilo. En móvil volver a la misma posición. |
 | Fuentes de respuesta · `W/settings/reply-sources` | Carga y ancho | Guardar borrador · Separar contenido en revisión del aprobado. |
 | Inicio · `W/` | Carga y ancho | Retomar actividad · Ordenar pendientes por urgencia y enlazar al registro exacto. |

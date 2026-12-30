@@ -8,6 +8,7 @@ import {
   appFixture,
   assertNoOverflow,
   contextPage,
+  go,
   member,
   owner,
   password,
@@ -42,6 +43,31 @@ test('SSR failed journeys close their own pages and release the next fixture', a
   } finally {
     await outer.close()
   }
+})
+
+test('SSR generated file history returns to the filtered list after upload', async () => {
+  await appFixture('generated', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const [context, page] = await contextPage()
+    try {
+      await signIn(page, origin, owner)
+      const list = `${origin}/workspaces/${workspace}/files?q=report`
+      await go(page, list)
+      await page.locator('#file-upload').setInputFiles({
+        name: 'report.txt', mimeType: 'text/plain', buffer: Buffer.from('Monthly report'),
+      })
+      await page.getByRole('button', { name: 'Upload file', exact: true }).click()
+      const history = page.getByRole('link', { name: 'Version history: report.txt' })
+      await history.press('Enter')
+      await page.getByRole('link', { name: 'Version 1', exact: true }).waitFor()
+      await page.getByRole('link', { name: 'Back to files', exact: true }).press('Enter')
+      await page.waitForURL(list)
+      await history.waitFor()
+      assert(await history.evaluate(link => link === document.activeElement))
+    } finally {
+      await context.close()
+    }
+  })
 })
 
 test('SSR stage setup restores only the signed-in actor’s drafts after expiry', async () => {
