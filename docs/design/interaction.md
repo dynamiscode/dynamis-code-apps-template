@@ -228,6 +228,7 @@ Apply these checks to new forms and fixes in both the app and its starter.
 | Find a secondary action | Named menu on the object | A frequent action should be visible directly |
 | Pick an option or read a hint | Anchored popover | Searching or creating an object needs more space |
 | Inspect, add or edit one object from a list | Side panel retaining source context | Simultaneous interaction with both sides needs a nonmodal split view |
+| Inspect a record before committing a board move | Link the record name to its full detail in a clearly labelled new tab | Keep the chosen stage and scroll position on the board. Recheck permission and stage before committing. |
 | Decide whether to proceed with a consequential change | Short modal with named object, impact and specific verb | Inside an overlay replace its content with the decision |
 | Work across many objects or enter independently | Dedicated page with a stable return path | A subordinate task can return to the object in place |
 
