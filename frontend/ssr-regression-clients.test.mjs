@@ -1847,8 +1847,21 @@ for (const app of ['root', 'generated-full']) {
           await button('Save week').waitFor()
           await capture('review')
           assert.deepEqual(read(a), [[6, '10:00', '14:00']])
+          // The next keyboard action must not race a delayed focus reset.
+          await studio.evaluate(resource => {
+            const observer = new MutationObserver(() => {
+              if (!resource.textContent.includes('Week saved')) return
+              const edit = [...resource.querySelectorAll('button:enabled')].find(el => el.textContent.startsWith('Edit working hours'))
+              if (!edit) return
+              window.weekSavedFocus = document.activeElement
+              observer.disconnect()
+            })
+            observer.observe(resource, { childList: true, subtree: true, attributeFilter: ['disabled'] })
+          })
           await press(button('Save week'))
           await studio.getByText(/Week saved/).waitFor()
+          await edit.and(page.locator(':enabled')).waitFor()
+          assert.ok(await edit.evaluate(el => window.weekSavedFocus === el), 'restore focus when the saved week appears')
           assert.deepEqual(read(a), expected)
           assert.deepEqual(read(b), [[6, '11:00', '14:00']])
           await page.goto(home)

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useBlocker } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-form'
 import { useAppForm } from '../lib/app-form'
@@ -27,10 +27,16 @@ export function WeeklyHoursEditor(props: Props) {
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (editing || props.disabled || !restoreFocus.current) return
+    restoreFocus.current = false
+    if (document.activeElement === document.body) trigger.current?.focus()
+  }, [editing, props.disabled])
   const close = (published: boolean) => {
+    restoreFocus.current = true
     setEditing(false)
     setSaved(published)
-    requestAnimationFrame(() => trigger.current?.focus())
   }
   if (editing) return <WeekDraft {...props} close={close} />
   return (
@@ -123,25 +129,28 @@ function WeekDraft({ resource, timeZone, canRead, disabled, labels, es, save, re
       current.pathname !== next.pathname || JSON.stringify(current.search) !== JSON.stringify(next.search),
     withResolver: true,
   })
+  function focusAfterChange(target: () => HTMLElement | null | undefined) {
+    const source = document.activeElement
+    if (source !== document.body && !editor.current?.contains(source)) return
+    requestAnimationFrame(() => {
+      if (document.activeElement === source || document.activeElement === document.body) target()?.focus()
+    })
+  }
   function fail(text: string) {
     setError(text)
-    requestAnimationFrame(() => message.current?.focus())
+    focusAfterChange(() => message.current)
   }
   function showReview(next: boolean) {
     setError('')
     setReview(next)
-    requestAnimationFrame(() => heading.current?.focus())
+    focusAfterChange(() => heading.current)
   }
   function change(index: number, replacements: Shift[]) {
-    const trigger = document.activeElement
     const updated = [...shifts]
     updated.splice(index, 1, ...replacements)
     form.setFieldValue('shifts', updated)
     setError('')
-    requestAnimationFrame(() => {
-      if (document.activeElement !== trigger && document.activeElement !== document.body) return
-      editor.current?.querySelector<HTMLElement>('#' + id + '-' + index + ', [data-add-shift]')?.focus()
-    })
+    focusAfterChange(() => editor.current?.querySelector<HTMLElement>('#' + id + '-' + index + ', [data-add-shift]'))
   }
   const busy = disabled || pending
   return (
