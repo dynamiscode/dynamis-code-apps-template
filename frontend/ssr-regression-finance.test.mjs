@@ -2234,6 +2234,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#supplier-name').fill('Timber & <supply>')
         await page.locator('form:has(#supplier-name) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        const supplierURL = page.url().split('?')[0]
 
         await createAccount(page, origin, workspace, { name: 'Payable till', amount: '100.00', date: '2020-01-01' })
         const parsedAccount = new URL(page.url().split('?')[0])
@@ -2243,6 +2244,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Record a supplier bill' }).click()
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber & <supply>' })
+        await page.locator('input[name="documentNumber"]').fill('TIMBER-124')
         await page.locator('input[name="amount"]').fill('50.00')
         await page.locator('select[name="currency"]').selectOption({ value: 'USD' })
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Materials' })
@@ -2254,6 +2256,11 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'payable detail overflowed at 375px')
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         const billURL = page.url().split('?')[0]
+        await go(page, supplierURL)
+        const billLink = page.getByRole('link', { name: /TIMBER-124.*50\.00 USD/ })
+        await billLink.waitFor({ timeout: 15000 })
+        assert.equal(new URL(await billLink.getAttribute('href'), origin).href, billURL)
+        await assertNoOverflow(page, 'supplier bill link overflowed at 375px')
 
         const fillCredit = async () => {
           await page.locator('form:has(input[name="kind"][value="credit"]) button[value="start"]').click()
