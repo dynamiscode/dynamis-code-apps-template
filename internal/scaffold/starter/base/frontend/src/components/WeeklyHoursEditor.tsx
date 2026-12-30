@@ -133,11 +133,15 @@ function WeekDraft({ resource, timeZone, canRead, disabled, labels, es, save, re
     requestAnimationFrame(() => heading.current?.focus())
   }
   function change(index: number, replacements: Shift[]) {
+    const trigger = document.activeElement
     const updated = [...shifts]
     updated.splice(index, 1, ...replacements)
     form.setFieldValue('shifts', updated)
     setError('')
-    requestAnimationFrame(() => editor.current?.querySelector<HTMLElement>('#' + id + '-' + index + ', [data-add-shift]')?.focus())
+    requestAnimationFrame(() => {
+      if (document.activeElement !== trigger && document.activeElement !== document.body) return
+      editor.current?.querySelector<HTMLElement>('#' + id + '-' + index + ', [data-add-shift]')?.focus()
+    })
   }
   const busy = disabled || pending
   return (

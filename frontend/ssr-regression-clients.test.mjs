@@ -1826,7 +1826,7 @@ for (const app of ['root', 'generated-full']) {
         }
         try {
           await signIn(page, origin)
-          await page.goto(home)
+          await go(page, home)
           const schedule = page.locator('a[href$="/scheduling"]:visible').first()
           if (!await schedule.count()) await press(page.getByRole('button', { name: 'Menu', exact: true }))
           await press(schedule)
@@ -1873,6 +1873,13 @@ for (const app of ['root', 'generated-full']) {
           await press(button('Discard draft'))
           await edit.waitFor()
           assert.deepEqual(read(a), [...expected.slice(0, -1), [6, '10:15', '14:00']])
+          const other = page.locator('li').filter({ has: page.getByRole('heading', { name: `Studio B ${width}`, exact: true }) })
+          await press(other.getByRole('button', { name: /^Edit working hours/ }))
+          await press(other.getByRole('button', { name: 'Remove shift 1', exact: true }))
+          await press(other.getByRole('button', { name: 'Review week', exact: true }))
+          await other.getByRole('button', { name: 'Close all days' }).waitFor()
+          await press(other.getByRole('button', { name: 'Discard draft' }))
+          assert.deepEqual(read(b), [[6, '11:00', '14:00']])
         } catch (error) {
           await capture('failure')
           throw error
