@@ -70,6 +70,17 @@ Prioridad alta por pérdida reproducida de trabajo. Esta prueba sustituye la hip
 - **Teclado y permisos.** El foco inicial quedó en Quedarme aquí. Antes de la corrección, Escape dejaba el foco en la página o en Configuración de movimientos. Ahora vuelve a Retomar borrador. A 320 × 880 con el tamaño raíz al 200 %, el aviso en español permitió retomar sin conexión una descripción larga. En ambas versiones, la paleta no ofreció Clientes al miembro con permiso para registrar movimientos pero sin lectura de clientes.
 - **Pendiente en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Esfuerzo y riesgo medios. Se puede revertir el código sin migrar datos. Probar la revocación del permiso con el aviso ya abierto. No se ha medido la facilidad de descubrimiento con participantes.
 
+## E01.5 · Mantener la posición al abrir una gestión
+
+Prioridad alta por el riesgo de activar otro control al repetir un toque. Frecuencia desconocida. Prueba con propietario, Chrome, movimiento reducido y datos sintéticos. Desde la segunda página de acciones de hoy se abrió la gestión 21 con 51 entradas de historial. Se retrasó la carga de los scripts y se centró «Edit agreement» antes de liberarlos.
+
+| Pantalla | Antes, en `0683ee57` | Con la corrección |
+| --- | --- | --- |
+| 360 × 840, toque simulado | La página volvió al inicio desde 988 px. El botón salió de la pantalla. | Conservó los 988 px. Un segundo toque en el mismo punto abrió el formulario. |
+| 1280 × 840, ratón | La página volvió al inicio desde 799 px. «Clear next action» ocupó el punto anterior. | Conservó los 799 px. Un segundo clic abrió el formulario. |
+
+El salto también se produjo sin tocar el botón. No se activó ninguna acción de borrado. En ambas pantallas se cerró el formulario con el teclado y se comprobó el regreso a la cola filtrada, Atrás, Adelante y la apertura de `#main-content`. El primer toque antes de cargar los scripts sigue sin abrir el formulario. Falta comprobar el comportamiento en dispositivos físicos.
+
 ## Cobertura por pantalla
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.

@@ -43,6 +43,7 @@ where state changes. Assert what the user can see or do after that transition.
 
 | Control | Exercise | Expected result |
 |---|---|---|
+| Initial scroll | Delay scripts on a long server-rendered page. Scroll to an action, release scripts and retry at the same point. | The action stays in place. Honor explicit fragment links and restore history on subsequent navigation. |
 | Navigation menu | Expand a group on a narrow screen and tap a destination once. Repeat with keyboard and Escape. | The first tap navigates. Escape closes the open group and restores focus to its trigger. |
 | View switcher | Filter a list, open a peer view, interrupt loading and retry. | Retry is keyboard reachable. The requested view and supported filters survive recovery. |
 | Selection toolbar | Select records, change the filter, then switch workspace. | The count describes the actual targets. No selection survives the workspace change. |

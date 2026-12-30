@@ -24,6 +24,43 @@ import { encodeKey } from './ssr-regression-ids.mjs'
 before(setupHarness)
 after(teardownHarness)
 
+test('SSR keeps the reading position when scripts finish loading', async () => {
+  await appFixture('root', false, async (origin, file) => {
+    const workspace = run(seedBinary, [file, 'workspace']).trim()
+    const db = new DatabaseSync(file)
+    let engagement
+    try {
+      const now = new Date().toISOString()
+      const client = db.prepare("INSERT INTO clients(workspace_id,created_by_user_id,display_name,version,created_at,updated_at) SELECT ?,id,'Ada',1,?,? FROM users WHERE email=? RETURNING id").get(workspace, now, now, owner)
+      const stage = db.prepare("INSERT INTO engagement_stages(workspace_id,name,kind,position) VALUES(?,'Active','open',1) RETURNING id").get(workspace)
+      engagement = db.prepare("INSERT INTO engagements(workspace_id,client_id,stage_id,name,notes) VALUES(?,?,?,'Contract','') RETURNING id").get(workspace, client.id, stage.id)
+    } finally {
+      db.close()
+    }
+    const [context, page] = await contextPage(360, 840)
+    const scripts = Promise.withResolvers()
+    try {
+      await signIn(page, origin)
+      await page.route('**/*', async route => {
+        if (route.request().resourceType() === 'script') await scripts.promise
+        await route.continue()
+      })
+      await page.goto(`${origin}/workspaces/${workspace}/engagements/${encodeKey('engagement', engagement.id)}`, { waitUntil: 'commit' })
+      const edit = page.getByRole('button', { name: 'Edit agreement' })
+      await edit.evaluate(button => button.scrollIntoView({ block: 'center' }))
+      const position = await page.evaluate(() => window.scrollY)
+      assert.ok(position > 0)
+      scripts.resolve()
+      await page.waitForLoadState('load')
+      await waitForInteractiveShell(page)
+      assert.equal(await page.evaluate(() => window.scrollY), position)
+    } finally {
+      scripts.resolve()
+      await context.close()
+    }
+  })
+})
+
 test('SSR failed journeys close their own pages and release the next fixture', async () => {
   const [outer, retained] = await contextPage()
   try {

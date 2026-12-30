@@ -62,6 +62,7 @@ export function getRouter(opts?: { history?: RouterHistory }) {
     if (state !== undefined) ssrHydratedQueries.add(query)
     return query
   }
+  let firstRender = true
   const router = createRouter({
     routeTree,
     // Injectable for memory-history test/preview harnesses only. Must stay
@@ -83,7 +84,12 @@ export function getRouter(opts?: { history?: RouterHistory }) {
     // REDIRECTED without caching loader data, and beforeLoad reruns on the
     // real navigation. Verified vs @tanstack/router-core 1.172.0 (load-client).
     defaultPreload: 'intent',
-    scrollRestoration: true,
+    scrollRestoration: ({ location }) => {
+      if (typeof window === 'undefined' || !firstRender) return true
+      firstRender = false
+      // The SSR script already restored the page. Keep any scroll made while scripts loaded.
+      return Boolean(location.hash) || (window.scrollY === 0 && window.scrollX === 0)
+    },
   })
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
