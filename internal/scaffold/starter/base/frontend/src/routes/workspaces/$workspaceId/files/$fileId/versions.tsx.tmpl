@@ -3,6 +3,7 @@ import { alertVariants } from '../../../../../components/ui/alert'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { returnToFiles } from '../-return'
 import { createFileRoute, getRouteApi, redirect, useRouter } from '@tanstack/react-router'
 import {
   acknowledgeFileUpload,
@@ -227,11 +228,7 @@ function FileVersionsPage() {
     <div className="flex flex-col gap-6">
       <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>
       <a className="self-start underline underline-offset-2" href={`/workspaces/${encodeURIComponent(params.workspaceId)}/files`}
-        onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || history.state?.filesFrom !== event.currentTarget.pathname) return
-          event.preventDefault()
-          history.back()
-        }}>
+        onClick={returnToFiles}>
         {locale === 'es' ? 'Volver a archivos' : 'Back to files'}
       </a>
 

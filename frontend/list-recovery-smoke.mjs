@@ -57,6 +57,20 @@ try {
     await notes.click()
     await report.click()
     const actions = page.getByRole('button', { name: /More actions: fixture-report/ })
+    const name = page.getByRole('link', { name: /fixture-report\.txt/ })
+    for (const entry of ['Name', 'Open', 'Copy file']) {
+      if (entry === 'Name') await name.click()
+      else {
+        await actions.click()
+        await page.getByRole('menuitem', { name: entry, exact: true }).click()
+      }
+      await page.getByRole('link', { name: entry === 'Copy file' ? 'Cancel' : 'Back to files', exact: true }).click()
+      await page.waitForURL(files)
+      await page.waitForFunction(() => document.activeElement?.matches('a[href*="/files/"]') || document.activeElement?.ariaLabel === 'More actions: fixture-report.txt')
+      assert.ok(await (entry === 'Name' ? name : actions).evaluate(el => el === document.activeElement))
+      assert.equal(await report.isChecked(), true)
+      assert.equal(await notes.isChecked(), false)
+    }
     for (const named of [true, false]) {
       await actions.click()
       await page.getByText('Version history', { exact: true }).click()

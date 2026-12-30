@@ -1,3 +1,4 @@
+import { returnToFiles } from '../-return'
 import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { buttonVariants } from '../../../../../components/ui/button'
 import { withCommonLabels, useLocale, useLabels } from '../../../../../lib/locale'
@@ -114,7 +115,7 @@ function FileDetailContent({ params }: { params: { workspaceId: string; fileId: 
         <div aria-hidden className="absolute -right-20 -top-24 size-80 rounded-full bg-hero-glow" />
         <div className="relative flex flex-col gap-2">
           <p>
-            <Link className="text-sm font-medium text-hero-accent underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
+            <Link onClick={returnToFiles} className="text-sm font-medium text-hero-accent underline underline-offset-2" to="/workspaces/$workspaceId/files" params={{ workspaceId: params.workspaceId }}>{labels.backToFiles}</Link>
           </p>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-2">
