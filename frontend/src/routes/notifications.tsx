@@ -331,7 +331,11 @@ function NotificationsPage() {
                   </div>
                   {notification.notificationType === 'public_intake' && notification.body.startsWith('/') && !notification.body.startsWith('//') && !notification.body.includes('\\') ? (
                     <p className="mt-2">
-                      <Link to={notification.body} className={buttonVariants({ variant: 'outline', size: 'sm' })}>{labels.viewClient}</Link>
+                      {/* Intake stores a short workspace ID. Browser routes use the numeric workspace ID. */}
+                      <Link
+                        to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                      >{labels.viewClient}</Link>
                     </p>
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
