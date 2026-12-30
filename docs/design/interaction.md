@@ -201,6 +201,11 @@ Apply these checks to new forms and fixes in both the app and its starter.
   original request and identifier for verification. A later access denial
   cannot establish whether the earlier write committed. After confirmed
   success, retry a failed read without submitting the change again.
+- When a save replaces a collection, review the whole scope before publishing.
+  A resource manager can apply a shift to several weekdays and separate a
+  single exception. Keep the published week intact until confirmation. If
+  it changes, show the read-only draft for comparison. Require an explicit
+  replacement decision when the manager cannot see existing hours.
 - Test with the response dropped after commit. Close, reopen, lose access,
   restore access and verify the actual record and every related effect once.
   State whether drafts survive route changes, reload and workspace switches.
