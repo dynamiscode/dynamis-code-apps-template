@@ -733,24 +733,20 @@ for (const app of ['root', 'generated-identity']) {
           const read = db.prepare('SELECT read_at FROM notifications WHERE id = ?')
           await signIn(page, origin)
           const mark = page.getByRole('button', { name: 'Mark as read: Workshop North' })
-          const scripts = Promise.withResolvers()
-          const delayScripts = async route => {
-            if (route.request().resourceType() === 'script') await scripts.promise
-            await route.continue()
-          }
-          await page.route('**/*', delayScripts)
-          try {
-            await page.goto(origin + '/notifications?filter=unread&page=1', { waitUntil: 'commit' })
-            await mark.waitFor()
-            assert.ok(await mark.isDisabled(), 'SSR must not offer an inert read action')
-            await mark.evaluate(button => { window.initialReadButton = button })
-          } finally {
-            scripts.resolve()
-            await page.unroute('**/*', delayScripts)
-          }
+          await page.addInitScript(() => {
+            const observer = new MutationObserver(() => {
+              const button = document.querySelector('button[aria-label="Mark as read: Workshop North"]')
+              if (!button) return
+              window.initialReadButton = { button, disabled: button.disabled }
+              observer.disconnect()
+            })
+            observer.observe(document, { childList: true, subtree: true })
+          })
+          await page.goto(origin + '/notifications?filter=unread&page=1')
           await waitForInteractiveShell(page)
           await mark.and(page.locator(':enabled')).waitFor()
-          assert.ok(await mark.evaluate(button => button === window.initialReadButton), 'hydration must preserve the row')
+          assert.ok(await page.evaluate(() => window.initialReadButton.disabled), 'SSR must not offer an inert read action')
+          assert.ok(await mark.evaluate(button => button === window.initialReadButton.button), 'hydration must preserve the row')
           await mark.press('Enter')
           const alert = page.getByRole('alert').filter({ hasText: /try again/i })
           await alert.and(page.locator(':focus')).waitFor()
