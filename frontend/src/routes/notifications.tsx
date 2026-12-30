@@ -350,7 +350,7 @@ function NotificationsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="shrink-0"
+                    className="shrink-0 disabled:opacity-50"
                     onClick={() => void onMarkRead(notification)}
                     disabled={!hydrated || markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
