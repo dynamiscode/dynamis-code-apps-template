@@ -464,7 +464,7 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
       await waitHydrated(page)
       const selectedBooking = page.locator('li[aria-current="true"][id^="booking-"]')
-      assert.equal(await selectedBooking.getByRole('link', { name: /Open work/ }).getAttribute('href'),
+      assert.equal(await selectedBooking.getByRole('link', { name: /^Ada Lovelace — Open work/ }).getAttribute('href'),
         `/workspaces/${workspace}/engagements/${encodeKey('engagement', nextActionEngagement)}`)
       assert.equal(await selectedBooking.getByRole('link', { name: /^View client: .*Open work/ }).getAttribute('href'),
         `/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
