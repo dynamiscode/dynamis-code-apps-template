@@ -37,6 +37,15 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 - Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
 - Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
 
+## F05.1 · Consultar Clientes con un gasto a medio registrar
+
+Prioridad alta por pérdida reproducida de trabajo. Esta prueba sustituye la hipótesis F05.1 del [seguimiento de recorridos en la propuesta 851](https://github.com/dynamiscode/dynamis-code-apps-template/pull/851). Tiene prioridad sobre N04.2, donde aún falta comprobar si se pierde la posición. No hay datos de frecuencia.
+
+- **Antes.** En [395dae2b](https://github.com/dynamiscode/dynamis-code-apps-template/commit/395dae2bcd99dde2568b6554ea377f1c5a1d051c), el propietario abrió un gasto, escribió una descripción, 42.35 y una nota, cerró con Escape, abrió Clientes desde la paleta y volvió con Atrás. Perdió los tres valores en cuatro recorridos, sin movimientos registrados. Chrome 159.0.8154.113, SQLite de prueba, 360 × 880 con tacto simulado y 1280 × 880 con ratón y teclado, movimiento reducido. Se probaron la aplicación y el proyecto generado con Transacciones.
+- **Prototipos.** Quedarse conservó los tres valores, pero interrumpió la consulta. Abrir Clientes en otra pestaña permitió consultar y retomar los tres valores en ambos tamaños. Supone cambiar de pestaña. Guardar automáticamente ampliaría la retención de datos financieros sin enviar.
+- **[Implementación y prueba](https://github.com/dynamiscode/dynamis-code-apps-template/blob/030ef43a4659b19f0758f709511653e7350d8c2e/frontend/ssr-regression-finance.test.mjs#L3095-L3160).** Al salir dentro de la aplicación, se puede conservar o descartar el borrador. El acceso directo a Clientes del mismo espacio permite consultar en otra pestaña con permiso de lectura. El aviso del navegador sigue cubriendo la recarga cuando el navegador lo permite. No se guarda el borrador al recargar. Se conserva el mecanismo de comprobación de solicitudes enviadas.
+- **Validación.** Esfuerzo y riesgo medios. Se puede revertir el código sin migrar datos. Comprobar la recuperación con teclado y tacto, el descarte explícito y la pérdida de permisos. No se ha medido la facilidad de descubrimiento con participantes.
+
 ## Cobertura por pantalla
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
@@ -46,7 +55,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
 | Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
-| Transacciones · `W/transactions` | Carga y ancho | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
+| Transacciones · `W/transactions` | Carga y ancho. F05.1 reproducido e implementado | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |
 | Cuentas · `W/finance/accounts/` | Carga y ancho | Crear cuenta · Comparar saldo y moneda sin mezclar cuentas archivadas. |
 | Detalle de cuenta · `W/finance/accounts/$accountId` | Carga y ancho | Registrar movimiento · Identificar cuenta y saldo. Separar transferencia de ingreso o gasto. |
 | Nueva cuenta · `W/finance/accounts/new` | Carga y ancho | Crear cuenta · Moneda y fecha de apertura junto al saldo inicial. |
