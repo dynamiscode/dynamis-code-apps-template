@@ -17,6 +17,7 @@ import (
 type shellContextBody struct {
 	Workspaces []struct {
 		ID          int64    `json:"id"`
+		ShortID     string   `json:"shortId"`
 		Name        string   `json:"name"`
 		Role        string   `json:"role"`
 		Permissions []string `json:"permissions"`
@@ -100,6 +101,9 @@ func TestShellContextPayloadMultipleWorkspacesRestrictedFeaturesAndDefault(t *te
 	for i, workspace := range body.Workspaces {
 		if workspace.Name != names[i] {
 			t.Fatalf("workspace[%d] = %q, want %q", i, workspace.Name, names[i])
+		}
+		if workspace.ShortID != identity.WorkspaceID(workspace.ID).String() {
+			t.Fatalf("workspace[%d] has a mismatched short ID", i)
 		}
 		featuresByName[workspace.Name] = workspace.Features
 	}

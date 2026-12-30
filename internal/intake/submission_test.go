@@ -2,6 +2,7 @@ package intake
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -147,8 +148,18 @@ func TestSubmissionCreatesClientAndEngagementTogether(t *testing.T) {
 	if err := db.QueryRow(`SELECT payload FROM background_jobs WHERE kind = 'email.delivery'`).Scan(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(payload, "owner@example.com") || !strings.Contains(payload, "admin@example.com") || strings.Contains(payload, "visitor@example.com") || strings.Contains(payload, "Visitor") || !strings.Contains(payload, notifications[0].Body) {
-		t.Fatalf("unexpected email payload %q", payload)
+	if !strings.Contains(payload, "owner@example.com") || !strings.Contains(payload, "admin@example.com") || strings.Contains(payload, "visitor@example.com") || strings.Contains(payload, "Visitor") {
+		t.Fatal("unexpected intake email recipients or visitor data")
+	}
+	clientID, ok := strings.CutPrefix(notifications[0].Body, "/workspaces/"+boot.WorkspaceID.String()+"/clients/")
+	var email struct {
+		Body string `json:"body"`
+	}
+	if err := json.Unmarshal([]byte(payload), &email); err != nil {
+		t.Fatal(err)
+	}
+	if !ok || clientID == "" || email.Body != "https://example.test/intake-client/"+boot.WorkspaceID.String()+"/"+clientID {
+		t.Fatal("email and notification must identify the same client through distinct paths")
 	}
 	if err := db.QueryRow(`SELECT count(*) FROM background_jobs WHERE kind = 'email.delivery'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("email jobs = %d, %v; want one", count, err)

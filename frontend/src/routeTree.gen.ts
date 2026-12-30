@@ -40,6 +40,7 @@ import { Route as VerifyClientEmailWorkspaceIdRouteImport } from './routes/verif
 import { Route as WorkspacesWorkspaceIdRouteRouteImport } from './routes/workspaces/$workspaceId/route'
 import { Route as WorkspacesRecoverableRouteImport } from './routes/workspaces/recoverable'
 import { Route as AccountVerifyEmailTokenRouteImport } from './routes/account/verify-email/$token'
+import { Route as IntakeClientWorkspaceShortIdClientIdRouteImport } from './routes/intake-client/$workspaceShortId/$clientId'
 import { Route as InvitationsTokenVerifyRouteImport } from './routes/invitations/$token/verify'
 import { Route as ManagedInvitationsVerifyTokenRouteImport } from './routes/managed-invitations/verify/$token'
 import { Route as WebhooksResendEndpointTokenRouteImport } from './routes/webhooks/resend/$endpointToken'
@@ -316,6 +317,12 @@ const AccountVerifyEmailTokenRoute = AccountVerifyEmailTokenRouteImport.update({
   path: '/verify-email/$token',
   getParentRoute: () => AccountRouteRoute,
 } as any)
+const IntakeClientWorkspaceShortIdClientIdRoute =
+  IntakeClientWorkspaceShortIdClientIdRouteImport.update({
+    id: '/intake-client/$workspaceShortId/$clientId',
+    path: '/intake-client/$workspaceShortId/$clientId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const InvitationsTokenVerifyRoute = InvitationsTokenVerifyRouteImport.update({
   id: '/verify',
   path: '/verify',
@@ -1072,6 +1079,7 @@ export interface FileRoutesByFullPath {
   '/workspaces/$workspaceId/review-cases': typeof WorkspacesWorkspaceIdReviewCasesRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/intake-client/$workspaceShortId/$clientId': typeof IntakeClientWorkspaceShortIdClientIdRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
@@ -1215,6 +1223,7 @@ export interface FileRoutesByTo {
   '/workspaces/recoverable': typeof WorkspacesRecoverableRoute
   '/account': typeof AccountIndexRoute
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/intake-client/$workspaceShortId/$clientId': typeof IntakeClientWorkspaceShortIdClientIdRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
@@ -1362,6 +1371,7 @@ export interface FileRoutesById {
   '/workspaces/$workspaceId/review-cases': typeof WorkspacesWorkspaceIdReviewCasesRouteRouteWithChildren
   '/workspaces/$workspaceId/settings': typeof WorkspacesWorkspaceIdSettingsRouteRouteWithChildren
   '/account/verify-email/$token': typeof AccountVerifyEmailTokenRoute
+  '/intake-client/$workspaceShortId/$clientId': typeof IntakeClientWorkspaceShortIdClientIdRoute
   '/invitations/$token/verify': typeof InvitationsTokenVerifyRoute
   '/managed-invitations/verify/$token': typeof ManagedInvitationsVerifyTokenRoute
   '/webhooks/resend/$endpointToken': typeof WebhooksResendEndpointTokenRoute
@@ -1513,6 +1523,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/review-cases'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
+    | '/intake-client/$workspaceShortId/$clientId'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/webhooks/resend/$endpointToken'
@@ -1656,6 +1667,7 @@ export interface FileRouteTypes {
     | '/workspaces/recoverable'
     | '/account'
     | '/account/verify-email/$token'
+    | '/intake-client/$workspaceShortId/$clientId'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/webhooks/resend/$endpointToken'
@@ -1802,6 +1814,7 @@ export interface FileRouteTypes {
     | '/workspaces/$workspaceId/review-cases'
     | '/workspaces/$workspaceId/settings'
     | '/account/verify-email/$token'
+    | '/intake-client/$workspaceShortId/$clientId'
     | '/invitations/$token/verify'
     | '/managed-invitations/verify/$token'
     | '/webhooks/resend/$endpointToken'
@@ -1941,6 +1954,7 @@ export interface RootRouteChildren {
   UnsubscribeTokenRoute: typeof UnsubscribeTokenRoute
   VerifyClientEmailWorkspaceIdRoute: typeof VerifyClientEmailWorkspaceIdRoute
   WorkspacesRecoverableRoute: typeof WorkspacesRecoverableRoute
+  IntakeClientWorkspaceShortIdClientIdRoute: typeof IntakeClientWorkspaceShortIdClientIdRoute
   ManagedInvitationsVerifyTokenRoute: typeof ManagedInvitationsVerifyTokenRoute
   WebhooksResendEndpointTokenRoute: typeof WebhooksResendEndpointTokenRoute
   WebhooksStripeEndpointTokenRoute: typeof WebhooksStripeEndpointTokenRoute
@@ -2166,6 +2180,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/account/verify-email/$token'
       preLoaderRoute: typeof AccountVerifyEmailTokenRouteImport
       parentRoute: typeof AccountRouteRoute
+    }
+    '/intake-client/$workspaceShortId/$clientId': {
+      id: '/intake-client/$workspaceShortId/$clientId'
+      path: '/intake-client/$workspaceShortId/$clientId'
+      fullPath: '/intake-client/$workspaceShortId/$clientId'
+      preLoaderRoute: typeof IntakeClientWorkspaceShortIdClientIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/invitations/$token/verify': {
       id: '/invitations/$token/verify'
@@ -3484,6 +3505,8 @@ const rootRouteChildren: RootRouteChildren = {
   UnsubscribeTokenRoute: UnsubscribeTokenRoute,
   VerifyClientEmailWorkspaceIdRoute: VerifyClientEmailWorkspaceIdRoute,
   WorkspacesRecoverableRoute: WorkspacesRecoverableRoute,
+  IntakeClientWorkspaceShortIdClientIdRoute:
+    IntakeClientWorkspaceShortIdClientIdRoute,
   ManagedInvitationsVerifyTokenRoute: ManagedInvitationsVerifyTokenRoute,
   WebhooksResendEndpointTokenRoute: WebhooksResendEndpointTokenRoute,
   WebhooksStripeEndpointTokenRoute: WebhooksStripeEndpointTokenRoute,
