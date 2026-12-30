@@ -2,7 +2,7 @@
 set -eu
 
 # Input: go list import path and test-file counts. Assign the largest packages first.
-# Optional third argument: TSV import path -> measured seconds; missing packages use test-file counts.
+# Weights accept module-relative or full import paths. Unmeasured packages use test-file counts.
 input=$1
 output=$2
 weights=${3:-}
@@ -21,7 +21,10 @@ awk -v weights="$weights" '
       while ((getline line < weights) > 0) {
         if (line ~ /^#/ || line == "") continue
         split(line, parts, "\t")
-        weight[parts[1]] = parts[2]
+        path = parts[1]
+        if (index(path, "example.com/dynamis-code/apps-template/") != 1)
+          path = "example.com/dynamis-code/apps-template/" path
+        weight[path] = parts[2]
       }
       close(weights)
     }
