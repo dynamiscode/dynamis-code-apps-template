@@ -67,12 +67,11 @@ export const Route = createFileRoute('/notifications')({
     }
   },
   loaderDeps: ({ search }) => ({ filter: search.filter, page: search.page }),
-  // Discard the previous inbox on exit. Access can change while viewing a client.
-  gcTime: 0,
-  loader: async ({ deps }) => {
-    const result = await loadNotifications({ data: { filter: deps.filter, page: deps.page, pageSize: PAGE_SIZE } })
+  // Check visibility before mounting the inbox. Access can change while viewing a client.
+  beforeLoad: async ({ search }) => {
+    const result = await loadNotifications({ data: { filter: search.filter, page: search.page, pageSize: PAGE_SIZE } })
     if (result.status === 'signed-out') throw redirect({ href: LOGIN_RETURN })
-    return result
+    return { inbox: result }
   },
   head: () => ({ meta: [{ title: 'Notifications' }] }),
   component: NotificationsPage,
@@ -84,7 +83,7 @@ function formatDate(locale: Locale, iso: string): string {
 
 
 function NotificationsPage() {
-  const data = Route.useLoaderData()
+  const data = Route.useRouteContext().inbox
   const search = Route.useSearch()
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user.locale === 'es' ? 'es' : 'en'
@@ -109,7 +108,7 @@ function NotificationsPage() {
     const origin = history.state?.notificationOrigin
     if (!origin?.key || origin.key !== history.state.__TSR_key) return
     const link = document.getElementById(`notification-client-${origin.id}`)
-    if (link) link.focus({ preventScroll: true })
+    if (link) link.focus()
     else document.getElementById(`notification-filter-${search.filter}`)?.focus()
   }, [search.filter, search.page])
   useEffect(() => {
