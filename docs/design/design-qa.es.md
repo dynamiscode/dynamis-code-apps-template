@@ -86,7 +86,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Tarjetas · `W/finance/cards/` | Carga y ancho | Añadir tarjeta · Comparar vencimiento y saldo pendiente sin mostrar el número completo. |
 | Detalle de tarjeta · `W/finance/cards/$cardId` | Pendiente | Registrar compra · Distinguir compras, pagos y cierre del período. |
 | Nueva tarjeta · `W/finance/cards/new` | Carga y ancho | Guardar tarjeta · Nombre identificable y moneda antes de opciones de ciclo. |
-| Cierre de caja · `W/finance/closing` | Carga y ancho | Revisar cierre · Mostrar saldo inicial, movimientos y saldo final de la misma cuenta. |
+| Cierre de caja · `W/finance/closing` | F13.1 · Chrome, propietario, noviembre de 2020. En `0683ee57`, Atrás recuperó el cierre mensual, pero el libro abierto en otra pestaña no ofrecía un enlace de regreso. Con el enlace se recuperaron la cuenta, el mes y el 30 de noviembre, aunque se había escrito el 1 de diciembre sin aplicar el filtro. | Usar el período del cierre consultado como origen. Mantenerlo separado de los filtros editables del libro y de la descarga CSV. |
 | Comparación · `W/finance/comparison` | Carga y ancho | Comparar períodos · Alinear períodos, moneda y variación. Identificar períodos incompletos. |
 | Deudas y préstamos · `W/finance/debts/` | Carga y ancho | Registrar deuda · Separar quién debe a quién y mostrar capital pendiente. |
 | Detalle de deuda · `W/finance/debts/$debtId` | Pendiente | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
