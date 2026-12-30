@@ -47,6 +47,7 @@ const LABELS = withCommonLabels({
   moveInvalidTime: 'Enter a valid local time. For a repeated local time, enter its UTC offset.', moveAttendanceError: 'Attendance is already recorded. Resolve the session outcomes before moving.',
   moveForbidden: 'You do not have permission to move this session.', moveMissing: 'This session or resource is no longer available.',
   saved: 'Saved.', conflict: 'Your update was not applied. Review the saved outcome.', failure: 'Unable to save the session change. Review the current state and try again.',
+  newTab: 'new tab',
   clientLabel: 'Client', sessionLabel: 'Session', targetLabel: 'Target session', originalLabel: 'Original session', courtesyYes: 'Yes', courtesyNo: 'No',
 }, {
   createSession: 'Crear sesión', back: 'Volver a la agenda', service: 'Servicio', start: 'Inicio',
@@ -74,6 +75,7 @@ const LABELS = withCommonLabels({
   moveInvalidTime: 'Introduce una hora local válida. Si se repite, indica su desfase UTC.', moveAttendanceError: 'La asistencia ya está registrada. Resuelve los resultados de la sesión antes de moverla.',
   moveForbidden: 'No tienes permiso para mover esta sesión.', moveMissing: 'Esta sesión o recurso ya no está disponible.',
   saved: 'Guardado.', conflict: 'Tu actualización no se aplicó. Revisa el resultado guardado.', failure: 'No se pudo guardar el cambio de la sesión. Revisa el estado actual e inténtalo de nuevo.',
+  newTab: 'pestaña nueva',
   clientLabel: 'Cliente', sessionLabel: 'Sesión', targetLabel: 'Sesión de destino', originalLabel: 'Sesión original', courtesyYes: 'Sí', courtesyNo: 'No',
 })
 
@@ -219,9 +221,9 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
     } catch { setError(labels.failure); return false } finally { setBusy(false) }
   }
 
-  const sessionSummary = (itemResource: Resource, item: Booking) => <p><a href={`${base}?groupSession=${encodeURIComponent(item.id)}`} className="underline">{item.entryName}</a> · {itemResource.name} · {item.startLabel}–{item.endLabel} · {zone} · {labels.confirmed}: {item.confirmed ?? 0} / {item.capacity ?? 0} · {labels.remaining}: {(item.capacity ?? 0) - (item.confirmed ?? 0)}</p>
+  const sessionSummary = (itemResource: Resource, item: Booking) => <p><a href={`${base}?groupSession=${encodeURIComponent(item.id)}`} target="_blank" rel="noreferrer" className="underline">{item.entryName} ({labels.newTab})</a> · {itemResource.name} · {item.startLabel}–{item.endLabel} · {zone} · {labels.confirmed}: {item.confirmed ?? 0} / {item.capacity ?? 0} · {labels.remaining}: {(item.capacity ?? 0) - (item.confirmed ?? 0)}</p>
 
-  return <div className="flex max-w-xl flex-col gap-4">
+  return <div className="flex max-w-xl wrap-anywhere flex-col gap-4">
     <a href={clientReturn?.href ?? base} className="text-primary underline">{clientReturn?.label ?? labels.back}</a>
     <h1 className="text-2xl font-bold">{booking.entryName}</h1>
     <p>{resource.name} · {booking.startLabel}–{booking.endLabel} · {zone}</p>
@@ -259,7 +261,7 @@ export function GroupSessionDetail({ workspaceId, base, csrf, zone, resource, bo
     {notice && !error ? <p role="status">{notice}</p> : null}
     {review ? <section role="alertdialog" aria-labelledby="group-review-heading" className="flex flex-col gap-3 rounded-md border border-input p-4">
       <h2 id="group-review-heading" ref={reviewRef} tabIndex={-1} className="text-xl font-semibold outline-none">{review.kind === 'reserve' ? labels.reviewReserve : review.kind === 'cancel' ? labels.reviewCancel : labels.reviewMove}</h2>
-      <p>{labels.clientLabel}: <a href={`${workspaceBase}/clients/${encodeURIComponent(review.clientId)}`} className="underline">{review.clientName}</a></p>
+      <p>{labels.clientLabel}: <a href={`${workspaceBase}/clients/${encodeURIComponent(review.clientId)}`} target="_blank" rel="noreferrer" className="underline">{review.clientName} ({labels.newTab})</a></p>
       <div><h3 className="font-semibold">{review.kind === 'move' ? labels.originalLabel : labels.sessionLabel}</h3>{sessionSummary(resource, booking)}</div>
       {review.kind === 'move' ? <div><h3 className="font-semibold">{labels.targetLabel}</h3><p>{review.targetLabel}</p></div> : null}
       {review.kind === 'reserve' ? <p>{labels.courtesy}: {review.courtesy ? labels.courtesyYes : labels.courtesyNo}</p> : null}
