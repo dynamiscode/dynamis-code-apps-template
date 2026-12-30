@@ -2693,6 +2693,15 @@ for (const app of ['root', 'generated-finance']) {
           disconnect()
           const retry = page.getByRole('button', { name: 'Retry save' })
           await retry.waitFor()
+          const [lookup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.getByRole('link', { name: /Check this client’s receivables/ }).press('Enter'),
+          ])
+          await lookup.locator('strong:visible').filter({ hasText: '12.34' }).first().waitFor()
+          assert.equal(new URL(lookup.url()).searchParams.get('clientId'), String(client))
+          assert.equal(new URL(lookup.url()).searchParams.get('asOf'), '2026-01-01')
+          await lookup.close()
+          assert.ok(await retry.isVisible())
           dropCorrection.denyCreate = true
           await retry.click()
           await wait(page, "document.querySelector('#receivable-error')?.textContent.includes('permission')", 'retry denial missing')
