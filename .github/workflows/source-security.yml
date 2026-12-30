@@ -3,6 +3,7 @@ name: Source security
 on:
   pull_request:
     types: [opened, synchronize, reopened]
+  merge_group:
   push:
     branches: [main]
   schedule:
