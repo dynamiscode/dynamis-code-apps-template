@@ -66,10 +66,11 @@ $prefix/internal/scaffold 1 0
 EOF
 cat > "$tmp/weights" <<EOF
 $prefix/a	100
-$prefix/b	60
+b	160
 $prefix/internal/platform/database	30
 EOF
 sh "$script" "$tmp/packages" "$tmp/shards" "$tmp/weights"
+test "$(cat "$tmp/shards/0")" = "$prefix/b"
 for shard in 0 1 2; do
 	test "$(wc -l < "$tmp/shards/$shard")" -eq 1
 done
