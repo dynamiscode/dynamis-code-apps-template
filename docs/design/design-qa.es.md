@@ -96,6 +96,14 @@ La pérdida de trabajo se reprodujo antes de integrar la corrección. No hay dat
 - **Teclado y permisos.** El foco inicial quedó en Quedarme aquí. Antes de la corrección, Escape dejaba el foco en la página o en Configuración de movimientos. Ahora vuelve a Retomar borrador. A 320 × 880 con el tamaño raíz al 200 %, el aviso en español permitió retomar sin conexión una descripción larga. En ambas versiones, la paleta no ofreció Clientes al miembro con permiso para registrar movimientos pero sin lectura de clientes.
 - **Integrado en [PR 852](https://github.com/dynamiscode/dynamis-code-apps-template/pull/852).** Se puede revertir el código sin migrar datos. No se ha medido la facilidad de descubrimiento con participantes.
 
+## F10.1 · Volver al abono después de registrar el movimiento
+
+- En [0683ee57](https://github.com/dynamiscode/dynamis-code-apps-template/commit/0683ee57164e36be765ff7065b805b973fb6999d), el propietario registró una salida de USD 12,34 desde una deuda por pagar. Chrome a 360 × 820 y 1280 × 820, con datos ficticios en la aplicación y en la plantilla de Finanzas. En ocho regresos con un movimiento válido, la selección y el importe quedaron vacíos. El selector apareció entre 1096 y 1226 px desde el borde superior de la ventana.
+- Elegir por fecha e importe falla cuando hay dos movimientos iguales. Usar la identidad devuelta por el servidor solo en el regreso a la misma deuda y comprobar que siga entre los movimientos permitidos. Si no aparece, explicar el motivo posible y dejar disponible la selección manual. No guardar el importe ni el identificador del movimiento en el enlace.
+- El movimiento de dinero y el abono de capital tienen efectos distintos. Conservar la revisión y la confirmación del abono, la edición del importe y las asignaciones a cuotas. El prototipo enfocó el aviso de movimiento guardado en ambos tamaños. Volver al inicio de la ficha obligaba a buscar otra vez el formulario.
+- En `b5195576`, ocho de ocho regresos seleccionaron el movimiento exacto y el importe. El selector quedó entre 611 y 772 px. Cuatro entradas de dinero de sentido contrario quedaron sin seleccionar y el aviso explicó la incompatibilidad. En las cuatro pruebas, Atrás, Adelante y recargar descartaron la propuesta. Se pudo cambiar el movimiento y liquidar la deuda tras confirmarla. Sin prueba con lectores de pantalla ni dispositivos físicos.
+- Frecuencia desconocida. Prioridad alta por el riesgo de elegir otro movimiento. Sin cambios de datos ni de permisos. Revertir el cambio de interfaz restaura la selección manual.
+
 ## Cobertura por pantalla
 
 Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos distintos y sesiones de acceso e invitación con tokens de prueba. No se hicieron envíos externos ni operaciones destructivas.
@@ -115,8 +123,8 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Cierre de caja · `W/finance/closing` | Carga y ancho | Revisar cierre · Mostrar saldo inicial, movimientos y saldo final de la misma cuenta. |
 | Comparación · `W/finance/comparison` | Carga y ancho | Comparar períodos · Alinear períodos, moneda y variación. Identificar períodos incompletos. |
 | Deudas y préstamos · `W/finance/debts/` | Carga y ancho | Registrar deuda · Separar quién debe a quién y mostrar capital pendiente. |
-| Detalle de deuda · `W/finance/debts/$debtId` | Pendiente | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
-| Movimiento de deuda · `W/finance/debts/movement` | Pendiente | Revisar movimiento · Mostrar dirección del dinero y efecto sobre el capital. |
+| Detalle de deuda · `W/finance/debts/$debtId` | F10.1 · Retorno verificado | Registrar abono · Explicar cuánto queda antes y después de cada abono. |
+| Movimiento de deuda · `W/finance/debts/movement` | F10.1 · Salida y dirección contraria | Revisar movimiento · Mostrar dirección del dinero y efecto sobre el capital. |
 | Nueva deuda · `W/finance/debts/new` | Carga y ancho | Revisar deuda · Preguntar primero quién presta a quién. |
 | Gastos previstos · `W/finance/expected-expenses/` | Carga y ancho | Añadir previsión · Distinguir previsiones de facturas y pagos realizados. |
 | Detalle de previsión · `W/finance/expected-expenses/$expenseId` | Pendiente | Revisar previsión · Mostrar frecuencia, próxima fecha y vínculo con la factura. |

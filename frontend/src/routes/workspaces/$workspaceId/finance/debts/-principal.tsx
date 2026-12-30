@@ -1,7 +1,7 @@
 import { uncertainWrite } from '../../../../../lib/transaction-flow'
 import { useLocale } from '../../../../../lib/locale'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useLocation, useNavigate } from '@tanstack/react-router'
 import type { loadFinanceList } from '../../../../../server/finance-accounts'
 import { previewPrincipalMovement, savePrincipalMovement, type PrincipalMovementReview } from '../../../../../server/finance-principal'
 import { goToLogin } from '../../../../../lib/auth-redirects'
@@ -32,7 +32,8 @@ export function PrincipalForm({result, workspaceId, returnTo, search = {}, page,
  const back=returnTo?`${list}/${returnTo}${detailQuery(search)}`:list
  const [blocked,setBlocked]=useState(false)
  const es=result.status==='ok'&&pageLocale==='es'
- const [draft,setDraft]=useState({accountId:'',direction:inline?.direction ?? 'in',amount:inline?.amount ?? '',effectiveOn:inline?.date ?? '',reference:'',reason:''})
+ const repaymentDirection = useLocation({ select: location => location.state.repaymentDirection })
+ const [draft,setDraft]=useState({accountId:'',direction:inline?.direction ?? repaymentDirection ?? 'in',amount:inline?.amount ?? '',effectiveOn:inline?.date ?? '',reference:'',reason:''})
  const [review,setReview]=useState<PrincipalMovementReview|null>(null)
  const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);const errorRef=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)errorRef.current?.focus()},[error])
@@ -64,7 +65,9 @@ export function PrincipalForm({result, workspaceId, returnTo, search = {}, page,
    const outcome=await savePrincipalMovement({data:{workspaceId:workspaceIdNum,csrf,...draft,operationKey,expectedBalanceMinor:review.account.balanceMinor,expectedRevision:review.account.movementVersion}})
    if (outcome.status>=200&&outcome.status<300 && outcome.result?.id) {
     if (inline) inline.saved({ movementId:outcome.result.id, accountId:draft.accountId, amount:draft.amount, direction:inline.direction, effectiveOn:draft.effectiveOn, currency:review.account.currency })
-    else await navigate({href:back})
+    else await navigate({ href: back, state: returnTo && returnTo !== 'new' ? {
+     savedPrincipal: { workspaceId, debtId: returnTo, movementId: outcome.result.id },
+    } : {} })
     return
    }
    if (outcome.uncertain || uncertainWrite(outcome.status) || outcome.status < 300) throw new Error()
