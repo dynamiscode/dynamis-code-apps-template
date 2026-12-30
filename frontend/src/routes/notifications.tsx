@@ -93,8 +93,8 @@ export const Route = createFileRoute('/notifications')({
   component: NotificationsPage,
 })
 
-function formatDate(locale: Locale, iso: string): string {
-  return formatDateTimeMedium(locale, iso)
+function formatDate(locale: Locale, iso: string, hydrated = true): string {
+  return hydrated ? formatDateTimeMedium(locale, iso) : `${formatDateTimeMedium(locale, iso, 'UTC')} UTC`
 }
 
 // §2.19: relative visible timestamp, absolute in `title`; ≥30d (or an
@@ -336,13 +336,13 @@ function NotificationsPage() {
                   ) : notification.body ? (
                     <p className="mt-2 break-words">{notification.body}</p>
                   ) : null}
-                  <p className="mt-2 text-sm text-text-muted">
-                    <Tooltip label={formatDate(locale, notification.createdAt)}>
+                  <div className="mt-2 text-sm text-text-muted">
+                    <Tooltip label={formatDate(locale, notification.createdAt, hydrated)}>
                       <time dateTime={notification.createdAt}>
-                        {hydrated ? formatRelative(locale, notification.createdAt) : formatDate(locale, notification.createdAt)}
+                        {hydrated ? formatRelative(locale, notification.createdAt) : formatDate(locale, notification.createdAt, false)}
                       </time>
                     </Tooltip>
-                  </p>
+                  </div>
                   {!notification.read && error?.retryId === notification.id ? errorAlert : null}
                 </div>
                 {!notification.read ? (
@@ -352,7 +352,7 @@ function NotificationsPage() {
                     size="sm"
                     className="shrink-0"
                     onClick={() => void onMarkRead(notification)}
-                    disabled={markingID !== null}
+                    disabled={!hydrated || markingID !== null}
                     aria-label={`${labels.markRead}: ${notification.title}`}
                   >
                     {markingID === notification.id ? labels.markingRead : labels.markRead}

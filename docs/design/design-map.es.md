@@ -134,6 +134,20 @@ Elegir la empresa y localizar la próxima tarea. Mostrar primero la acción más
 | Notificaciones | `/notifications` | Abrir origen | Agrupar por fecha y diferenciar las pendientes sin depender del color. | Lista + lectura en línea |
 | Recuperar espacio | `/workspaces/recoverable` | Revisar restauración | Identificar empresa y plazo restante antes de confirmar. | Recuperación guiada |
 
+### N04.4 · Marcar un aviso al abrir la bandeja
+
+En la aplicación sobre `0683ee57`, un miembro abrió el filtro «Sin leer» con un aviso de prueba.
+Con los scripts retenidos, el botón parecía disponible. Ni el toque a 360 px ni Intro a 1280 px
+registraron la lectura en UTC o Bogotá (0 de 4). Al cargar los scripts se reemplazó la fila.
+El segundo intento funcionó en los cuatro casos. Se desconoce la frecuencia en conexiones reales.
+
+Conservar la fila y mostrar la hora en UTC con su zona hasta poder presentar la hora local.
+Habilitar la acción cuando pueda responder. No marcar al abrir ni aplazar un envío sin confirmación.
+En la aplicación, las cuatro repeticiones conservaron la fila y el primer intento habilitado
+registró la lectura en SQLite. El filtro sin avisos no produjo errores de hidratación.
+La prueba de regresión `SSR notification read retries` comprueba también la identidad del botón
+y la recuperación tras un error. Queda pendiente medir si se reconoce la espera sin instrucciones.
+
 ## Empresa
 
 Encontrar ajustes por lo que se quiere cambiar. Buscar por nombre habitual y mostrar el valor actual.
