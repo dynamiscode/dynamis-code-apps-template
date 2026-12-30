@@ -105,6 +105,11 @@ paths pending.
 
 ## Actions in compact lists
 
+- Link the named record to its own detail. If people also need its parent,
+  provide a separate link with enough context to distinguish it in a list
+  of links. For bookings, show the engagement name alongside the client
+  and stage only when the viewer can read that relationship.
+
 For a new list or a change to an existing list, trace one real record at
 360px and desktop from discovery through completion and return.
 

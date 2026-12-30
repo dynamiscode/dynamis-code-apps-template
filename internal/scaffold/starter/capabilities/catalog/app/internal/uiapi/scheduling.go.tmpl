@@ -572,7 +572,7 @@ func (h *Handler) schedulingContext(w http.ResponseWriter, r *http.Request) {
 	}
 	engagementsJSON := []schedulingEngagementOptionJSON{}
 {{if .Clients}}
-	wsString := workspaceID.String()
+	wsString := r.PathValue("workspaceId")
 	for _, option := range engagements {
 		engagementsJSON = append(engagementsJSON, schedulingEngagementOptionJSON{
 			ID: option.ID.String(), Label: option.Label, ClientID: option.ClientID.String(),

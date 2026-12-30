@@ -428,7 +428,7 @@ test('engagement draft survives panel dismissal until discarded', { timeout: 900
 test('SSR client context journey', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
     const workspace = withDb(dbPath, db => db.prepare(`SELECT workspace_id AS id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?`).get(owner).id)
-    const { clientID } = withDb(dbPath, db => {
+    const { clientID, nextActionEngagement } = withDb(dbPath, db => {
       const ownerID = db.prepare(`SELECT id FROM users WHERE email = ?`).get(owner).id
       const clientID = insertId(db, `INSERT INTO clients (workspace_id, created_by_user_id, display_name, version, created_at, updated_at) VALUES (?, ?, 'Ada Lovelace', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id`, workspace, ownerID)
       const openStage = insertId(db, `INSERT INTO engagement_stages (workspace_id, name, kind, position) VALUES (?, 'Open', 'open', 1) RETURNING id`, workspace)
@@ -444,7 +444,7 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       runSql(db, `INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, 3, '09:00', '17:00')`, roomB)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2030-01-02T10:00:00.000000000Z', '2030-01-02T11:00:00.000000000Z', 'booked', ?)`, workspace, resourceID, entryID, nextActionEngagement)
       runSql(db, `INSERT INTO scheduling_bookings (workspace_id, resource_id, entry_id, starts_at, ends_at, status, engagement_id) VALUES (?, ?, ?, '2020-01-02T10:00:00.000000000Z', '2020-01-02T11:00:00.000000000Z', 'done', ?)`, workspace, resourceID, entryID, nextActionEngagement)
-      return { clientID }
+      return { clientID, nextActionEngagement }
     })
     const [context, page] = await openTab(origin, owner)
     try {
@@ -466,6 +466,11 @@ test('SSR client context journey', { timeout: 900_000 }, async () => {
       await wait(page, `location.pathname.endsWith('/scheduling') && location.search.includes('booking=')`, 'booking link did not open the schedule entry')
       await wait(page, `document.body.innerText.includes('Room A') && !document.body.innerText.includes('This booking is no longer available')`, 'schedule entry unavailable')
       await waitHydrated(page)
+      const selectedBooking = page.locator('li[aria-current="true"][id^="booking-"]')
+      assert.equal(await selectedBooking.getByRole('link', { name: /^Ada Lovelace — Open work/ }).getAttribute('href'),
+        `/workspaces/${workspace}/engagements/${encodeKey('engagement', nextActionEngagement)}`)
+      assert.equal(await selectedBooking.getByRole('link', { name: /^View client: .*Open work/ }).getAttribute('href'),
+        `/workspaces/${workspace}/clients/${encodeKey('client', clientID)}`)
       const bookRoom = name => page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) }).getByRole('button', { name: 'Book', exact: true })
       const dialog = page.getByRole('dialog')
       const start = dialog.locator('input[name="start"]')
