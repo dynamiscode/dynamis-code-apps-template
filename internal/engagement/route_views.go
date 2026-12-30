@@ -694,7 +694,7 @@ func (s *Service) engagementDueActionsUIView(ctx context.Context, ex usecases.Ex
 			result.ReviewCases = []engagementQueueItemView{}
 		}
 		for _, item := range cases {
-			result.ReviewCases = append(result.ReviewCases, engagementQueueItemView{ID: item.ID.String(), Title: item.Reason, Href: base + "/review-cases/" + item.ID.String() + "?clientId=" + item.ClientID.String()})
+			result.ReviewCases = append(result.ReviewCases, engagementQueueItemView{ID: item.ID.String(), Title: item.Reason + " · " + item.ClientName, Href: base + "/review-cases/" + item.ID.String() + "?clientId=" + item.ClientID.String()})
 		}
 		if len(cases) < 100 {
 			break

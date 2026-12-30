@@ -65,7 +65,9 @@ function ResolveReviewCase({ workspaceId, id, caseId, search }: { workspaceId: s
       setError(outcome.status === 400 || outcome.status === 422 ? labels.invalid : labels.notSaved)
     } catch { setError(labels.notSaved) } finally { setBusy(false) }
   }
-  return <main className="max-w-2xl space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${new URLSearchParams({ ...search, page: String(search.page) })}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1><p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
+  return <main className="max-w-2xl space-y-5"><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}?${new URLSearchParams({ ...search, page: String(search.page) })}`}>{labels.backCase}</a><h1 className="text-2xl font-semibold">{labels.resolve}</h1>
+    {data.detail.case.clientName && <p className="[overflow-wrap:anywhere]">{labels.client}: {data.detail.case.clientName}</p>}
+    <p>{labels.reason}: {data.detail.case.reason}</p><p>{labels.nextAction}: {data.detail.case.nextAction}</p>
     {currentResolution ? <p>{labels.resolution}: {currentResolution}</p> : null}
     {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="outline-none">{error}</p> : null}
     <form className="grid gap-3" noValidate onSubmit={(event) => void onSubmit(event)}><label>{labels.resolution}<textarea className="block w-full rounded border p-2" name="note" maxLength={2000} required /></label>{currentResolution ? null : <button className={buttonVariants({ className: 'w-fit' })} type="submit" disabled={busy}>{busy ? labels.saving : labels.resolve}</button>}</form>

@@ -149,7 +149,7 @@ func TestMountedDueActionsCategoriesAuthorization(t *testing.T) {
 		t.Fatalf("owner queue = %+v", all)
 	}
 	restricted := get(f.actors[identity.Viewer], f.a.id)
-	if len(restricted.ReviewCases) != 1 || restricted.ReviewCases[0].ID != visibleCase.String() || restricted.ReviewCases[0].Title != "Visible review" || restricted.ReviewCases[0].Href == "" {
+	if len(restricted.ReviewCases) != 1 || restricted.ReviewCases[0].ID != visibleCase.String() || restricted.ReviewCases[0].Title != "Visible review · Acme" || restricted.ReviewCases[0].Href == "" {
 		t.Fatalf("restricted cases = %+v; hidden id %s", restricted.ReviewCases, hiddenCase.String())
 	}
 	if len(restricted.Bookings) != 1 || restricted.Bookings[0].ID != visibleBooking.String() || restricted.Bookings[0].Title != "Queue visit" || restricted.Bookings[0].Href == "" {

@@ -1585,7 +1585,7 @@ test('SSR review cases conditional client scope', { timeout: 900_000 }, async ()
       await go(page, `${root}/clients/${encodeKey('client', ownClient)}`)
       await wait(page, `document.body.innerText.includes('Own client') && document.body.innerText.includes('Own case')`, 'own client and case unavailable')
       await go(page, `${root}/review-cases`)
-      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case') && !document.body.innerText.includes('Hidden case')), true, 'conditional case list leaked another client')
+      assert.equal(await page.evaluate(() => document.body.innerText.includes('Own case · Own client') && !document.body.innerText.includes('Hidden client') && !document.body.innerText.includes('Hidden case')), true, 'conditional case list leaked another client')
       await go(page, `${root}/review-cases/${encodeKey('review_case', hiddenCase)}`)
       await wait(page, `document.body.innerText.includes('Case unavailable')`, 'other client case was not denied')
       await go(page, `${origin}/workspaces/${otherWorkspace}/review-cases/${encodeKey('review_case', ownCase)}`)
@@ -1618,7 +1618,7 @@ test('SSR review case wide keyboard and denied', { timeout: 900_000 }, async () 
       let focused = false
       for (let i = 0; i < 80; i++) {
         await wide.keyboard.press('Tab')
-        if (await wide.evaluate(() => document.activeElement?.tagName === 'A' && document.activeElement.textContent.trim() === 'Wide case')) {
+        if (await wide.evaluate(() => document.activeElement?.tagName === 'A' && document.activeElement.textContent.trim() === 'Wide case · Case fixture')) {
           focused = await wide.evaluate(() => document.activeElement.matches(':focus-visible'))
           break
         }
@@ -1699,6 +1699,7 @@ test('SSR review cases JavaScript', { timeout: 900_000 }, async () => {
       assert.ok((await page.evaluate(() => document.querySelector('[name=note]').value)).includes(' '), 'invalid note draft was lost')
       await page.locator(`textarea[name="note"]`).fill('Called client')
       await page.getByRole('button', { name: 'Review resolution' }).click()
+      assert.ok((await page.getByRole('dialog').innerText()).includes('Case fixture'))
       await page.locator(`button:has-text("Resolve case")`).click()
       await waitVisible(page, page.getByRole('heading', { name: 'Review case', exact: true }))
       await wait(page, `document.body.innerText.includes('Called client')`, 'resolution missing')
