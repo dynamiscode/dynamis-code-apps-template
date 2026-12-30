@@ -497,11 +497,16 @@ for (const app of ['root', 'generated-full']) {
         await waitForInteractiveShell(page)
         const row = page.getByRole('listitem').filter({ hasText: 'Intake 33' })
         const link = row.getByRole('link', { name: 'View client' })
+        await link.evaluate(element => element.scrollIntoView({ block: 'center' }))
         await link.press('Enter')
         await page.getByRole('heading', { name: 'Ada River', exact: true }).first().waitFor()
         await page.goBack()
         await link.and(page.locator(':focus')).waitFor()
         assert.equal(page.url(), inbox)
+        await page.waitForFunction(() => {
+          const rect = document.activeElement.getBoundingClientRect()
+          return rect.top >= 0 && rect.bottom <= innerHeight
+        })
         await page.keyboard.press('Tab')
         await row.locator('button:focus').waitFor()
         assert.equal(db.prepare('SELECT count(*) AS n FROM notifications WHERE user_id=? AND body=? AND read_at IS NULL').get(user, body).n, 40)
