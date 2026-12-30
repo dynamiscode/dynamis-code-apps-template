@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { MoreHorizontal, Bot } from 'lucide-react'
 import { Button } from './ui/button'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { useAssistantLauncher } from '../lib/assistant-launcher'
 import { createLabels, useLabels } from '../lib/locale'
-import type { AssistantReferenceInput } from '../lib/assistant-references'
+import { MAX_ASSISTANT_REFERENCES, type AssistantReferenceInput } from '../lib/assistant-references'
 import type { RecordActionItem } from '../lib/record-actions'
 import { cn } from '../lib/utils'
 
@@ -15,6 +15,8 @@ const LABELS = createLabels({
   selected: '{count} selected',
   clearSelection: 'Clear selection',
   askAISelected: 'Ask AI about selected',
+  selectionLimit: 'Select up to {count} for this AI draft.',
+  draftFull: 'Remove references from your AI draft before adding more.',
 }, {
   moreActions: 'Más acciones: {label}',
   askAI: 'Preguntar a IA',
@@ -22,6 +24,8 @@ const LABELS = createLabels({
   selected: '{count} seleccionados',
   clearSelection: 'Limpiar selección',
   askAISelected: 'Preguntar a IA sobre seleccionados',
+  selectionLimit: 'Selecciona hasta {count} para este borrador de IA.',
+  draftFull: 'Quita referencias del borrador de IA antes de añadir más.',
 })
 
 export type { RecordActionItem } from '../lib/record-actions'
@@ -92,11 +96,19 @@ export function RecordSelectionBar({
 }) {
   const launcher = useAssistantLauncher()
   const copy = useLabels(LABELS)
+  const limitId = useId()
   if (count === 0) return null
+  const remaining = MAX_ASSISTANT_REFERENCES - launcher.referenceCount
+  const exceedsLimit = launcher.available && askAI.length > remaining
   return (
     <div className={cn('flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm', className)}>
       <span role="status" aria-live="polite" className="font-medium">
-        {summary ?? copy.selected.replace('{count}', String(count))}
+        <span>{summary ?? copy.selected.replace('{count}', String(count))}</span>
+        {exceedsLimit ? (
+          <span id={limitId} className="block font-normal">
+            {remaining > 0 ? copy.selectionLimit.replace('{count}', String(remaining)) : copy.draftFull}
+          </span>
+        ) : null}
       </span>
       <Button type="button" variant="ghost" size="sm" className="min-h-9" disabled={disabled} onClick={(event) => {
         const list = event.currentTarget.closest('[data-record-list]')
@@ -116,7 +128,8 @@ export function RecordSelectionBar({
           variant="outline"
           size="sm"
           className="min-h-9"
-          disabled={disabled}
+          disabled={disabled || exceedsLimit}
+          aria-describedby={exceedsLimit ? limitId : undefined}
           onClick={() => {
             for (const item of askAI) launcher.openWithReference(item.reference, item.label, item.summary)
           }}

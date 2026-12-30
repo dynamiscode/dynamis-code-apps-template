@@ -442,6 +442,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
   const assistantState = assistantWorkspaceKey
     ? assistantByWorkspace[assistantWorkspaceKey] ?? emptyAssistantState
     : emptyAssistantState
+  const assistantReferences = assistantReferencesFor(assistantState.references, assistantState.conversationId)
   const updateAssistant = useCallback((patch: Partial<AssistantWorkspaceState>) => {
     if (!assistantWorkspaceKey) return
     setAssistantByWorkspace((previous) => {
@@ -593,6 +594,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
     <AssistantLauncherContext.Provider
       value={{
         available: Boolean(current && features.has('ai')),
+        referenceCount: assistantReferences.length,
         openWithReference,
         openNew: (trigger) => {
           assistantTrigger.current = trigger
@@ -761,7 +763,7 @@ export function AppShell({ shell, csrf, children }: { shell: ShellContext; csrf:
             open={assistantState.open}
             conversationId={assistantState.conversationId}
             draft={assistantDraftFor(assistantState.drafts, assistantState.conversationId)}
-            references={assistantReferencesFor(assistantState.references, assistantState.conversationId)}
+            references={assistantReferences}
             focusReferenceKey={assistantState.focusReferenceKey}
             conversationsHref={assistantReturnHref}
             canReviewProviders={current.role === 'owner'}
