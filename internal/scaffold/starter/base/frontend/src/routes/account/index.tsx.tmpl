@@ -140,12 +140,14 @@ function AccountPage() {
       for (const type of changed) {
         const result = await updateNotificationPreference({ data: { notificationType: type, enabled: prefs[type], csrf } })
         if (result.status === 401) { window.location.href = '/login?return_to=%2Faccount'; return }
-        if (!result.problem && result.status < 400) continue
+        if (!result.problem && result.status < 400) {
+          setSavedPrefs((previous) => ({ ...previous, [type]: prefs[type] }))
+          continue
+        }
         setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
         await router.invalidate()
         return
       }
-      setSavedPrefs({ ...prefs })
       setNotifSaved(true)
       await router.invalidate()
     } catch {

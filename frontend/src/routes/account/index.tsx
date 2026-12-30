@@ -145,12 +145,14 @@ function AccountPage() {
         for (const type of changed) {
           const result = await updateNotificationPreference({ data: { notificationType: type, enabled: value[type], csrf } })
           if (result.status === 401) { window.location.href = loginReturnTo('/account'); return }
-          if (!result.problem && result.status < 400) continue
+          if (!result.problem && result.status < 400) {
+            setSavedPrefs((previous) => ({ ...previous, [type]: value[type] }))
+            continue
+          }
           setNotifError(result.problem?.code === 'notification-preference-invalid' ? labels.notificationInvalid : labels.unableNotifications)
           await queryClient.invalidateQueries({ queryKey: ['account'] })
           return
         }
-        setSavedPrefs({ ...value })
         setNotifSaved(true)
         await queryClient.invalidateQueries({ queryKey: ['account'] })
       } catch {
