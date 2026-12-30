@@ -633,37 +633,88 @@ func (s *Service) PreviewWorkspaceRoleChange(ctx context.Context, actor Principa
 	if err != nil {
 		return RoleImpact{}, err
 	}
-	var revision int64
-	err = s.queryRow(ctx, tx, `SELECT revision FROM workspace_role_revisions WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&revision)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return RoleImpact{}, err
-	}
-	changeHash, err := roleHash(struct {
-		Actor  Principal
-		Change RoleChange
-	}{actor, change})
+	impact.PreviewToken, err = s.storeRolePreview(ctx, tx, actor, change, snapshot)
 	if err != nil {
-		return RoleImpact{}, err
-	}
-	stateHash, err := roleHash(snapshot)
-	if err != nil {
-		return RoleImpact{}, err
-	}
-	token, err := newSecret()
-	if err != nil {
-		return RoleImpact{}, err
-	}
-	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE workspace_id = ? AND expires_at <= ?`, actor.WorkspaceID, timestamp(s.now().UTC())); err != nil {
-		return RoleImpact{}, err
-	}
-	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_previews (token_hash, workspace_id, actor_user_id, change_hash, state_hash, revision, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, hashSecret(token), actor.WorkspaceID, actor.UserID, changeHash, stateHash, revision, timestamp(s.now().UTC().Add(15*time.Minute))); err != nil {
 		return RoleImpact{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return RoleImpact{}, err
 	}
-	impact.PreviewToken = token
 	return impact, nil
+}
+
+func (s *Service) storeRolePreview(ctx context.Context, tx *sql.Tx, actor Principal, change any, snapshot roleSnapshot) (string, error) {
+	var revision int64
+	err := s.queryRow(ctx, tx, `SELECT revision FROM workspace_role_revisions WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&revision)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	changeHash, err := roleHash(struct {
+		Actor  Principal
+		Change any
+	}{actor, change})
+	if err != nil {
+		return "", err
+	}
+	stateHash, err := roleHash(snapshot)
+	if err != nil {
+		return "", err
+	}
+	token, err := newSecret()
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE workspace_id = ? AND expires_at <= ?`, actor.WorkspaceID, timestamp(s.now().UTC())); err != nil {
+		return "", err
+	}
+	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_previews (token_hash, workspace_id, actor_user_id, change_hash, state_hash, revision, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, hashSecret(token), actor.WorkspaceID, actor.UserID, changeHash, stateHash, revision, timestamp(s.now().UTC().Add(15*time.Minute))); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+func (s *Service) consumeRolePreview(ctx context.Context, tx *sql.Tx, actor Principal, change any, previewToken string) (roleSnapshot, error) {
+	var storedChange, storedState, expires string
+	var revision, currentRevision int64
+	err := s.queryRow(ctx, tx, `SELECT change_hash, state_hash, revision, expires_at FROM workspace_role_previews WHERE token_hash = ? AND workspace_id = ? AND actor_user_id = ?`, hashSecret(previewToken), actor.WorkspaceID, actor.UserID).Scan(&storedChange, &storedState, &revision, &expires)
+	if errors.Is(err, sql.ErrNoRows) {
+		return roleSnapshot{}, ErrRoleConflict
+	}
+	if err != nil {
+		return roleSnapshot{}, err
+	}
+	if err := s.queryRow(ctx, tx, `SELECT revision FROM workspace_role_revisions WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&currentRevision); err != nil {
+		return roleSnapshot{}, err
+	}
+	expiry, err := parseTimestamp(expires)
+	if err != nil {
+		return roleSnapshot{}, err
+	}
+	changeHash, err := roleHash(struct {
+		Actor  Principal
+		Change any
+	}{actor, change})
+	if err != nil {
+		return roleSnapshot{}, err
+	}
+	if revision != currentRevision-1 || storedChange != changeHash || !s.now().UTC().Before(expiry) {
+		return roleSnapshot{}, ErrRoleConflict
+	}
+	snapshot, err := s.roleSnapshot(ctx, tx, actor.WorkspaceID)
+	if err != nil {
+		return roleSnapshot{}, err
+	}
+	stateHash, err := roleHash(snapshot)
+	if err != nil {
+		return roleSnapshot{}, err
+	}
+	if stateHash != storedState {
+		return roleSnapshot{}, ErrRoleConflict
+	}
+	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE token_hash = ?`, hashSecret(previewToken)); err != nil {
+		return roleSnapshot{}, err
+	}
+	return snapshot, nil
 }
 
 func (s *Service) ApplyWorkspaceRoleChange(ctx context.Context, actor Principal, change RoleChange, previewToken string, audit AuditContext) error {
@@ -676,52 +727,16 @@ func (s *Service) ApplyWorkspaceRoleChange(ctx context.Context, actor Principal,
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := s.exec(ctx, tx, `INSERT INTO workspace_role_revisions (workspace_id, revision) VALUES (?, 0) ON CONFLICT (workspace_id) DO NOTHING`, actor.WorkspaceID); err != nil {
-		return err
-	}
-	if _, err := s.exec(ctx, tx, `UPDATE workspace_role_revisions SET revision = revision + 1 WHERE workspace_id = ?`, actor.WorkspaceID); err != nil {
+	if err := s.advanceRoleRevision(ctx, tx, actor.WorkspaceID); err != nil {
 		return err
 	}
 	current, err := s.authorizePrincipal(ctx, tx, actor, actor.WorkspaceID, permission)
 	if err != nil {
 		return ErrForbidden
 	}
-	var storedChange, storedState, expires string
-	var revision, currentRevision int64
-	err = s.queryRow(ctx, tx, `SELECT change_hash, state_hash, revision, expires_at FROM workspace_role_previews WHERE token_hash = ? AND workspace_id = ? AND actor_user_id = ?`, hashSecret(previewToken), actor.WorkspaceID, actor.UserID).Scan(&storedChange, &storedState, &revision, &expires)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrRoleConflict
-	}
+	snapshot, err := s.consumeRolePreview(ctx, tx, actor, change, previewToken)
 	if err != nil {
 		return err
-	}
-	if err := s.queryRow(ctx, tx, `SELECT revision FROM workspace_role_revisions WHERE workspace_id = ?`, actor.WorkspaceID).Scan(&currentRevision); err != nil {
-		return err
-	}
-	expiry, err := parseTimestamp(expires)
-	if err != nil {
-		return err
-	}
-	changeHash, err := roleHash(struct {
-		Actor  Principal
-		Change RoleChange
-	}{actor, change})
-	if err != nil {
-		return err
-	}
-	if revision != currentRevision-1 || storedChange != changeHash || !s.now().UTC().Before(expiry) {
-		return ErrRoleConflict
-	}
-	snapshot, err := s.roleSnapshot(ctx, tx, actor.WorkspaceID)
-	if err != nil {
-		return err
-	}
-	stateHash, err := roleHash(snapshot)
-	if err != nil {
-		return err
-	}
-	if stateHash != storedState {
-		return ErrRoleConflict
 	}
 	after, id, err := roleChangedGraph(snapshot.Roles, change, s.roleCatalog())
 	if err != nil {
@@ -806,9 +821,6 @@ func (s *Service) ApplyWorkspaceRoleChange(ctx context.Context, actor Principal,
 			}
 		}
 		sort.Slice(removedParents, func(i, j int) bool { return removedParents[i] < removedParents[j] })
-	}
-	if _, err := s.exec(ctx, tx, `DELETE FROM workspace_role_previews WHERE token_hash = ?`, hashSecret(previewToken)); err != nil {
-		return err
 	}
 	if err := s.audit(ctx, tx, AuditEvent{EventType: "workspace.role." + string(change.Kind), ActorUserID: actor.UserID, AuthMethod: actor.AuthMethod, WorkspaceID: actor.WorkspaceID, TargetType: "workspace_role", Action: "role." + string(change.Kind), Outcome: "success", RequestID: audit.RequestID, SourceAddress: audit.SourceAddress, Metadata: metadata(map[string]any{"role_id": id, "before": before, "after": next, "removed_members": removedMembers, "removed_parent_links": removedParents, "token_kind": actor.TokenKind, "token_key": actor.TokenKey}), CreatedAt: s.now().UTC()}); err != nil {
 		return err

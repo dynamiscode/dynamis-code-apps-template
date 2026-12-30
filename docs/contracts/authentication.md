@@ -205,6 +205,20 @@ The read-only Settings → Audit history page requires `audit:read`.
 It does not use the separate `exports:create` permission. Access also requires
 current membership in the requested workspace.
 
+### Reviewing one role assignment
+
+The internal identity service requires both `members:read` and `roles:assign`
+to inspect direct holders and inherited grants together. It previews adding
+or removing one direct role for another ordinary member. The review names
+the retained roles, reports effective gains and losses, and marks uncertain
+conditional changes. It cannot change administrator or owner status.
+
+Apply rechecks authority, the affected member and the role graph in the
+write transaction. A changed snapshot, expired review or replay requires
+a fresh review. The service audits the change with the previous and resulting
+role sets. The existing full-replacement API keeps its original semantics.
+This internal operation has no browser or public API binding yet.
+
 ## Invitations and API tokens
 
 Invitations belong to one workspace, a normalized email, and either
