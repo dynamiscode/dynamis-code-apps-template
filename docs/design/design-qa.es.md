@@ -215,7 +215,7 @@ Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Ap
 | Asistente de empresa · `W/settings/ai` | Carga y ancho | Revisar configuración · Distinguir permisos del espacio y preferencias personales. |
 | Ajustes de transacciones · `W/settings/transactions/` | Carga y ancho | Elegir ajuste · Separar categorías y métodos de pago con ejemplos. |
 | Categorías de gasto · `W/settings/transactions/categories` | Carga y ancho | Crear categoría · Buscar antes de crear. Permitir retorno al gasto en curso. |
-| Métodos de pago · `W/settings/transactions/payment-methods` | Carga y ancho | Añadir método · Distinguir método de pago y cuenta de origen. |
+| Métodos de pago · `W/settings/transactions/payment-methods` | F11.3 · Chrome a 360 × 840 y 1280 × 840, propietario con cuatro métodos activos. En `0683ee57`, al validar el nombre se perdía el primer envío en ambos tamaños. Con el ajuste se guardó una sola vez al primer toque o con Intro. El nombre largo se ajustó a la tarjeta y se pudo corregir un duplicado. | Desde un gasto de 42,35, añadir en el formulario devolvió el foco al método seleccionado. Desde Administrar opciones, cerrar la pestaña de ajustes, actualizar y elegir el nuevo método conservó importe y descripción. Mantener ambas entradas para crear y administrar. |
 | Miembros · `W/settings/members` | Carga y ancho | Invitar persona · Buscar por correo y abrir permisos desde cada persona. |
 | Invitaciones · `W/settings/invitations` | Carga y ancho | Invitar persona · Correo, rol y estado. Evitar duplicar invitaciones pendientes. |
 | Roles · `W/settings/roles` | Carga y ancho | Crear rol · Comparar alcance y cantidad de personas afectadas. |

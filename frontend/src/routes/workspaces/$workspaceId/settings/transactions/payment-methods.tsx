@@ -136,7 +136,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
-  const createForm = useAppForm(busyFormOptions({
+  const createOptions = busyFormOptions({
     busyKey: 'create', setBusy,
     defaultValues: { name: '' },
     onSubmit: async (value) => {
@@ -167,7 +167,9 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
         setError(labels.unknown)
       }
     },
-  }))
+  })
+  // Revalidate on submit even when leaving the name field starts another availability check.
+  const createForm = useAppForm({ ...createOptions, canSubmitWhenInvalid: true })
   const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -240,8 +242,12 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
         <section aria-labelledby="payment-method-create-title" className={panelVariants({ className: 'p-0' })}>
           <div className="flex flex-col gap-2 p-6 sm:p-8">
             <h2 id="payment-method-create-title" className={headingSectionClass}>{labels.add}</h2>
-            <form className="mt-4 flex flex-col gap-4" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
-              <div>
+            <form className="mt-4 flex flex-col" noValidate aria-busy={savingCreate} onSubmit={(event) => {
+              event.preventDefault()
+              if (busy !== null || createForm.state.isSubmitting) return
+              void createForm.handleSubmit()
+            }}><createForm.AppForm>
+              <div className="contents">
                 <createForm.AppField
                   name="name"
                   validators={{
@@ -277,6 +283,8 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
                   {(field) => (
                     <field.TextField
                       id="payment-method-new-name" name="name" type="text" maxLength={64} autoComplete="off"
+                      readOnly={savingCreate}
+                      errorClassName="order-last mt-1 text-sm text-destructive"
                       label={labels.name} labelClassName="mt-1 block font-medium"
                       aria-invalid={failedId === '' ? true : undefined}
                       aria-describedby={failedId === '' ? errorId : undefined}
@@ -285,7 +293,7 @@ function WorkspacePaymentMethodsContent({ workspaceIdNum, loaderData }: { worksp
                   )}
                 </createForm.AppField>
               </div>
-              <div>
+              <div className="mt-4">
                 <createForm.SubmitButton className="min-h-11" disabled={busy !== null}>
                   {labels.add}
                 </createForm.SubmitButton>

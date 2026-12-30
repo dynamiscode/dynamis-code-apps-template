@@ -3180,6 +3180,49 @@ for (const app of ['root', 'generated-full']) {
   })
 }
 
+test('SSR payment method creation retains a submit during availability checks', { timeout: 180_000 }, async () => {
+  await appFixture('root', false, async (origin, db) => {
+    const workspace = workspaceId(db)
+    const [context, page] = await openPage(360, 840)
+    const release = Promise.withResolvers()
+    try {
+      await signIn(page, origin)
+      const settings = `${origin}/workspaces/${workspace}/settings/transactions/payment-methods`
+      await go(page, settings)
+      const input = page.locator('#payment-method-new-name')
+      await wait(page, `Object.keys(document.querySelector('#payment-method-new-name') ?? {}).some(key => key.startsWith('__reactProps'))`, 'method field did not hydrate', 30000)
+      await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      })
+      const checking = page.waitForRequest(request => request.method() === 'POST')
+      await input.fill('Workshop transfer')
+      await checking
+      await input.press('Enter')
+      assert.equal(await input.getAttribute('readonly'), '')
+      await input.evaluate(field => field.form.requestSubmit())
+      release.resolve()
+      await page.getByText('Payment method saved.', { exact: true }).waitFor()
+      await page.locator('h3').filter({ hasText: 'Workshop transfer' }).waitFor()
+      await input.fill('Workshop transfer')
+      await input.press('Enter')
+      await page.locator('#payment-method-new-name-error').waitFor()
+      assert.equal(await input.inputValue(), 'Workshop transfer')
+      assert.equal(get(db, 'SELECT count(*) AS n FROM transactions_payment_methods WHERE workspace_id=? AND display_name=?', workspace, 'Workshop transfer').n, 1)
+      const grants = ['workspace:read', 'payment_methods:read'].map(Permission => ({ Permission }))
+      setGrants(db, workspace, grants)
+      await context.clearCookies()
+      await signIn(page, origin, member)
+      await go(page, settings)
+      await page.locator('h3').filter({ hasText: 'Workshop transfer' }).waitFor()
+      assert.equal(await input.count(), 0)
+    } finally {
+      release.resolve()
+      await context.close()
+    }
+  }, true)
+})
+
 test('SSR transaction detail keeps drafts and locks interrupted writes', { timeout: 180_000 }, async () => {
   let backendURL
   await appFixture('root', false, async (origin, db) => {
