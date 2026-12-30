@@ -1104,7 +1104,7 @@ function TransactionList() {
 
       {txns.canCreate ? (
         <>
-        <button type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
+        <button id="resume-transaction" type="button" className={buttonVariants({ className: 'min-h-11 w-fit' })} onClick={() => { setCreateError(null); setCreateOpen(true) }}>
           {draft ? (locale === 'es' ? 'Retomar borrador' : 'Resume draft') : labels.create}
         </button>
         <Dialog open={createOpen && !exitPrompt} onClose={() => setCreateOpen(false)} title={labels.create} closeLabel={labels.close} size="form" preventClose={createBusy}>

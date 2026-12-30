@@ -1510,7 +1510,7 @@ function TransactionList() {
         actions={<>
           <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
         {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
-          <button type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
+          <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
             {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
           </button> : undefined}
         </>}

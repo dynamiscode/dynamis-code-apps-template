@@ -3126,6 +3126,7 @@ for (const app of ['root', 'generated-full']) {
         await visitClients()
         await page.keyboard.press('Escape')
         await prompt.waitFor({ state: 'hidden' })
+        await wait(page, `document.activeElement?.textContent === 'Resume draft'`, 'Resume draft did not regain focus')
         await visitClients()
         const [clients] = await Promise.all([
           page.waitForEvent('popup'),
