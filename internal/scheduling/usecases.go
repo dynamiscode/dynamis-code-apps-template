@@ -57,6 +57,7 @@ type schedulingResourceResult struct {
 type schedulingHoursInput struct {
 	ResourceID string         `json:"resourceId"`
 	Hours      []WorkingHours `json:"hours"`
+	Expected   *HoursSnapshot `json:"expected,omitempty"`
 }
 
 type schedulingTimeZoneInput struct {
@@ -176,6 +177,8 @@ func schedulingUseCaseError(surface usecases.Surface, err error) error {
 		return nil
 	case errors.Is(err, identity.ErrForbidden):
 		return err
+	case errors.Is(err, ErrHoursChanged):
+		return schedulingHTTPProblem{status: http.StatusConflict, code: "scheduling-hours-changed", detail: "Review the current schedule before replacing working hours.", cause: err}
 	case errors.Is(err, ErrNotFound):
 		if surface == usecases.SurfaceAPI {
 			return fmt.Errorf("%w: %w", identity.ErrNotFound, err)
@@ -391,7 +394,7 @@ func (s *Service) UseCases() ([]*usecases.Descriptor, error) {
 		if input.Hours == nil {
 			return usecases.Reply[schedulingResourceResult]{}, fmt.Errorf("%w: hours are required", usecases.ErrInvalidInput)
 		}
-		if err := s.SetWorkingHours(ctx, ex.Actor, ex.WorkspaceID, resourceID, input.Hours); err != nil {
+		if err := s.ReplaceWorkingHours(ctx, ex.Actor, ex.WorkspaceID, resourceID, input.Hours, input.Expected); err != nil {
 			return usecases.Reply[schedulingResourceResult]{}, schedulingUseCaseError(ex.Surface, err)
 		}
 		return usecases.Reply[schedulingResourceResult]{

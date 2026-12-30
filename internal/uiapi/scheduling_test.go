@@ -318,6 +318,11 @@ func TestSchedulingContextBookingRulesAndReadOnly(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save hours = %d (%s)", rec.Code, rec.Body.String())
 	}
+	stale := `{"hours":[],"expected":{"timeZone":"America/Bogota","replaceHidden":false,"hours":[]}}`
+	rec = f.request(http.MethodPost, f.path("/"+resourceID+"/working-hours"), stale, f.secret, f.csrf)
+	if rec.Code != http.StatusConflict || decodeProblem(t, rec)["code"] != "scheduling-hours-changed" {
+		t.Fatalf("stale replacement = %d, want 409 scheduling-hours-changed", rec.Code)
+	}
 
 	ctxBody := f.context(t, f.secret)
 	if !ctxBody.SchedulingEnabled || ctxBody.TimeZone != "America/Bogota" || !ctxBody.CanCreateBooking || ctxBody.ReadOnly {

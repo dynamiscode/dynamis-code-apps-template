@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { useSelector } from '@tanstack/react-form'
+import { WeeklyHoursEditor } from '../../../components/WeeklyHoursEditor'
 import { z } from 'zod'
 import { Button, buttonVariants } from '../../../components/ui/button'
 import { SelectField, ComboboxField, applyProblem, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
@@ -28,7 +28,6 @@ import type {
   BookSchedulingRequest,
   CreateSchedulingResourceRequest,
   MoveSchedulingBookingRequest,
-  SchedulingWorkingHours,
   SetSchedulingBookingEngagementRequest,
   SetSchedulingBookingStatusRequest,
   UpdateSchedulingHoursRequest,
@@ -45,7 +44,7 @@ import { withCommonLabels, useLabels, useLocale } from '../../../lib/locale'
 import { actionQueueReturn } from '../../../lib/action-queue-return'
 import { RoutePending, RouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { goToLogin, throwSignedOut } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, formLabelClass, pageStackClass} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, formLabelClass, pageStackClass} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { StatCard } from '../../../components/charts'
 import { CalendarDays, CalendarRange } from 'lucide-react'
@@ -68,9 +67,8 @@ const LABELS = withCommonLabels({
   invalidZone: 'Enter a valid IANA time zone, such as America/Bogota.',
   empty: 'No resources yet.',
   hours: 'Weekly working hours',
-  hoursHelp: 'Add one range at a time. To remove a range, clear both times and save.',
-  editHours: 'Edit working hours', noHours: 'No working hours set.', range: 'Working hours range',
-  day: 'Day', start: 'Start', end: 'End',
+  editHours: 'Edit working hours', noHours: 'No working hours set.',
+  start: 'Start', end: 'End',
   day_0: 'Sunday', day_1: 'Monday', day_2: 'Tuesday', day_3: 'Wednesday',
   day_4: 'Thursday', day_5: 'Friday', day_6: 'Saturday',
   invalidHours: 'Enter valid, non-overlapping ranges with the end after the start.',
@@ -106,9 +104,8 @@ const LABELS = withCommonLabels({
   invalidZone: 'Introduce una zona horaria IANA válida, por ejemplo America/Bogota.',
   empty: 'Todavía no hay recursos.',
   hours: 'Horario semanal de trabajo',
-  hoursHelp: 'Añade un intervalo a la vez. Para eliminar uno, borra ambas horas y guarda.',
-  editHours: 'Editar horario de trabajo', noHours: 'No hay horario de trabajo.', range: 'Intervalo de trabajo',
-  day: 'Día', start: 'Inicio', end: 'Fin',
+  editHours: 'Editar horario de trabajo', noHours: 'No hay horario de trabajo.',
+  start: 'Inicio', end: 'Fin',
   day_0: 'Domingo', day_1: 'Lunes', day_2: 'Martes', day_3: 'Miércoles',
   day_4: 'Jueves', day_5: 'Viernes', day_6: 'Sábado',
   invalidHours: 'Introduce intervalos válidos que no se superpongan y cuyo fin sea posterior al inicio.',
@@ -175,7 +172,6 @@ export const Route = createFileRoute('/workspaces/$workspaceId/scheduling')({
   component: SchedulingPage,
 })
 
-type HoursRow = { weekday: string; start: string; end: string }
 
 function SchedulingPage() {
   const params = Route.useParams()
@@ -322,9 +318,7 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
   const hoursMutation = useMutation({
     mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: UpdateSchedulingHoursRequest }) =>
       updateHoursFn({ data: vars }),
-    onSuccess: settleOutcome,
-    onError: onSchedulingError,
-    onMutate: onSchedulingMutate,
+    onMutate: () => { setError(null); setNotice(null) },
   })
   const bookMutation = useMutation({
     mutationFn: (vars: { workspaceId: number; resourceId: string; csrf: string; body: BookSchedulingRequest }) =>
@@ -751,20 +745,16 @@ function SchedulingContent({ workspaceIdNum }: { workspaceIdNum: number }) {
                     </section>
                   ) : null}
                   {canUpdateHours ? (
-                    <div className="scheduling-js-only"><HoursEditor
-                      resourceId={resource.id}
-                      csrf={csrf}
-                      initial={resource.workingHours}
+                    <div className="scheduling-js-only"><WeeklyHoursEditor
+                      key={`${workspaceId}:${resource.id}:${context.canReadHours}`}
+                      resource={resource}
+                      timeZone={zone}
+                      canRead={context.canReadHours}
                       labels={labels}
+                      es={locale === 'es'}
                       disabled={busy !== null}
-                      onSave={(rows) =>
-                        hoursMutation.mutate({
-                          workspaceId,
-                          resourceId: resource.id,
-                          csrf,
-                          body: { hours: rows.map((row) => ({ weekday: Number(row.weekday), start: row.start, end: row.end })) },
-                        })
-                      }
+                      save={body => hoursMutation.mutateAsync({ workspaceId, resourceId: resource.id, csrf, body })}
+                      refresh={() => queryClient.invalidateQueries({ queryKey: ['workspace-scheduling', { workspaceId }] }, { throwOnError: true })}
                     /></div>
                   ) : null}
                   {canUpdateResource ? (
@@ -1013,88 +1003,5 @@ function RenameResourceForm(props: {
         <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</form.SubmitButton>
       </form.AppForm>
     </form>
-  )
-}
-function HoursEditor(props: {
-  resourceId: string
-  csrf: string
-  initial: SchedulingWorkingHours[]
-  labels: Record<string, string>
-  disabled: boolean
-  onSave: (rows: HoursRow[]) => void
-}) {
-  const { labels } = props
-  const form = useAppForm({
-    defaultValues: {
-      rows: [
-        ...props.initial.map((h) => ({ weekday: String(h.weekday), start: h.start, end: h.end })),
-        { weekday: '1', start: '', end: '' },
-      ] as HoursRow[],
-    },
-    onSubmit: ({ value }) => {
-      props.onSave(value.rows)
-    },
-  })
-  const rows = useSelector(form.store, (state) => state.values.rows)
-
-  return (
-    <Collapsible trigger={labels.editHours} triggerClassName={buttonVariants({ variant: 'secondary', size: 'sm', className: 'min-h-11 w-fit justify-start' })}>
-      <form
-        method="post"
-        className="mt-4 flex flex-col gap-4"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          void form.handleSubmit()
-        }}
-      >
-        <form.AppForm>
-          <input type="hidden" name="csrf" value={props.csrf} />
-          <input type="hidden" name="intent" value="hours" />
-          <input type="hidden" name="resource_id" value={props.resourceId} />
-          <p className={MUTED_TEXT}>{labels.hoursHelp}</p>
-          {rows.map((_row, index) => (
-            <fieldset key={index} className="flex flex-wrap gap-3 items-end">
-              <legend className="sr-only">{labels.range}</legend>
-              <div>
-                <form.AppField name={`rows[${index}].weekday`}>
-                  {() => (
-                    <SelectField
-                      id={`scheduling-hours-${props.resourceId}-${index}-day`} name="weekday"
-                      label={labels.day} labelClassName="block font-medium"
-                      className="mt-1 min-h-11 w-full max-w-xs"
-                      items={[0, 1, 2, 3, 4, 5, 6].map((day) => ({ value: String(day), label: labels[`day_${day}`] }))}
-                    />
-                  )}
-                </form.AppField>
-              </div>
-              <div>
-                <form.AppField name={`rows[${index}].start`}>
-                  {(field) => (
-                    <field.TimeField
-                      id={`scheduling-hours-${props.resourceId}-${index}-start`} name="start"
-                      label={labels.start} labelClassName="block font-medium"
-                      className="mt-1 min-h-11 w-full max-w-xs"
-                    />
-                  )}
-                </form.AppField>
-              </div>
-              <div>
-                <form.AppField name={`rows[${index}].end`}>
-                  {(field) => (
-                    <field.TimeField
-                      id={`scheduling-hours-${props.resourceId}-${index}-end`} name="end"
-                      label={labels.end} labelClassName="block font-medium"
-                      className="mt-1 min-h-11 w-full max-w-xs"
-                    />
-                  )}
-                </form.AppField>
-              </div>
-            </fieldset>
-          ))}
-          <form.SubmitButton className="min-h-11 w-fit" disabled={props.disabled}>{labels.save}</form.SubmitButton>
-        </form.AppForm>
-      </form>
-    </Collapsible>
   )
 }

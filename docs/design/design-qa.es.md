@@ -148,12 +148,21 @@ Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Ap
 - En español a 320 × 740, un nombre con 105 caracteres seguidos provocó 566 px de desbordamiento en la aplicación y 633 px en el proyecto generado. En ambas versiones quedó en cero. Por enlace directo se pudo consultar la sesión y cerrar la revisión de cancelación sin confirmar. En la base generada no se pudo comprobar la recarga por ese enlace directo.
 - Riesgo bajo y frecuencia desconocida. La revisión sigue en memoria y se pierde al recargar la pestaña original. Falta observar si las personas vuelven a la pestaña correcta en un teléfono real.
 
+### Publicar la disponibilidad semanal de un recurso
+
+Prueba del 30 de diciembre de 2026 con el propietario de dos estudios, datos sintéticos en SQLite y Chrome con movimiento reducido. Teclado a 1280 × 844 y tacto simulado a 360 × 844. Objetivo de lunes a viernes de 09:00 a 12:00 y de 13:00 a 17:00, con el sábado intacto y el domingo cerrado.
+
+- En [5f1d53f2](https://github.com/dynamiscode/dynamis-code-apps-template/commit/5f1d53f2060db679468c55e377d18871ad0e5068), el propietario introdujo veinte horas de inicio o fin y guardó diez veces en cada pantalla. Tras cada uno de los nueve primeros guardados, las reservas ya usaban una semana incompleta.
+- Añadir filas sueltas mantenía la repetición. Extender el horario al reservar exigía permisos de reserva. Heredar horas carecía de una fuente fiable. En dos prototipos, copiar el lunes a días vacíos exigió diez acciones y elegir los días por turno exigió quince. Con el atajo de lunes a viernes, esta última opción bajó a siete acciones, además de cuatro horas de inicio o fin. Separar el viernes para una excepción costó una acción adicional.
+- Desde Inicio, la [prueba de la semana completa](../../frontend/ssr-regression-clients.test.mjs) verificó en la aplicación y la plantilla que los dos turnos se revisan juntos. Antes de guardar seguía vigente solo el sábado. Tras un guardado había once intervalos y el otro estudio seguía intacto. Al volver por enlace directo se veían los once, sin desbordamiento horizontal.
+- Frecuencia desconocida. Las personas sin permiso de lectura deben confirmar que reemplazan toda la semana oculta. Falta observar el primer uso sin instrucciones, un lector de pantalla y el teclado virtual de un teléfono real.
+
 ### Inventario de pantallas
 
 | Pantalla | Verificación | Tarea y criterio por comprobar |
 | --- | --- | --- |
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
-| Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| Recursos reservables · `W/scheduling` | [S03.1](#publicar-la-disponibilidad-semanal-de-un-recurso) verificado localmente | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Revisar turnos, excepciones y días cerrados antes de guardar. |
 | Reservas de grupo · `W/scheduling?groupSession=…` | [S02.1](#consultar-fichas-antes-de-confirmar-una-reserva) verificado localmente | Revisar un traslado, consultar al cliente o la sesión y regresar a las reservas filtradas. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
 | Transacciones · `W/transactions` | F05.1 integrado en PR 852 | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |

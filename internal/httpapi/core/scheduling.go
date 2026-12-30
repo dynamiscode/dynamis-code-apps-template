@@ -118,7 +118,8 @@ func (h *handler) setSchedulingWorkingHours(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		Hours []scheduling.WorkingHours `json:"hours"`
+		Hours    []scheduling.WorkingHours `json:"hours"`
+		Expected *scheduling.HoursSnapshot `json:"expected,omitempty"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		h.badJSON(w, r, err)
@@ -128,7 +129,11 @@ func (h *handler) setSchedulingWorkingHours(w http.ResponseWriter, r *http.Reque
 		h.schedulingResult(w, r, scheduling.ErrInvalidInput)
 		return
 	}
-	err := h.scheduling.SetWorkingHours(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), body.Hours)
+	err := h.scheduling.ReplaceWorkingHours(r.Context(), principal, workspace, scheduling.ParseResourceID(r.PathValue("resourceId")), body.Hours, body.Expected)
+	if errors.Is(err, scheduling.ErrHoursChanged) {
+		writeProblem(w, r, http.StatusConflict, "scheduling-hours-changed", "Review the current schedule before replacing working hours.")
+		return
+	}
 	if errors.Is(err, scheduling.ErrInvalidInput) {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "invalid-input", "Working hours must have valid weekdays and non-overlapping ranges with the end after the start.")
 		return
