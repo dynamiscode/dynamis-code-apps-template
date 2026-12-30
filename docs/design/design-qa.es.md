@@ -110,7 +110,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Alta de proveedor · `W/finance/suppliers/new` | Carga y ancho | Crear proveedor · Nombre primero. Conservar la factura de origen al volver. |
 | Clientes · `W/clients/` | Carga y ancho | Nuevo cliente · Buscar por nombre o correo. Distinguir homónimos antes de abrir. |
 | Ficha del cliente · `W/clients/$clientId` | Carga y ancho | Registrar seguimiento · Identidad y próxima acción primero. Separar historial de administración. |
-| Permisos de contacto · `W/clients/$clientId_/communication-preferences` | Pendiente | Revisar permiso · Separar finalidad, canal, fecha y procedencia antes de cambiar. |
+| Permisos de contacto · `W/clients/$clientId_/communication-preferences` | C07.1 · Historial de envíos y regreso verificados | Revisar permiso · Separar finalidad, canal, fecha y procedencia antes de cambiar. |
 | Seguimientos · `W/clients/$clientId_/follow-ups` | Carga y ancho | Registrar seguimiento · Próxima fecha arriba y cronología debajo. |
 | Mensaje al cliente · `W/clients/$clientId_/messages/new` | Carga y ancho | Revisar mensaje · Destinatario y canal junto al texto. Separar borrador de envío. |
 | Alta de cliente · `W/clients/new` | Carga y ancho | Crear cliente · Detectar posibles duplicados sin borrar lo escrito. |
@@ -196,3 +196,13 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Cancelar suscripción · `/unsubscribe/$token` | Pendiente | Confirmar baja · Especificar qué mensajes se dejarán de recibir. |
 | Baja por enlace · `/unsubscribe_` | Pendiente | Revisar suscripción · Mostrar resultado sin exigir iniciar sesión. |
 | Correo del cliente · `/verify-client-email/$workspaceId` | Pendiente | Verificar dirección · Confirmar empresa y destinatario antes de continuar. |
+
+## C07.1 · Consultar los envíos sin perder la búsqueda de clientes
+
+En Chrome, un propietario abrió Clientes con el filtro `q=River`, eligió a Ada River entre dos registros de prueba y activó «Ver historial de envíos». La prueba cubrió la aplicación y el proyecto generado con Clientes, a 360 × 840 con toque simulado y 1280 × 840 con Intro.
+
+- **Antes, 0683ee57.** Ninguno de los cuatro intentos abrió el historial. La ficha volvió a cargarse porque la dirección añadía la ruta del historial dentro del filtro de regreso. Una prueba que entraba directamente en la ficha sin filtro omitía el fallo.
+- **Después, 554e2700.** En los cuatro recorridos se abrió el historial vacío sin desbordamiento horizontal. «Volver a Ada River» y «Volver a clientes» recuperaron la búsqueda original sin repetirla. No se envió correo.
+- **Criterio.** Construir la ruta del destino antes de añadir los parámetros. Conservar la búsqueda como un solo valor codificado permite volver desde ambas vistas del historial sin guardar preferencias nuevas ni depender del historial del navegador. Las decisiones de contacto siguen requiriendo una acción explícita y los permisos existentes.
+
+La prueba `SSR client email dispatch history, access and preference draft retention` comprueba el regreso desde un historial con envíos. Quedan sin medir la frecuencia real del fallo y el descubrimiento del enlace sin instrucciones.
