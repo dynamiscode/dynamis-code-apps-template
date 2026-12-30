@@ -47,6 +47,6 @@ function ReviewCaseDetail({ workspaceId, id, caseId, search }: { workspaceId: st
     <dl className="space-y-3"><div><dt className="font-semibold">{labels.reason}</dt><dd>{value.reason}</dd></div><div><dt className="font-semibold">{labels.nextAction}</dt><dd>{value.nextAction}</dd></div><div><dt className="font-semibold">{labels.assignee}</dt><dd>{data.detail.assigneeName || (value.assigneeId === data.detail.currentUserId ? labels.you : labels.noAssignee)}</dd></div><div><dt className="font-semibold">{labels.state}</dt><dd>{value.resolvedAt ? labels.resolved : labels.open}</dd></div>{value.resolvedAt && <div><dt className="font-semibold">{labels.resolution}</dt><dd>{value.resolution}</dd></div>}</dl>
     <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}`}>{labels.returnClient}</a></p>
     {value.sourceId && <p><a className="underline underline-offset-4" href={`${root}/clients/${encodeURIComponent(value.clientId)}?timeline_page=${data.detail.sourcePage}#timeline-${encodeURIComponent(value.sourceId)}`}>{labels.source}</a></p>}
-    {data.detail.canResolve && <p><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}/resolve?${context}`}>{labels.resolve}</a></p>}
+    {data.detail.canResolve && <p><a className="underline underline-offset-4" href={`${root}/review-cases/${encodeURIComponent(caseId)}/resolve?${context}${queueReturn ? `&returnTo=${encodeURIComponent(queueReturn)}` : ''}`}>{labels.resolve}</a></p>}
   </main>
 }
