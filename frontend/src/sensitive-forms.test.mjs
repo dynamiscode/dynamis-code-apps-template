@@ -115,9 +115,21 @@ function checkPost(path, field) {
 
 for (const [base, suffix] of [['./', '.tsx'], [starter + 'base/frontend/src/', '.tsx.tmpl']]) {
   for (const path of shared) checkPost(base + path + suffix)
-  checkPost(base + workspace + '/scheduling' + suffix, 'csrf')
   checkPost(base + settings + '/deletion' + suffix, 'consequenceToken')
 }
+
+checkPost(`${workspace}/scheduling.tsx`, 'csrf')
+test('weekly scheduling editors keep CSRF out of native form fields', () => {
+  const generated = starter + 'base/frontend/src/'
+  for (const path of [
+    'components/WeeklyHoursEditor.tsx',
+    generated + 'components/WeeklyHoursEditor.tsx',
+    generated + workspace + '/scheduling.tsx.tmpl',
+  ]) {
+    const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+    expect(source, path).not.toMatch(/\bname\s*=\s*\{?\s*['"]csrf['"]/i)
+  }
+})
 
 checkPost('components/AppearanceSettings.tsx')
 checkPost('components/review-apply-shell.tsx')

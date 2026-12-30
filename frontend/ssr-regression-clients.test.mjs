@@ -1858,7 +1858,12 @@ for (const app of ['root', 'generated-full']) {
             })
             observer.observe(resource, { childList: true, subtree: true, attributeFilter: ['disabled'] })
           })
-          await press(button('Save week'))
+          const [save] = await Promise.all([
+            page.waitForRequest(request => request.postData()?.includes('replaceHidden')),
+            press(button('Save week')),
+          ])
+          assert.equal(save.method(), 'POST')
+          assert.ok(save.postData()?.includes('csrf'), 'send CSRF with the weekly hours mutation')
           await studio.getByText(/Week saved/).waitFor()
           await edit.and(page.locator(':enabled')).waitFor()
           assert.ok(await edit.evaluate(el => window.weekSavedFocus === el), 'restore focus when the saved week appears')
