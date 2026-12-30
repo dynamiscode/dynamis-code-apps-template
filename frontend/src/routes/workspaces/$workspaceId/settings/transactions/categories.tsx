@@ -139,7 +139,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
   const workspaceId = context ? context.workspaceId : Number(params.workspaceId)
   const csrf = data.status === 'ok' ? (data.csrf ?? '') : ''
 
-  const createForm = useAppForm(busyFormOptions({
+  const createOptions = busyFormOptions({
     busyKey: 'create', setBusy,
     defaultValues: { name: '' },
     onSubmit: async (value) => {
@@ -174,7 +174,9 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         setError(labels.unknown)
       }
     },
-  }))
+  })
+  // Let submit revalidate the name even when the availability check is still pending.
+  const createForm = useAppForm({ ...createOptions, canSubmitWhenInvalid: true })
   const savingCreate = useSelector(createForm.store, (state) => state.isSubmitting)
 
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
@@ -282,7 +284,11 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
         ) : null}
 
         {context?.canCreate && !blocked ? (
-          <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => { event.preventDefault(); void createForm.handleSubmit() }}><createForm.AppForm>
+          <form className="mt-4 flex max-w-xl flex-col gap-3" noValidate aria-busy={savingCreate} onSubmit={(event) => {
+            event.preventDefault()
+            if (busy !== null || createForm.state.isSubmitting) return
+            void createForm.handleSubmit()
+          }}><createForm.AppForm>
             <div>
               <createForm.AppField
                 name="name"
@@ -319,6 +325,7 @@ function ExpenseCategoriesContent({ workspaceIdNum, loaderData }: { workspaceIdN
                 {(field) => (
                   <field.TextField
                     id="transactions-new-category" name="name" type="text" maxLength={64} required autoComplete="off"
+                    readOnly={savingCreate}
                     autoFocus={failedNew}
                     label={labels.name} labelClassName="block font-medium"
                     aria-invalid={failedNew ? true : undefined}

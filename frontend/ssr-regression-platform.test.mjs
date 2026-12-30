@@ -172,6 +172,55 @@ test('SSR settings recover from rejected transport and retry', { timeout: 900_00
   }
 }))
 
+for (const app of ['root', 'generated-full']) {
+  test(`SSR category creation keeps the first submit in ${app}`, async () => appFixture(app, false, async (origin, dbPath) => {
+    const db = new DatabaseSync(dbPath)
+    const [context, page] = await contextPage(360, 840)
+    const release = Promise.withResolvers()
+    try {
+      const { workspace_id } = db.prepare("SELECT workspace_id FROM workspace_members WHERE role='owner'").get()
+      const count = db.prepare("SELECT count(*) AS n FROM transactions_expense_categories WHERE workspace_id=? AND name='Materials'")
+      await signIn(page, origin)
+      const categories = `${origin}/workspaces/${workspace_id}/settings/transactions/categories`
+      await go(page, categories)
+      await wait(page, `Object.keys(document.querySelector('#transactions-new-category') ?? {}).some(key => key.startsWith('__reactProps'))`, 'category field did not hydrate', 30000)
+      const input = page.locator('#transactions-new-category')
+      const submit = page.getByRole('button', { name: 'Create category', exact: true })
+      await page.route('**/*', async route => {
+        if (route.request().method() === 'POST') await release.promise
+        await route.continue()
+      })
+      // Only the application checks name availability before submitting.
+      const checking = app === 'root' ? page.waitForRequest(request => request.method() === 'POST') : null
+      await input.fill('Materials')
+      await checking
+      await submit.click()
+      assert.ok(await page.locator('form:has(#transactions-new-category) button[type="submit"]').isDisabled())
+      if (app === 'root') await input.evaluate(field => field.form.requestSubmit())
+      else await input.press('Enter')
+      release.resolve()
+      await page.getByText('Expense category saved.').waitFor()
+      assert.equal(count.get(workspace_id).n, 1)
+      await input.fill('Materials')
+      await submit.click()
+      await page.getByText('An active expense category with this name already exists.').first().waitFor()
+      assert.equal(await input.inputValue(), 'Materials')
+      assert.equal(count.get(workspace_id).n, 1)
+      const grants = ['workspace:read', 'expense_categories:read'].map(Permission => ({ Permission }))
+      db.prepare("UPDATE workspace_roles SET grants=? WHERE workspace_id=? AND id='browser-member'").run(JSON.stringify(grants), workspace_id)
+      await context.clearCookies()
+      await signIn(page, origin, member)
+      await go(page, categories)
+      await page.getByText('Materials', { exact: true }).first().waitFor()
+      assert.equal(await input.count(), 0)
+    } finally {
+      release.resolve()
+      db.close()
+      await context.close()
+    }
+  }, true))
+}
+
 for (const app of ['root', 'generated-identity']) {
   test(`SSR managed invitations in ${app}`, { timeout: 900_000 }, () => appFixture(app, false, async (origin, dbPath) => {
     const db = new DatabaseSync(dbPath)

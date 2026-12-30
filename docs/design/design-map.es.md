@@ -148,7 +148,7 @@ Encontrar ajustes por lo que se quiere cambiar. Buscar por nombre habitual y mos
 | Admisión | `W/settings/intake` | Revisar formulario | Separar edición interna y vista pública. Mostrar estado del enlace. | Editor + vista previa |
 | Asistente de empresa | `W/settings/ai` | Revisar configuración | Distinguir permisos del espacio y preferencias personales. | Editor + revisión de permisos |
 | Ajustes de transacciones | `W/settings/transactions/` | Elegir ajuste | Separar categorías y métodos de pago con ejemplos. | Menú de administración |
-| Categorías de gasto | `W/settings/transactions/categories` | Crear categoría | Buscar antes de crear. Permitir retorno al gasto en curso. | Edición en línea |
+| Categorías de gasto | `W/settings/transactions/categories` | Crear categoría | Buscar antes de crear. Permitir retorno al gasto en curso. El primer envío debe esperar la validación del nombre y bloquear envíos repetidos. | Edición en línea. F11.2 · Con la consulta de disponibilidad pendiente, Chrome ignoró el primer envío del propietario en `0683ee57` a 360 px con toque y a 1280 px con teclado. Tras el ajuste se guardó una sola fila por nombre en ambos casos. Se rechazó el duplicado, el nombre largo se ajustó en la lista y se pudo corregir con Intro. |
 | Métodos de pago | `W/settings/transactions/payment-methods` | Añadir método | Distinguir método de pago y cuenta de origen. | Edición en línea |
 
 ## Equipo
