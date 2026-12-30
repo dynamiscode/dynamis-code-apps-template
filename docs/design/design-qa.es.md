@@ -56,6 +56,8 @@ De las 120 entradas del [mapa](design-map.es.md), 82 se revisaron en escritorio 
 - Gestiones. Cambiar entre lista, tablero y cola. Dos etapas con 13 registros cada una. Falta probar mover registros.
 - Programación. Revisar zona horaria y abrir recurso, opciones avanzadas y cancelar. Sin reservas disponibles.
 - Revisión. Solo estado vacío.
+- R01.1 · Nuevo caso desde una entrada de la ficha. Impacto alto por pérdida silenciosa del vínculo, frecuencia desconocida. Tras caducar la sesión, el propietario conservó la entrada al guardar en 0 de 2 pruebas en `0683ee57` y 2 de 2 en `c17a6724` (Chrome, 360×880 táctil y 1280×880 con teclado). La plantilla también pasó ambas pruebas. El enlace directo mantuvo el vínculo.
+- R01.1 · Al retirar el permiso de creación, el miembro volvió sin formulario. A 360 px se rechazaron una entrada inexistente y otra de un cliente distinto sin guardar ni borrar los 2000 caracteres del motivo. El aviso sigue siendo genérico. Crear sin origen conservó el valor nulo.
 - Archivos. Abrir dos historiales antes fallidos y comprobar versión 1, nombre, descarga disponible y tamaños de 23 y 16 bytes. Servidor anterior con compatibilidad del frontend. La corrección del servidor se probó por separado en Go.
 - Ajustes. Se eliminaron tres enlaces intermedios que daban 404. Se revisaron destinos y búsqueda sin acentos. Webhooks sin configurar.
 
@@ -123,8 +125,7 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
 | Detalle del caso · `W/review-cases/$caseId` | Pendiente | Revisar evidencia · Poner el motivo y los datos relevantes antes de la decisión. |
 | Resolver caso · `W/review-cases/$caseId_/resolve` | Pendiente | Confirmar resolución · Previsualizar consecuencias y pedir motivo antes de confirmar. |
-| Nuevo caso · `W/review-cases/new` | R01.1 verificado localmente en Chrome, 360×880 táctil y 1280×880 con teclado | Al caducar la sesión antes de crear un caso desde la ficha, el propietario conservó el vínculo con la entrada al guardar en 0 de 2 pruebas en `0683ee57` y 2 de 2 en `c17a6724`. La plantilla también pasó ambas pruebas. La entrada directa mantuvo el vínculo. |
-| R01.1 · Permisos y recuperación | Alta prioridad por pérdida silenciosa de la referencia. Frecuencia desconocida | Al retirar el permiso de creación, el miembro volvió sin formulario. A 360 px se rechazaron una entrada inexistente y otra de un cliente distinto sin guardar ni borrar los 2000 caracteres del motivo. El aviso sigue siendo genérico. Crear sin origen conservó el valor nulo. |
+| Nuevo caso · `W/review-cases/new` | Pendiente | Crear caso · Mantener vinculado el registro que originó la revisión. |
 | Archivos · `W/files/` | Carga y ancho | Cargar archivo · Buscar por nombre y comparar tipo, fecha y tamaño. |
 | Vista de archivo · `W/files/$fileId/` | Carga y ancho | Descargar versión · Mostrar versión y vista previa antes de descargar. |
 | Copiar archivo · `W/files/$fileId/copy` | Pendiente | Confirmar copia · Distinguir origen y destino. Advertir nombres repetidos. |
