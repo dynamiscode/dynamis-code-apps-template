@@ -117,7 +117,8 @@ Para cerrar pendientes se necesitan registros de ejemplo, perfiles con permisos 
 | Resultado del registro · `W/clients/result` | Pendiente | Ver cliente · Distinguir guardado, conflicto y error antes de reintentar. |
 | Gestiones · `W/engagements/` | Carga y ancho | Crear gestión · Responsable, etapa y próxima acción en la misma fila. |
 | Detalle de gestión · `W/engagements/$engagementId` | Carga y ancho | Actualizar etapa · Mostrar siguiente paso antes del historial y conservar el origen. |
-| Acciones pendientes · `W/engagements/actions` | Carga y ancho | Abrir gestión · Vencidas primero. Indicar responsable y fecha exacta. |
+| Acciones pendientes · `W/engagements/actions` | AQ01.1 · Prioridad alta, frecuencia desconocida. Chrome a 360×880 con toque simulado y 1280×880 con teclado | Al caducar la sesión antes de abrir un caso o una reserva, el propietario pudo volver a la cola con categoría, fecha, responsable y página 2 en 0 de 8 pruebas en `0683ee57` y 8 de 8 tras el cambio, entre aplicación y plantilla. Las cuatro reservas conservaron su identificador. |
+| AQ01.1 · Recuperación | Verificado en la aplicación a 360 px | Un motivo de 1300 caracteres cabía sin desplazamiento horizontal. Desde una reserva inexistente se pudo volver a una cola vacía. Un miembro sin acceso a los dos registros conservó el enlace de vuelta sin ver el contenido. |
 | Tablero de gestiones · `W/engagements/board` | Carga y ancho | Cambiar etapa · Columnas por etapa. Ofrecer menú de cambio además de arrastrar. |
 | Nueva gestión · `W/engagements/new` | Carga y ancho | Crear gestión · Cliente, etapa inicial y responsable antes de datos adicionales. |
 | Casos de revisión · `W/review-cases/` | Carga y ancho | Abrir caso · Separar pendientes y resueltos. Mostrar motivo y antigüedad. |
