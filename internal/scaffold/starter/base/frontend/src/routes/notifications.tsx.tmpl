@@ -108,8 +108,16 @@ function NotificationsPage() {
     const origin = history.state?.notificationOrigin
     if (!origin?.key || origin.key !== history.state.__TSR_key) return
     const link = document.getElementById(`notification-client-${origin.id}`)
-    if (link) link.focus()
-    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
+    if (!link) {
+      document.getElementById(`notification-filter-${search.filter}`)?.focus()
+      return
+    }
+    // The starter router resets scroll after rendering the destination.
+    const frame = requestAnimationFrame(() => {
+      link.focus({ preventScroll: true })
+      window.scrollBy(0, link.getBoundingClientRect().top - origin.top)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [search.filter, search.page])
   useEffect(() => {
     const events = new EventSource(`/notifications/events?after=${encodeURIComponent(initialCursor.current)}`)
@@ -223,7 +231,7 @@ function NotificationsPage() {
                         id={`notification-client-${notification.id}`}
                         onClick={(event) => {
                           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id }
+                          const notificationOrigin = { key: history.state?.__TSR_key, id: notification.id, top: event.currentTarget.getBoundingClientRect().top }
                           history.replaceState({ ...history.state, notificationOrigin }, '')
                         }}
                         to={notification.body.replace(/^\/workspaces\/[^/]+\/clients\//, `/workspaces/${notification.workspaceId}/clients/`)}
