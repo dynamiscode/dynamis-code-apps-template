@@ -87,7 +87,6 @@ const LABELS = withCommonLabels({
   size: 'Size in bytes',
   createdAt: 'Created',
   actions: 'Actions',
-  open: 'Open',
   selectRow: 'Select {name}',
   selectPage: 'Select all files on this page',
   download: 'Download',
@@ -154,7 +153,6 @@ const LABELS = withCommonLabels({
   size: 'Tamaño en bytes',
   createdAt: 'Creado',
   actions: 'Acciones',
-  open: 'Abrir',
   selectRow: 'Seleccionar {name}',
   selectPage: 'Seleccionar todos los archivos de esta página',
   download: 'Descargar',
@@ -538,8 +536,8 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     <div data-file-actions={file.id}>
     <RecordActionsMenu
       label={file.name}
+      primary="download"
       items={[
-        { ...entityAction('file', 'open', { label: labels.open, href: `${pagePath}/${encodeURIComponent(file.id)}` }), render: <a href={pagePath + '/' + encodeURIComponent(file.id)} onClick={event => openFile(event, file.id)} /> },
         entityAction('file', 'download', { label: labels.download, href: `${pagePath}/${encodeURIComponent(file.id)}/download` }),
       {
         ...entityAction('file', 'versions', { label: labels.versions, href: pagePath + '/' + encodeURIComponent(file.id) + '/versions' }),
@@ -670,7 +668,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
 
 
   return (
-    <div data-record-list className={pageStackClass}>
+    <div data-record-list className={pageStackClass + ' @container'}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} autoFocus className={`${headingPageClass} outline-none`}>{labels.title}</h1>
