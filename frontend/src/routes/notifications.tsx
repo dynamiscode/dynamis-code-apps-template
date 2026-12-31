@@ -205,12 +205,19 @@ function NotificationsPage() {
   useEffect(() => { if (error) errorRef.current?.focus() }, [error])
   useEffect(() => { if (markedRead) successRef.current?.focus() }, [markedRead])
   useEffect(() => {
+    if (!hydrated) return
     const origin = history.state?.notificationOrigin
     if (!origin?.key || origin.key !== history.state.__TSR_key) return
     const link = document.getElementById(`notification-client-${origin.id}`)
-    if (link) link.focus({ preventScroll: true })
-    else document.getElementById(`notification-filter-${search.filter}`)?.focus()
-  }, [search.filter, search.page])
+    const target = link ?? document.getElementById(`notification-filter-${search.filter}`)
+    if (!target) return
+    target.focus({ preventScroll: true })
+    // The router can restore scroll after focus, including a reset to the top.
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [hydrated, search.filter, search.page])
   // PACER-03: trailing-only throttle (500ms, no leading) collapses an SSE burst
   // to one invalidateQueries; a single event refreshes after <=500ms. The hook
   // cancels/aborts a pending trailing run on unmount.

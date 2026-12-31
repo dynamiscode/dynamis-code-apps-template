@@ -249,7 +249,14 @@ function WorkspaceEngagementsPage() {
   const rootData = rootApi.useLoaderData()
   const locale: Locale = rootData?.shell?.user?.locale === 'es' ? 'es' : 'en'
   const labels = applyWorkspaceTerms(LABELS[locale], locale, data.status === 'ok' ? data.engagements.workItemLabelSingular : '', data.status === 'ok' ? data.engagements.workItemLabelPlural : '')
-  const [selected, setSelected] = useState<string[]>([])
+  const [selection, setSelected] = useState<string[]>([])
+  const [destination, setDestination] = useState('')
+  const scope = JSON.stringify([data.status === 'ok' ? data.engagements.workspaceId : null, search])
+  const [previousScope, setPreviousScope] = useState(scope)
+  if (previousScope !== scope) {
+    setPreviousScope(scope)
+    setSelected([])
+  }
   const [moveError, setMoveError] = useState<string | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
   const okContext = data.status === 'ok' ? data.engagements : null
@@ -309,6 +316,7 @@ function WorkspaceEngagementsPage() {
   const itemAssignee = (id: string) =>
     context.members.find((m) => m.id === id)?.email ?? labels.unassigned
   const movable = context.engagements.filter((e) => e.canUpdate)
+  const selected = movable.filter(item => selection.includes(item.id)).map(item => item.id)
   const engagementSelection = (engagement: typeof movable[number]) => engagement.canUpdate ? (
     <Checkbox
       checked={selected.includes(engagement.id)}
@@ -344,6 +352,7 @@ function WorkspaceEngagementsPage() {
     }
     const form = new FormData(event.currentTarget)
     const stageId = String(form.get('stage') ?? '')
+    if (moveBusy || !stageId || !selected.length || form.get('confirm') !== 'yes') return
     setMoveBusy(true)
     setMoveError(null)
     const outcome = await bulkMoveWorkspaceEngagements({
@@ -587,6 +596,7 @@ function WorkspaceEngagementsPage() {
                     </label>
                     <Select
                       id="bulk-engagement-stage"
+                      onValueChange={value => setDestination(typeof value === 'string' ? value : '')}
                       name="stage"
                       required
                       defaultValue=""
@@ -598,7 +608,7 @@ function WorkspaceEngagementsPage() {
                     />
                   </div>
                   <label className="flex min-h-11 items-center gap-2">
-                    <Checkbox name="confirm" value="yes" required />
+                    <Checkbox key={JSON.stringify([selected, destination])} name="confirm" value="yes" required />
                     {labels.bulkConfirm}
                   </label>
                   <button

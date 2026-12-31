@@ -79,9 +79,7 @@ export type HomeDashboardLabels = {
   viewSchedule: string
   viewMoney: string
   nextUpTitle: string
-  createFirstEngagement: string
   createEngagementCta: string
-  nextUpEmptyDesc: string
   overdue: string
   dueToday: string
   moved: string
@@ -235,17 +233,20 @@ function DateTile({ isoDate }: { isoDate: string }) {
 export function NextUpCard({
   booking,
   dueAction,
+  canCreate,
   base,
   labels,
 }: {
   booking: WorkspaceHomeNextBooking | null
   dueAction: HomeAction | null
+  canCreate: boolean
   base: string
   labels: HomeDashboardLabels
 }) {
-  const href = booking ? `${base}/scheduling` : dueAction ? `${base}/engagements/${dueAction.engagementId}` : null
-  const createHref: string = `${base}/engagements/new`
-  const title = booking?.title ?? dueAction?.text ?? labels.createFirstEngagement
+  if (!booking && !dueAction && !canCreate) return null
+
+  const href: string = booking ? `${base}/scheduling` : dueAction ? `${base}/engagements/${dueAction.engagementId}` : `${base}/engagements/new`
+  const title = booking?.title ?? dueAction?.text ?? labels.createEngagementCta
   const meta = booking
     ? [
         `${booking.startInput.slice(11, 16)}–${booking.endLabel}`,
@@ -256,60 +257,29 @@ export function NextUpCard({
         .join(' · ')
     : dueAction
       ? `${dueAction.engagementName} · ${dueAction.clientName} · ${dueAction.overdue ? labels.overdue : labels.dueToday}`
-      : labels.nextUpEmptyDesc
+      : null
   const isoDate = booking?.startInput ?? dueAction?.dueDate ?? null
-
-  const body = (
-    <>
-      {isoDate ? (
-        <DateTile isoDate={isoDate} />
-      ) : (
-        <div
-          aria-hidden
-          className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary"
-        >
-          <Briefcase size={24} />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <h3 className="break-words text-base font-semibold">{title}</h3>
-        <p className="mt-0.5 break-words text-sm text-muted-foreground">{meta}</p>
-        {!href ? (
-          <p className="mt-2 text-sm font-medium text-primary">
-            {labels.createEngagementCta} <span aria-hidden>→</span>
-          </p>
-        ) : null}
-      </div>
-      {href ? <ChevronRight size={20} aria-hidden className="shrink-0 text-muted-foreground" /> : null}
-    </>
-  )
 
   return (
     <section aria-labelledby="home-next-up">
       <h2 id="home-next-up" className="text-lg font-semibold tracking-tight">
         {labels.nextUpTitle}
       </h2>
-      {href ? (
-        <Link
-          to={href}
-          search={booking ? { booking: booking.id } : undefined}
-          hash={booking ? `booking-${booking.id}` : undefined}
-          className="mt-3 block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Panel className="min-h-11 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3 transition hover:bg-accent/60">{body}</Panel>
-        </Link>
-      ) : (
-        <Panel className="mt-3 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3">
-          {body}
-          <Link
-            to={createHref}
-            aria-label={labels.createEngagementCta}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-          >
-            <ChevronRight size={20} aria-hidden />
-          </Link>
+      <Link
+        to={href}
+        search={booking ? { booking: booking.id } : undefined}
+        hash={booking ? `booking-${booking.id}` : undefined}
+        className="mt-3 block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Panel className="min-h-11 flex-row items-center gap-4 rounded-none border-x-0 px-2 py-3 transition hover:bg-accent/60">
+          {isoDate ? <DateTile isoDate={isoDate} /> : null}
+          <div className="min-w-0 flex-1">
+            <h3 className="break-words text-base font-semibold">{title}</h3>
+            {meta ? <p className="mt-0.5 break-words text-sm text-muted-foreground">{meta}</p> : null}
+          </div>
+          <ChevronRight size={20} aria-hidden className="shrink-0 text-muted-foreground" />
         </Panel>
-      )}
+      </Link>
     </section>
   )
 }
@@ -383,7 +353,7 @@ export function StoryRows({
       ) : (
         <ul className="mt-3 flex flex-col divide-y divide-border [&>li:nth-child(odd)]:bg-muted">
           {activity.length > 0
-            ? activity.slice(0, 3).map((event, index) => {
+            ? activity.map((event, index) => {
                 const href = event.engagementId
                   ? `${base}/engagements/${event.engagementId}`
                   : event.clientId

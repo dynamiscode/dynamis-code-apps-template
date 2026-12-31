@@ -5,7 +5,7 @@ import { formLabelClass } from '../../../../../lib/table-classes'
 import { uncertainWrite } from '../../../../../lib/transaction-flow'
 import { accountPreview } from '../../../../../lib/account-preview'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { z } from 'zod'
 import { saveFinanceAccount, loadFinanceDetail } from '../../../../../server/finance-accounts'
 import { loadMovementForm, previewMovement, saveMovement, type MovementDraft, type MovementFormContext, type MovementReview } from '../../../../../server/finance-movements'
@@ -56,6 +56,7 @@ function AccountContent() {
   const pageLocale = useLocale()
   const navigate = useNavigate()
   const router = useRouter()
+  const hash = useLocation({ select: (location) => location.hash })
   const [movementTrigger, setMovementTrigger] = useState<MovementTrigger | null>(null)
   const [transferTrigger, setTransferTrigger] = useState<TransferTrigger | null>(null)
   const [transferResult, setTransferResult] = useState<TransferResult | null>(null)
@@ -80,6 +81,17 @@ function AccountContent() {
     }
   }
   const movements = result.status === 'ok' ? result.data.movements : []
+  const lastScrolledHash = useRef<string | null>(null)
+  useEffect(() => {
+    if (!hash) { lastScrolledHash.current = null; return }
+    if (lastScrolledHash.current === hash) return
+    let targetId: string
+    try { targetId = decodeURIComponent(window.location.hash.slice(1)) } catch { return }
+    const target = document.getElementById(targetId)
+    if (!target) return
+    lastScrolledHash.current = hash
+    target.scrollIntoView({ block: 'nearest' })
+  }, [hash, movements])
   function movementLink(targetAccount: string, movementId: string, label: string, source = false) {
     const path = `/workspaces/${encodeURIComponent(workspaceId)}/finance/accounts/${encodeURIComponent(targetAccount)}`
     const hash = `#movement-${encodeURIComponent(movementId)}`
@@ -378,6 +390,26 @@ function TransferPanel({ moneyLocale, workspaceId, accountId, returnHref, csrf: 
     return () => { cancelled = true }
   }, [workspaceId, accountId, trigger.transferId, trigger.destinationAccountId, routeCsrf, returnHref])
   const payload = () => ({ workspaceId, accountId, csrf, transferId, destinationAccountId, amount: context?.correction ? '' : amount, effectiveOn, reason: context?.correction ? reason : '', operationKey })
+  const refreshAccounts = async () => {
+    if (busy || !context || context.correction || context.destinationAccounts.length) return
+    setError(null)
+    setBusy(true)
+    try {
+      const loaded = await loadTransferForm({ data: { workspaceId, accountId } })
+      if (loaded.status === 'signed-out') { goToLogin(returnHref); return }
+      if (loaded.status === 'error') { setError(loaded.message); return }
+      if (!loaded.context.destinationAccounts.length) {
+        setError(t('No matching accounts yet. Check the currency and try again.', 'Aún no hay cuentas disponibles. Comprueba la moneda y vuelve a intentarlo.'))
+        return
+      }
+      setContext(loaded.context)
+      setCsrf(loaded.csrf ?? routeCsrf)
+      setOperationKey(loaded.context.operationKey)
+      requestAnimationFrame(() => document.getElementById('transfer-destination')?.focus())
+    } catch {
+      setError(t('Could not refresh accounts. Try again.', 'No se pudieron actualizar las cuentas. Inténtalo de nuevo.'))
+    } finally { setBusy(false) }
+  }
   const reviewTransfer = async (event?: FormEvent) => {
     event?.preventDefault()
     if (busy || !context) return
@@ -428,7 +460,13 @@ function TransferPanel({ moneyLocale, workspaceId, accountId, returnHref, csrf: 
         <div><label htmlFor="transfer-reason">{t('Reason', 'Motivo')}</label><Input id="transfer-reason" name="reason" required aria-describedby={error ? 'transfer-error' : undefined} value={reason} onChange={event => setReason(event.target.value)} /></div>
       </> : <>
         <div><label htmlFor="transfer-destination">{t('Destination account', 'Cuenta de destino')}</label><select id="transfer-destination" name="destinationAccountId" required className="min-h-11 w-full rounded border bg-background px-3" aria-describedby={error ? 'transfer-error' : undefined} value={destinationAccountId} onChange={event => setDestinationAccountId(event.target.value)}><option value="">{t('Select an account', 'Elige una cuenta')}</option>{context.destinationAccounts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-        {context.destinationAccounts.length === 0 && <p>{t('No other active account with the same currency is available. Create one in Accounts or ask an administrator.', 'No hay otra cuenta activa en la misma moneda. Crea una en Cuentas o solicita su alta.')}</p>}
+        {context.destinationAccounts.length === 0 && <div className="space-y-2">
+          <p>{t('You need another active account in', 'Necesitas otra cuenta activa en')} {context.source.currency}. {t('Create one or ask an administrator, then refresh this list.', 'Crea una o pídesela a un administrador y actualiza la lista.')}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a className="inline-flex min-h-11 items-center underline" href={`/workspaces/${workspaceId}/finance/accounts`} target="_blank" rel="noopener noreferrer">{t('Open accounts in a new tab', 'Abrir cuentas en otra pestaña')}</a>
+            <Button type="button" variant="outline" disabled={busy} aria-busy={busy} onClick={refreshAccounts}>{t('Refresh accounts', 'Actualizar cuentas')}</Button>
+          </div>
+        </div>}
         <div><label htmlFor="transfer-amount">{t('Amount', 'Importe')} ({context.source.currency})</label><Input id="transfer-amount" name="amount" inputMode="decimal" required aria-describedby={error ? 'transfer-error' : undefined} value={amount} onChange={event => setAmount(event.target.value)} /></div>
         <div><label htmlFor="transfer-date">{t('Date', 'Fecha')}</label><Input id="transfer-date" name="effectiveOn" type="date" required aria-describedby={error ? 'transfer-error' : undefined} value={effectiveOn} onChange={event => setEffectiveOn(event.target.value)} /></div>
       </>}

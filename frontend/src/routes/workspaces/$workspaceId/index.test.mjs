@@ -233,6 +233,22 @@ test('route pending is home-shaped inside the AppShell without shell landmarks',
   expect(html).not.toContain('<header')
 })
 
+test('a quiet dashboard offers one create link only to engagement creators', async () => {
+  for (const canCreate of [true, false]) {
+    const permissions = canCreate ? ['engagements:read', 'engagements:create'] : ['engagements:read']
+    const { html, errors } = await streamComponent(createElement(WorkspaceHomeContent, {
+      data: { status: 'ok', home: coreHome({ permissions, dueActions: [] }) },
+      extras: routerActual.defer(Promise.resolve({
+        status: 'ok', data: { engagementCount: 5, clientCount: 2, fileCount: 1, nextBooking: null },
+      })),
+    })).done
+    expect(errors).toEqual([])
+    expect(html).not.toContain('Create your first engagement')
+    expect(html.includes('id="home-next-up"')).toBe(canCreate)
+    expect(html.match(/href="\/workspaces\/7\/engagements\/new"/g) ?? []).toHaveLength(canCreate ? 1 : 0)
+  }
+})
+
 test('core home streams immediately while extras show skeletons then fill', async () => {
   const extrasGate = gate()
   const extras = {

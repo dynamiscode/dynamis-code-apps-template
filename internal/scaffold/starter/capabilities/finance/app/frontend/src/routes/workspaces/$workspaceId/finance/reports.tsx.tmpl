@@ -72,13 +72,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/finance/reports')
   loader: async ({ params, deps }) => {
     const workspaceId = Number(params.workspaceId)
     if (!Number.isSafeInteger(workspaceId) || workspaceId < 1) return { status: 'denied' as const, accounts: [] as { id: string; name: string; currency: string; archived: boolean }[], locale: 'en' }
-    const [result, closing] = await Promise.all([
-      loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } }),
-      ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
-        ? loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } })
-        : Promise.resolve(null),
-    ])
+    const result = await loadFinanceReport({ data: { workspaceId, report: deps.report, query: deps.query } })
     if (result.status === 'signed-out') throwSignedOut({ returnTo: `/workspaces/${encodeURIComponent(params.workspaceId)}/finance/reports?${new URLSearchParams({ report: deps.report, ...(deps.returnQuery ? Object.fromEntries(new URLSearchParams(deps.returnQuery)) : {}) })}` })
+    const closing = result.status !== 'denied' && ['payments', 'ledger-movements', 'cash-closing'].includes(deps.report)
+      ? await loadClosing({ data: { workspaceId, accountId: '', period: 'day', start: '', end: '' } })
+      : null
     const accounts = closing?.accounts.status === 'ok' ? closing.accounts.data.accounts.map(account => ({ id: account.id, name: account.name, currency: account.currency, archived: account.archived })) : []
     const locale = result.status === 'ok' ? result.data.locale : closing?.accounts.status === 'ok' ? closing.accounts.data.locale : 'en'
     return { ...result, accounts, locale }
@@ -223,7 +221,9 @@ function ReportsPage() {
       {tabs.map(tab => <a key={tab.key} href={tabHref(tab)} aria-current={activeKey === tab.key ? 'page' : undefined} className={activeKey === tab.key ? buttonVariants({ variant: 'secondary' }) : 'underline underline-offset-4'}>{tab.label}</a>)}
     </nav>
     {exportMessage && <p role="alert" className="rounded-md border border-destructive px-3 py-2">{exportMessage}</p>}
-    <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
+    {result.status !== 'denied' && <details key={returnPath} open={!data || Boolean(exportMessage)}>
+      <summary className="min-h-11 cursor-pointer py-3 font-medium">{t('Report filters', 'Filtros del informe')}</summary>
+      <form method="get" action={`/workspaces/${encodeURIComponent(workspaceId)}/finance/reports`} className="space-y-3">
       <input type="hidden" name="report" value={report} />
       <div className="flex flex-wrap items-end gap-3">
         {report !== 'upcoming-obligations' && report !== 'current-inventory' && report !== 'cash-closing' && <>
@@ -244,6 +244,7 @@ function ReportsPage() {
         <button className={buttonVariants()} type="submit">{t('Apply report filters', 'Aplicar filtros del informe')}</button>
       </div>
     </form>
+    </details>}
     {failureMessage && <p role="alert">{failureMessage}</p>}
     {data && <>
       <section aria-labelledby="report-scope-heading" className="space-y-2">

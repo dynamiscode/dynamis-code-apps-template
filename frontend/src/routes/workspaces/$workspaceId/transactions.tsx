@@ -37,6 +37,7 @@ import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
 import { RecordSelectionBar } from '../../../components/RecordTableActions'
+import { usePageSelection } from '../../../lib/use-page-selection'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../lib/assistant-references'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-react'
@@ -710,15 +711,9 @@ function TransactionList() {
   const [replacements, setReplacements] = useState<Record<string, string>>({})
   const [filterOpen, setFilterOpen] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
-  const pageScope = JSON.stringify(transactionsQueryFor(Number(routeWorkspaceId), {
+  const [selectedIds, setSelectedIds] = usePageSelection(transactionsQueryFor(Number(routeWorkspaceId), {
     ...search, details: undefined, client_q: undefined, client_page: undefined,
   }))
-  const [selectionScope, setSelectionScope] = useState(pageScope)
-  if (pageScope !== selectionScope) {
-    setSelectionScope(pageScope)
-    setSelectedIds({})
-  }
   const [notice, setNotice] = useState<React.ReactNode>(null)
   const errorRef = useRef<HTMLDivElement>(null)
   const createErrorRef = useRef<HTMLDivElement>(null)
@@ -1581,17 +1576,6 @@ function TransactionList() {
               </ul>
             ) : null}
             <div className={toolbarRowClass}>
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="transactions"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columnOptions}
-              fixedKeys={['description']}
-              locale={locale}
-              panelId="transactions-columns"
-              onColumnsChange={setColumnPrefs}
-            />
             <form method="get" action={basePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto">
               <div>
                 <label htmlFor="txn-search" className="block font-medium">
@@ -1613,6 +1597,17 @@ function TransactionList() {
                 {locale === 'es' ? 'Buscar' : 'Search'}
               </button>
             </form>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columnOptions}
+              fixedKeys={['description']}
+              locale={locale}
+              panelId="transactions-columns"
+              onColumnsChange={setColumnPrefs}
+            />
             <AskAIButton
               reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
               label={listReferenceLabel}
@@ -1645,21 +1640,20 @@ function TransactionList() {
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
-          <h2 id="txn-entries-title" className="inline font-semibold">
-            {labels.entries}
-          </h2>
-          <p role="status" className="mt-1 text-sm text-muted-foreground">
-            {formatNumber(txns.total, locale)}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <h2 id="txn-entries-title" className="font-semibold">{labels.entries}</h2>
+            <span role="status" className="text-sm tabular-nums">{formatNumber(txns.total, locale)}</span>
+            {entries.length > 0 && pageSelected === 0 ? (
+              <button ref={selectButton} type="button" className="ml-auto min-h-11 underline" onClick={() => setSelecting(!selecting)}>
+                {selecting ? (es ? 'Cancelar selección' : 'Cancel selection') : (es ? 'Seleccionar' : 'Select')}
+              </button>
+            ) : null}
+          </div>
           {entries.length === 0 ? (
             <EmptyState as="p" role="status" className="mt-3 text-sm text-muted-foreground" description={hasFilters ? labels.filterEmpty : labels.empty} />
            ) : (
              <>
-              {pageSelected === 0 ? (
-                <button ref={selectButton} type="button" className="min-h-11 underline" onClick={() => setSelecting(!selecting)}>
-                  {selecting ? (es ? 'Cancelar selección' : 'Cancel selection') : (es ? 'Seleccionar' : 'Select')}
-                </button>
-              ) : (
+              {pageSelected === 0 ? null : (
                 <div className="text-sm wrap-anywhere">
                   <RecordSelectionBar count={pageSelected} onClear={() => {
                     setSelectedIds({})

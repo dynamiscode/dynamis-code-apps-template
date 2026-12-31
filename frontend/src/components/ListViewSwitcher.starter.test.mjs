@@ -65,7 +65,25 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     } catch (error) {
       throw new Error(`${error.message}: ${JSON.stringify(await page.evaluate('window.fixtureErrors'))}`)
     }
+    await page.setViewportSize({ width: 800, height: 520 })
+    await page.addStyleTag({ content: `
+      .saved-views-enhanced { position: relative; display: inline-block; margin-top: 380px }
+      #list-view-panel { position: absolute; width: 320px; height: 600px; overflow: auto }
+    ` })
     await page.evaluate(`document.querySelector('.saved-views-enhanced > button').click()`)
+    const panel = await page.locator('#list-view-panel').boundingBox()
+    const trigger = await page.locator('.saved-views-enhanced > button').boundingBox()
+    assert.ok(panel.x >= 0 && panel.x + panel.width <= 800)
+    assert.ok(panel.y >= 0 && panel.y + panel.height <= trigger.y)
+    for (const [top, right] of [[16, 12], [408, 12], [16, 640], [408, 640]]) {
+      await page.locator('.saved-views-enhanced').evaluate((root, [top, right]) => {
+        Object.assign(root.style, { position: 'fixed', margin: '0', top: top + 'px', right: right + 'px' })
+        window.dispatchEvent(new Event('resize'))
+      }, [top, right])
+      const box = await page.locator('#list-view-panel').boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= 800)
+      assert.ok(box.y >= 0 && box.y + box.height <= 520)
+    }
     await page.evaluate(`Array.from(document.querySelectorAll('.saved-views-enhanced button')).find(button => button.textContent.trim() === 'Saved').click()`)
     await page.waitForFunction(`document.querySelector('#query').textContent === 'mime=image%2Fpng&sort=date&order=desc&q=receipt'`)
     assert.equal(await page.evaluate(`document.querySelectorAll('#list-view-columns, .saved-views-enhanced button[aria-controls="list-view-columns"]').length`), 0)

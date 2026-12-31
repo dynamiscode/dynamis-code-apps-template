@@ -1524,19 +1524,29 @@ for (const app of ['root', 'generated-finance']) {
       const [readerContext, reader] = await openPage(320, 800)
       try {
         await signIn(page, origin)
-        const create = async (name, amount) => {
-          await createAccount(page, origin, workspace, { name, amount, date: '2026-01-01' })
-          return page.url()
-        }
-        const sourceURL = await create('Transfer till', '100.00')
-        await create('Transfer bank', '0.00')
-
-        await go(page, sourceURL)
+        await createAccount(page, origin, workspace, { name: 'Transfer till', amount: '100.00', date: '2026-01-01' })
+        const sourceURL = page.url()
         await page.locator('button[name="transferAction"][value="start"]').focus()
         await page.keyboard.press('Enter')
-        await page.locator('select[name="destinationAccountId"]').selectOption({ label: 'Transfer bank' })
         await page.locator('input[name="amount"]').fill('25.00')
         await page.locator('input[name="effectiveOn"]').fill('2026-01-02')
+        const refreshAccounts = page.getByRole('button', { name: 'Refresh accounts' })
+        await refreshAccounts.click()
+        await page.locator('#transfer-error').waitFor()
+        const [accounts] = await Promise.all([
+          page.waitForEvent('popup'),
+          page.getByRole('link', { name: 'Open accounts in a new tab' }).click(),
+        ])
+        await accounts.getByRole('link', { name: 'Create account', exact: true }).first().waitFor()
+        await createAccount(accounts, origin, workspace, { name: 'Transfer bank', amount: '0.00', date: '2026-01-01' })
+        await accounts.close()
+        await refreshAccounts.click()
+        await wait(page, `document.activeElement?.id === 'transfer-destination'`, 'destination did not regain focus')
+        const destination = page.locator('#transfer-destination')
+        assert.equal(await destination.inputValue(), '')
+        assert.equal(await page.locator('#transfer-amount').inputValue(), '25.00')
+        assert.equal(await page.locator('#transfer-date').inputValue(), '2026-01-02')
+        await destination.selectOption({ label: 'Transfer bank' })
         await page.locator('button[name="transferAction"][value="review"]').click()
         await wait(page, `document.body.textContent.includes('Transfer till') && document.body.textContent.includes('Transfer bank') && document.body.textContent.includes('25.00')`, 'transfer review missing effects')
         let writes = 0
@@ -2234,6 +2244,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.locator('#supplier-name').fill('Timber & <supply>')
         await page.locator('form:has(#supplier-name) button[type="submit"]').click()
         await wait(page, `document.body.textContent.includes('Supplier saved.')`, 'supplier creation failed')
+        const supplierURL = page.url().split('?')[0]
 
         await createAccount(page, origin, workspace, { name: 'Payable till', amount: '100.00', date: '2020-01-01' })
         const parsedAccount = new URL(page.url().split('?')[0])
@@ -2243,6 +2254,7 @@ for (const app of ['root', 'generated-finance']) {
         await page.getByRole('link', { name: 'Record a supplier bill' }).click()
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         await page.locator('select[name="supplierId"]').selectOption({ label: 'Timber & <supply>' })
+        await page.locator('input[name="documentNumber"]').fill('TIMBER-124')
         await page.locator('input[name="amount"]').fill('50.00')
         await page.locator('select[name="currency"]').selectOption({ value: 'USD' })
         await page.locator('select[name="categoryId"]').selectOption({ label: 'Materials' })
@@ -2254,6 +2266,11 @@ for (const app of ['root', 'generated-finance']) {
         await assertNoOverflow(page, 'payable detail overflowed at 375px')
         assert.match(await page.getByRole('link', { name: 'Back to payables' }).getAttribute('href'), /filter=paid/)
         const billURL = page.url().split('?')[0]
+        await go(page, supplierURL)
+        const billLink = page.getByRole('link', { name: /TIMBER-124.*50\.00 USD/ })
+        await billLink.waitFor({ timeout: 15000 })
+        assert.equal(new URL(await billLink.getAttribute('href'), origin).href, billURL)
+        await assertNoOverflow(page, 'supplier bill link overflowed at 375px')
 
         const fillCredit = async () => {
           await page.locator('form:has(input[name="kind"][value="credit"]) button[value="start"]').click()
@@ -2713,6 +2730,15 @@ for (const app of ['root', 'generated-finance']) {
           disconnect()
           const retry = page.getByRole('button', { name: 'Retry save' })
           await retry.waitFor()
+          const [lookup] = await Promise.all([
+            page.waitForEvent('popup'),
+            page.getByRole('link', { name: /Check this client’s receivables/ }).press('Enter'),
+          ])
+          await lookup.locator('strong:visible').filter({ hasText: '12.34' }).first().waitFor()
+          assert.equal(await lookup.locator('input[name="clientId"]').inputValue(), String(client))
+          assert.equal(new URL(lookup.url()).searchParams.get('asOf'), '2026-01-01')
+          await lookup.close()
+          assert.ok(await retry.isVisible())
           dropCorrection.denyCreate = true
           await retry.click()
           await wait(page, "document.querySelector('#receivable-error')?.textContent.includes('permission')", 'retry denial missing')
@@ -3568,8 +3594,11 @@ for (const app of ['root', 'generated-finance']) {
           const ledger = await page.getByRole('link', { name: 'View ledger for this period' }).getAttribute('href')
           await go(page, new URL(ledger, origin).href)
           await page.locator('#report-scope').waitFor()
+          await page.getByText('Report filters', { exact: true }).press('Enter')
           assert.equal(await page.locator('input[name=to]').inputValue(), '2020-11-30')
-          await page.locator('select[name=accountId]').waitFor()
+          const reportAccount = page.locator('select[name=accountId]')
+          await reportAccount.waitFor()
+          assert.equal(await reportAccount.inputValue(), accountId)
           await page.locator('input[name=from]').fill('2020-11-15')
           await page.getByRole('button', { name: 'Apply report filters' }).click()
           await page.waitForURL(url => url.searchParams.get('from') === '2020-11-15')

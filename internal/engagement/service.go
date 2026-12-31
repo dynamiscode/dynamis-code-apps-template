@@ -40,12 +40,14 @@ type StageInput struct {
 }
 
 type AgreementFileLookup func(context.Context, *sql.Tx, identity.WorkspaceID, string) (int64, error)
+type AgreementFileList func(context.Context, identity.Principal, identity.WorkspaceID, int) (AgreementFilePage, error)
 
 type Service struct {
 	db                  *sql.DB
 	driver              config.DatabaseDriver
 	auth                *identity.Service
 	agreementFileLookup AgreementFileLookup
+	agreementFileList   AgreementFileList
 	queueBookings       func(context.Context, identity.Principal, identity.WorkspaceID, time.Time) ([]QueueItem, error)
 }
 
@@ -56,6 +58,10 @@ func NewService(db *sql.DB, driver config.DatabaseDriver, auth *identity.Service
 // SetAgreementFileLookup attaches the optional Files capability.
 func (s *Service) SetAgreementFileLookup(lookup AgreementFileLookup) {
 	s.agreementFileLookup = lookup
+}
+
+func (s *Service) SetAgreementFileList(list AgreementFileList) {
+	s.agreementFileList = list
 }
 
 func (s *Service) SetQueueBookings(list func(context.Context, identity.Principal, identity.WorkspaceID, time.Time) ([]QueueItem, error)) {

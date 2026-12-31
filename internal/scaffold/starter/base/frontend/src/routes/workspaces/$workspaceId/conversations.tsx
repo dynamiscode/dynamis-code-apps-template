@@ -10,6 +10,7 @@ import { Dialog } from '../../../components/ui/dialog'
 import { Input } from '../../../components/ui/input'
 import { Checkbox } from '../../../components/ui/checkbox'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../components/RecordTableActions'
+import { usePageSelection } from '../../../lib/use-page-selection'
 import { entityAction } from '../../../lib/record-actions'
 import { Select } from '../../../components/ui/select'
 import { PageHeader } from '../../../components/PageHeader'
@@ -255,7 +256,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   const retention = assistantRetentionCopy(locale)
   const pagePath = `/workspaces/${workspaceId}/conversations`
   const [searchText, setSearchText] = useState(search.q ?? '')
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [selectedIds, setSelectedIds] = usePageSelection(conversationsQueryFor(workspaceId, search))
   const [renameTarget, setRenameTarget] = useState<AssistantConversationSummary | null>(null)
   const [renameTitle, setRenameTitle] = useState('')
   const [renameError, setRenameError] = useState<string | null>(null)
@@ -449,6 +450,23 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
     }
   }
 
+  // Keep the title link mounted when query updates recreate the column definitions.
+  function renderTitle(conversation: AssistantConversationSummary) {
+    const pendingDeletion = conversation.deletionState === 'deletion_pending'
+    const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
+    return (
+      <div className="min-w-0">
+        <p id={`conversation-open-${conversation.id}`} tabIndex={-1} className="break-words font-medium">{pendingDeletion ? title : <a className={textLinkClass} href={`/workspaces/${workspaceId}?${new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })}`}>{title}</a>}</p>
+        <p className="mt-1 text-sm text-muted-foreground sm:hidden">
+          {formatDateTimeMedium(locale, conversation.lastActivityAt)}
+        </p>
+        {pendingDeletion ? (
+          <p className="mt-1 break-words text-sm text-muted-foreground">{retention.pendingHint}</p>
+        ) : null}
+      </div>
+    )
+  }
+
    const tableColumns: ColumnDef<ServerTableFeatures, AssistantConversationSummary>[] = [
      {
        id: 'select',
@@ -494,22 +512,6 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
        id: 'title',
       header: labels.conversation,
       accessorFn: (conversation) => conversation.title,
-      cell: ({ row }) => {
-        const conversation = row.original
-        const pendingDeletion = conversation.deletionState === 'deletion_pending'
-        const title = pendingDeletion ? retention.pendingTitle : conversation.title || labels.newConversation
-        return (
-          <div className="min-w-0">
-            <p id={`conversation-open-${conversation.id}`} tabIndex={-1} className="break-words font-medium">{pendingDeletion ? title : <a className={textLinkClass} href={`/workspaces/${workspaceId}?${new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })}`}>{title}</a>}</p>
-            <p className="mt-1 text-sm text-muted-foreground sm:hidden">
-              {formatDateTimeMedium(locale, conversation.lastActivityAt)}
-            </p>
-            {pendingDeletion ? (
-              <p className="mt-1 break-words text-sm text-muted-foreground">{retention.pendingHint}</p>
-            ) : null}
-          </div>
-        )
-      },
     },
     {
       id: 'lastActivity',
@@ -646,7 +648,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
                   <tr key={row.id}>
                     {row.getAllCells().map((cell) => (
                       <td key={cell.id} tabIndex={cell.column.id === 'title' ? -1 : undefined} className={cn(cell.column.id === 'lastActivity' && 'hidden sm:table-cell', cell.column.id === 'actions' && 'text-right')}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {cell.column.id === 'title' ? renderTitle(row.original) : flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
                   </tr>
