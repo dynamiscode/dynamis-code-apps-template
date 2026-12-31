@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-30
+
+### Features
+
+- publish a reviewed week of shifts in one save (#890) (beea5e3)
+- review and change role assignments from Members and Roles (#886) (3681b16)
+
 ## 0.3.3 - 2026-12-30
 
 Supersedes unpublished v0.3.2.
