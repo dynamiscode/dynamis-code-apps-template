@@ -24,7 +24,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { ServerColumnSelector, visibleColumnPrefs, type ListColumnsState } from '../../../components/ColumnSelector'
-import { FilterPanel } from '../../../components/FilterPanel'
+import { AppliedFilterSummary, FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { buttonVariants } from '../../../components/ui/button'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
@@ -519,6 +519,7 @@ function TransactionList() {
     { key: 'to', label: labels.date, operator: labels.onOrBefore, type: 'date' },
   ]
   const activeFilters = filterDefinitions.filter((field) => search[field.key])
+  const clearFilters = Object.fromEntries(activeFilters.map(({ key }) => [key, undefined]))
   const activeCategories = txns.categories.filter((c) => !c.archived)
   const usableCurrencies = txns.currencies.filter((c) => c.usable)
   const createOnly = txns.mode === 'create-only'
@@ -789,7 +790,7 @@ function TransactionList() {
               {draft ? (locale === 'es' ? 'Retomar borrador' : 'Resume draft') : labels.create}
             </button>
           ) : null}
-          {createOnly ? <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" /> : null}
+          <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" />
         </>}
         toolbar={!createOnly ? (
           <section aria-label={labels.filters} className={toolbarRowClass}>
@@ -807,15 +808,18 @@ function TransactionList() {
             <FilterPanel count={activeFilters.length} labels={{"{{"}} filters: labels.filters {{"}}"}} open={filterOpen} onOpenChange={setFilterOpen}>
               {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
             </FilterPanel>
-            {activeFilters.length ? (
-              <ul className="flex w-full flex-wrap gap-2 wrap-anywhere" aria-label={labels.filters}>
-                {activeFilters.map((field) => {
-                  const value = search[field.key] ?? ''
-                  const text = `${field.label}: ${field.options?.find((option) => option.value === value)?.label ?? value}`
-                  return <li key={field.key} className="rounded-md border px-3 py-2">{text} <a className="text-primary underline" aria-label={`${labels.removeFilter}: ${text}`} href={buildHref(basePath, search, { [field.key]: undefined, page: undefined })}>×</a></li>
-                })}
-              </ul>
-            ) : null}
+            <AppliedFilterSummary
+              labels={labels}
+              items={activeFilters.map(({ key, label, operator, options }) => {
+                const value = search[key] ?? ''
+                return {
+                  field: label, operator,
+                  value: options?.find((option) => option.value === value)?.label ?? value,
+                  href: buildHref(basePath, search, { [key]: undefined, page: undefined }),
+                }
+              })}
+              clearHref={buildHref(basePath, search, { ...clearFilters, page: undefined })}
+            />
             <ServerColumnSelector
               workspaceId={workspaceId}
               listKey="transactions"
@@ -844,7 +848,6 @@ function TransactionList() {
               locale={locale}
               onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
             />
-            <FeatureSettingsLink workspaceId={String(workspaceId)} scope="transactions" />
           </section>
         ) : null}
       />
@@ -1283,6 +1286,9 @@ function TransactionList() {
                 </label>
                 <Input
                   id="create-note"
+                  ref={input => input?.setCustomValidity(Array.from(input.value.trim()).length > 1000
+                    ? (locale === 'es' ? 'Usa como máximo 1000 caracteres en la nota.' : 'Use at most 1,000 characters in the note.')
+                    : '')}
                   name="note"
                   value={formDraft.note}
                   onChange={(e) => setDraft({ ...formDraft, note: e.target.value })}

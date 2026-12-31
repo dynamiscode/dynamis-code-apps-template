@@ -25,7 +25,7 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
-import { FilterPanel } from '../../../components/FilterPanel'
+import { AppliedFilterSummary, FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
@@ -1268,41 +1268,6 @@ function TransactionList() {
       search.to,
   )
 
-  const activeFilterChips: { id: string; text: string; search: TransactionsSearch }[] = [
-    ...(search.q ? [{ id: 'q', text: search.q, search: searchFor(search, { q: undefined, page: 1 }) }] : []),
-    ...(search.direction
-      ? [{ id: 'direction', text: `${labels.direction}: ${search.direction === 'in' ? labels.moneyIn : search.direction === 'out' ? labels.moneyOut : search.direction}`, search: searchFor(search, { direction: undefined, page: 1 }) }]
-      : []),
-    ...(search.payment_method
-      ? [{ id: 'payment_method', text: `${labels.method}: ${methodLabel(labels, filterMethods.find((m) => m.id === search.payment_method) ?? { id: search.payment_method, name: search.payment_method })}`, search: searchFor(search, { payment_method: undefined, page: 1 }) }]
-      : []),
-    ...(search.category_id
-      ? [{ id: 'category_id', text: `${labels.category}: ${txns.categories.find((c) => c.id === search.category_id)?.name ?? search.category_id}`, search: searchFor(search, { category_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.client_id
-      ? [{ id: 'client_id', text: `${labels.client}: ${txns.clientOptions.find((c) => c.id === search.client_id)?.name ?? search.client_id}`, search: searchFor(search, { client_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.entry_id
-      ? [{ id: 'entry_id', text: `${labels.entryId}: ${search.entry_id}`, search: searchFor(search, { entry_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.refund_of_entry_id
-      ? [{ id: 'refund_of_entry_id', text: `${labels.originalRefund}: ${search.refund_of_entry_id}`, search: searchFor(search, { refund_of_entry_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.from
-      ? [{ id: 'from', text: `${labels.fromDate}: ${search.from}`, search: searchFor(search, { from: undefined, page: 1 }) }]
-      : []),
-    ...(search.to
-      ? [{ id: 'to', text: `${labels.toDate}: ${search.to}`, search: searchFor(search, { to: undefined, page: 1 }) }]
-      : []),
-  ]
-
-  const filterCount = activeFilterChips.length
-  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'page', 'limit'])
-  const listReferenceLabel = [
-    labels.title,
-    search.q ? `${labels.search}: ${search.q}` : null,
-    filterCount > 0 ? `${labels.filters}: ${filterCount}` : null,
-  ].filter(Boolean).join(' · ')
   const filterDefinitions: FilterDefinition[] = [
     { key: 'direction', label: labels.direction, operator: labels.equals, options: [{ value: 'in', label: facetLabel('direction', 'in', labels.moneyIn) }, { value: 'out', label: facetLabel('direction', 'out', labels.moneyOut) }] },
     ...(hasMethodFacet || search.payment_method ? [{ key: 'payment_method' as const, label: labels.method, operator: labels.equals, options: filterMethods.map((method) => ({ value: method.id, label: methodFacetLabel(method) })) }] : []),
@@ -1313,6 +1278,19 @@ function TransactionList() {
     { key: 'from', label: labels.date, operator: labels.onOrAfter, type: 'date' },
     { key: 'to', label: labels.date, operator: labels.onOrBefore, type: 'date' },
   ]
+  const activeFilters = filterDefinitions.filter((field) => search[field.key])
+  const clearFilters = Object.fromEntries(activeFilters.map(({ key }) => [key, undefined]))
+  const filterCount = activeFilters.length + (search.q ? 1 : 0)
+  const filterLink = (changes: Partial<TransactionsSearch>) => (props: Pick<React.ComponentProps<'a'>, 'className' | 'aria-label' | 'children'>) => (
+    <Link {...props} to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }}
+      search={searchFor(search, { ...changes, page: 1 })} />
+  )
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'page', 'limit'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    filterCount > 0 ? `${labels.filters}: ${filterCount}` : null,
+  ].filter(Boolean).join(' · ')
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -1512,7 +1490,7 @@ function TransactionList() {
             <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
               {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
             </button> : undefined}
-          {createOnly ? <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" /> : null}
+          <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
         </>}
         toolbar={!createOnly ? (
           <section aria-label={labels.filters} className={toolbarRowClass}>
@@ -1540,26 +1518,21 @@ function TransactionList() {
             <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
               {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
             </FilterPanel>
-            {activeFilterChips.length > 0 ? (
-              <ul className="flex w-full flex-wrap gap-2 wrap-anywhere" aria-label={labels.filters}>
-                {activeFilterChips.map((chip) => (
-                  <li key={chip.id} className="flex items-center gap-2">
-                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                      {chip.text}
-                      <Link
-                        className="text-primary underline underline-offset-4 hover:text-primary/80"
-                        to="/workspaces/$workspaceId/transactions"
-                        params={{ workspaceId: String(workspaceId) }}
-                        search={chip.search}
-                        aria-label={`${labels.removeFilter}: ${chip.text}`}
-                      >
-                        ×
-                      </Link>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <AppliedFilterSummary
+              labels={labels}
+              items={[
+                ...(search.q ? [{ field: labels.search, operator: labels.equals, value: search.q, href: filterLink({ q: undefined }) }] : []),
+                ...activeFilters.map(({ key, label, operator, options }) => {
+                  const value = search[key] ?? ''
+                  return {
+                    field: label, operator,
+                    value: options?.find((option) => option.value === value)?.label ?? value,
+                    href: filterLink({ [key]: undefined }),
+                  }
+                }),
+              ]}
+              clearHref={filterLink({ ...clearFilters, q: undefined })}
+            />
             <ServerColumnSelector
               workspaceId={workspaceId}
               listKey="transactions"
@@ -1592,7 +1565,6 @@ function TransactionList() {
               reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
               label={listReferenceLabel}
             />
-            <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
           </section>
         ) : null}
         stats={!createOnly && summaryRows.length > 0 ? (
@@ -2215,6 +2187,9 @@ function TransactionList() {
                   {(field) => (
                     <field.TextField
                       id="create-note"
+                      ref={input => input?.setCustomValidity(Array.from(input.value.trim()).length > 1000
+                        ? (locale === 'es' ? 'Usa como máximo 1000 caracteres en la nota.' : 'Use at most 1,000 characters in the note.')
+                        : '')}
                       name="note"
                       label={labels.note}
                       labelClassName={formLabelClass}

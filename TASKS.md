@@ -39,6 +39,7 @@ The current branch already has `useListPanel`, `usePageSelection` and `receivabl
 - **Depends on** None
 - **Scope** L02, M02 · [`W/transactions.tsx`](PLAN.md#L452)
 - [ ] Extend RecordViews and ResponsiveTable. Distinguish equal amounts by date, permitted client, account and status. Keep signed amounts aligned. A void is identifiable without color. No nested interactive controls.
+- Account does not apply here. The private UI `TransactionEntry` exposes a payment method and no account. Recording an entry leaves account balances unchanged. Verify accounts in task 30.
 
 ### 4. Adapt compact product and file rows
 
