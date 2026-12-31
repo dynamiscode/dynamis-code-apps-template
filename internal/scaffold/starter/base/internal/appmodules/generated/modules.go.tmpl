@@ -302,7 +302,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
 		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
-		uiapi.WithPresetInvitationDelivery(coreServices.Mailer, catalog, baseServices.Config.PublicURL, true),
+		uiapi.WithPresetInvitationDelivery(coreServices.Mailer, catalog, baseServices.Config.PublicURL, true, baseServices.Logger),
 		uiapi.WithInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
 		uiapi.WithManagedConnections(coreServices.Mailer),
 		uiapi.WithWebhooks(coreServices.Webhooks),

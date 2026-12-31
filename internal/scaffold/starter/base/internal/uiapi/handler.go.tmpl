@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -59,6 +60,7 @@ func txnLocale(h *Handler, r *http.Request, session identity.Session, workspaceI
 }
 
 type Handler struct {
+	logger *slog.Logger
 	exposure              func(string) bool
 	identity              *identity.Service
 	notificationEvents    http.HandlerFunc
@@ -253,8 +255,9 @@ func WithPasswordResetDelivery(mailer appmail.Sender, catalog *i18n.Catalog, pub
 // WithPresetInvitationDelivery enables managed-invitation email delivery for
 // preset invitations. enabled reports whether a mailer is configured; when
 // false the invitation link still returns with a delivery warning.
-func WithPresetInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, publicURL string, enabled bool) Option {
+func WithPresetInvitationDelivery(mailer appmail.Sender, catalog *i18n.Catalog, publicURL string, enabled bool, logger *slog.Logger) Option {
 	return func(h *Handler) {
+		h.logger = logger
 		h.presetMailer = mailer
 		h.presetCatalog = catalog
 		h.presetPublicURL = publicURL
