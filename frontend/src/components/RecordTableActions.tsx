@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { MoreHorizontal, Bot } from 'lucide-react'
-import { Button } from './ui/button'
+import { Button, buttonVariants } from './ui/button'
 import { Menu, type MenuItemDef } from './ui/menu'
 import { useAssistantLauncher } from '../lib/assistant-launcher'
 import { createLabels, useLabels } from '../lib/locale'
@@ -39,15 +39,18 @@ export type RecordAskAI = {
 export function RecordActionsMenu({
   label,
   items,
+  primary,
   askAI,
 }: {
   label: string
   items: Array<RecordActionItem & { render?: React.ReactElement }>
+  primary?: 'download' | 'rename'
   askAI?: RecordAskAI
 }) {
   const launcher = useAssistantLauncher()
   const copy = useLabels(LABELS)
-  const menuItems: MenuItemDef[] = items.map((item) => ({
+  const direct = items.find(item => item.value === primary && !item.destructive && !item.render && !item.disabled)
+  const menuItems: MenuItemDef[] = items.filter(item => item !== direct).map((item) => ({
     value: item.value,
     label: item.label,
     icon: item.icon,
@@ -62,12 +65,13 @@ export function RecordActionsMenu({
     menuItems.push({
       value: 'ask-ai',
       label: copy.askAI,
+      disabled: launcher.referenceCount >= MAX_ASSISTANT_REFERENCES,
+      hint: launcher.referenceCount >= MAX_ASSISTANT_REFERENCES ? copy.draftFull : undefined,
       icon: <Bot size={16} strokeWidth={2} aria-hidden="true" />,
       onSelect: () => launcher.openWithReference(askAI.reference, askAI.label, askAI.summary),
     })
   }
-  if (menuItems.length === 0) return null
-  return (
+  const overflow = menuItems.length > 0 && (
     <Menu
       align="end"
       triggerLabel={copy.moreActions.replace('{label}', label)}
@@ -75,6 +79,22 @@ export function RecordActionsMenu({
       triggerClassName="hover:bg-surface-raised hover:text-foreground"
       items={menuItems}
     />
+  )
+  if (!direct) return overflow
+  const props = {
+    'aria-label': direct.label + ': ' + label,
+    'data-private-ui-operation': direct.operationId,
+    title: direct.label,
+    className: buttonVariants({ variant: 'ghost', size: 'sm', className: 'min-h-11 min-w-11' }),
+  }
+  const content = <>{direct.icon}<span className="hidden @lg:inline">{direct.label}</span></>
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {direct.href
+        ? <a {...props} href={direct.href}>{content}</a>
+        : <button {...props} type="button" onClick={direct.onSelect}>{content}</button>}
+      {overflow}
+    </div>
   )
 }
 
@@ -111,7 +131,7 @@ export function RecordSelectionBar({
           </span>
         ) : null}
       </span>
-      <Button type="button" variant="ghost" size="sm" className="min-h-9" disabled={disabled} onClick={(event) => {
+      <Button type="button" variant="ghost" size="sm" className="min-h-11" disabled={disabled} onClick={(event) => {
         const list = event.currentTarget.closest('[data-record-list]')
         onClear()
         // Conversations remounts its row controls when the selection changes.
@@ -128,7 +148,7 @@ export function RecordSelectionBar({
           type="button"
           variant="outline"
           size="sm"
-          className="min-h-9 aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground"
+          className="h-auto min-h-11 max-w-full whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground"
           disabled={disabled}
           aria-disabled={exceedsLimit || undefined}
           aria-describedby={exceedsLimit ? limitId : undefined}

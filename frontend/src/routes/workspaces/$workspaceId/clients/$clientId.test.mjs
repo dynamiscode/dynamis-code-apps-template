@@ -49,8 +49,17 @@ mock.module('../../../../server/review-cases', () => ({
   } }),
 }))
 
-const { Route } = await import('./$clientId.tsx')
+const { Route, bookingReadState } = await import('./$clientId.tsx')
 const loader = Route.options.loader
+
+test('booking summary and filtered periods have distinct empty states', () => {
+  const empty = { status: 'ok', data: { bookings: [] } }
+  expect(bookingReadState(empty, false)).toBe('empty')
+  expect(bookingReadState(empty, true)).toBe('noMatches')
+  expect(bookingReadState({ status: 'denied' }, true)).toBe('denied')
+  expect(bookingReadState({ status: 'not-found' }, true)).toBe('missing')
+  expect(bookingReadState({ status: 'ok', data: { bookings: [{ id: '1' }] } }, true)).toBeUndefined()
+})
 
 function loaderArgs() {
   return {

@@ -5,6 +5,39 @@ import { badgeVariants } from './ui/badge'
 import { buttonVariants } from './ui/button'
 import { Collapsible } from './ui/collapsible'
 
+type FilterLink = string | ((props: { className: string; 'aria-label'?: string; children: ReactNode }) => ReactNode)
+
+function filterLink(target: FilterLink, className: string, children: ReactNode, label?: string) {
+  const props = { 'aria-label': label, className, children }
+  return typeof target === 'string' ? <a href={target} {...props} /> : target(props)
+}
+
+export function AppliedFilterSummary({ items, labels, clearHref, matchLabel }: {
+  items: readonly { field: string; operator: string; value: string; href: FilterLink }[]
+  labels: { filters: string; removeFilter: string; clearFilters: string }
+  clearHref: FilterLink
+  matchLabel?: string
+}) {
+  if (!items.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {matchLabel ? <span>{matchLabel}</span> : null}
+      <ul className="flex max-w-full flex-wrap gap-2" aria-label={labels.filters}>
+        {items.map(({ field, operator, value, href }, index) => (
+          <li key={index} className={badgeVariants({ variant: 'outline', className: 'max-w-full pl-3 pr-0' })}>
+            <span className="min-w-0 wrap-anywhere">
+              <strong>{field}</strong> <span className="text-muted-foreground">{operator}</span> <strong>{value}</strong>
+            </span>
+            {filterLink(href, 'grid size-11 shrink-0 place-items-center rounded-full text-lg hover:bg-muted', '×',
+              `${labels.removeFilter}: ${field} ${operator} ${value}`.trim())}
+          </li>
+        ))}
+      </ul>
+      {filterLink(clearHref, 'min-h-11 content-center text-primary underline underline-offset-4', labels.clearFilters)}
+    </div>
+  )
+}
+
 type FilterPanelProps = {
   count: number
   labels: { filters: string }

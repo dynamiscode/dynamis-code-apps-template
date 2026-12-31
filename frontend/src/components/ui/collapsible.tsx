@@ -16,6 +16,7 @@ type CollapsibleProps = Omit<
   trigger: ReactNode
   triggerClassName?: string
   panelClassName?: string
+  keepMounted?: boolean
   children: ReactNode
 }
 
@@ -24,6 +25,7 @@ function Collapsible({
   trigger,
   triggerClassName,
   panelClassName,
+  keepMounted,
   children,
   ...props
 }: CollapsibleProps) {
@@ -41,7 +43,7 @@ function Collapsible({
           className="size-4 shrink-0 transition-transform group-data-open:rotate-180"
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel className={panelClassName}>
+      <CollapsiblePanel className={panelClassName} keepMounted={keepMounted}>
         {children}
       </CollapsiblePanel>
     </CollapsiblePrimitive>

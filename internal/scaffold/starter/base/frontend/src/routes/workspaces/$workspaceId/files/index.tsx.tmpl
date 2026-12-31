@@ -414,11 +414,11 @@ function FilesPage() {
       ...(context.canUpload ? [{ ...entityAction('file', 'copy', { label: labels.copy, href: href + '/copy' }), render: <a href={href + '/copy'} onClick={event => openFile(event, file.id)} /> }] : []),
     ]
     return { file, items, href, onClick: (event: React.MouseEvent<HTMLAnchorElement>) => openFile(event, file.id), name: file.name, context: [formatDate(file.createdAt), file.mime].filter(Boolean).join(' · '),
-      value: file.size + ' ' + labels.bytes, actions: <div data-file-actions={file.id}><RecordActionsMenu label={file.name} items={items} /></div> }
+      value: file.size + ' ' + labels.bytes, actions: <div data-file-actions={file.id}><RecordActionsMenu primary="download" label={file.name} items={items} /></div> }
   })
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="@container flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 tabIndex={-1} autoFocus className="text-2xl font-bold outline-none">{labels.title}</h1>

@@ -6,6 +6,7 @@ import { RootPending as RootPendingView, ShellLessPending } from '../components/
 import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
 import { headingPageClass } from '../lib/table-classes'
+import { readLabels, unavailableRead } from '../lib/route-boundaries'
 import { loadShellContext } from '../server/shell'
 import type { ShellContext } from '../server/private-ui-types'
 import { useWebMCP } from '../webmcp'
@@ -115,7 +116,17 @@ function RouterRootPending() {
   return <RootPendingView pathname={pathname} />
 }
 
-function RootError() {
+function RootError({ error }: { error: unknown }) {
+  const unavailable = unavailableRead(error)
+  if (unavailable) return (
+    <main id="main-content" className="mx-auto max-w-xl p-6" role="alert">
+      <h1 lang="en" className={headingPageClass}>{readLabels.en[unavailable]}</h1>
+      <p lang="es">{readLabels.es[unavailable]}</p>
+      <a className={buttonVariants({ className: 'mt-4' })} href="/">
+        <span lang="en">Go home</span><span aria-hidden="true"> / </span><span lang="es">Ir al inicio</span>
+      </a>
+    </main>
+  )
   return (
     <main id="main-content" className="mx-auto flex max-w-xl flex-col gap-4 p-6" role="alert">
       <div lang="en">

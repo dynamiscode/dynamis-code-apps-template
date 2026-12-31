@@ -67,7 +67,6 @@ const LABELS = withCommonLabels({
   lastActivity: 'Last activity',
   status: 'Status',
   actions: 'Actions',
-  open: 'Open in assistant',
   openLabel: 'Open conversation in assistant: {title}',
   menuLabel: 'Conversation actions: {title}',
   selectRow: 'Select {name}',
@@ -127,7 +126,6 @@ const LABELS = withCommonLabels({
   lastActivity: 'Última actividad',
   status: 'Estado',
   actions: 'Acciones',
-  open: 'Abrir en el asistente',
   openLabel: 'Abrir conversación en el asistente: {title}',
   menuLabel: 'Acciones de la conversación: {title}',
   selectRow: 'Seleccionar {name}',
@@ -544,13 +542,12 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
         const pending = conversation.deletionState === 'deletion_pending'
         const title = pending ? retention.pendingTitle : conversation.title || labels.newConversation
         const accessibleTitle = pending ? `${title} (${conversation.id})` : title
-         const openParams = new URLSearchParams({ assistantConversation: conversation.id, assistantReturn: returnHref })
         return (
           <div className="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
             <RecordActionsMenu
               label={accessibleTitle}
+              primary="rename"
               items={[
-                ...(pending ? [] : [entityAction('conversation', 'open', { label: labels.open, href: `/workspaces/${workspaceId}?${openParams.toString()}` })]),
                 entityAction('conversation', 'rename', {
                   label: labels.rename,
                   disabled: pending,
@@ -584,7 +581,7 @@ function AssistantConversationsContent({ workspaceId }: { workspaceId: number })
   })
 
   return (
-    <div data-record-list className={pageStackClass}>
+    <div data-record-list className={pageStackClass + ' @container'}>
       <PageHeader
         eyebrow={labels.eyebrow}
         title={labels.title}

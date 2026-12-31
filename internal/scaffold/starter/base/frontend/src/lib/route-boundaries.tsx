@@ -1,5 +1,5 @@
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
-import { useRouter } from '@tanstack/react-router'
+import { useMatch, useRouter } from '@tanstack/react-router'
 import { Button } from '../components/ui/button'
 import { useLocale } from './locale'
 import { DeniedScreen } from './status-screen'
@@ -18,7 +18,7 @@ export function RoutePending({ className }: { className?: string }) {
     <div role="status" aria-busy="true" className={cn('mx-auto max-w-xl p-6', className)}>
       <div className="h-8 w-48 animate-pulse rounded-md bg-muted" aria-hidden="true" />
       <div className="mt-4 h-24 w-full animate-pulse rounded-md bg-muted" aria-hidden="true" />
-      <span className="sr-only">{locale === 'es' ? 'Cargando…' : 'Loading…'}</span>
+      <span>{locale === 'es' ? 'Cargando…' : 'Loading…'}</span>
     </div>
   )
 }
@@ -32,10 +32,25 @@ export function InvalidIdScreen({ title, body }: { title: string; body: string }
   return <DeniedScreen title={title} body={body} />
 }
 
-export function TableRouteError({ reset }: { reset: () => void }) {
+export function unavailableRead(value: unknown) {
+  if (!value || typeof value !== 'object') return
+  const status = 'status' in value ? value.status : 'statusCode' in value ? value.statusCode : undefined
+  if (status === 403 || status === 401 || status === 'denied' || status === 'forbidden') return 'denied'
+  if (status === 404 || status === 'missing' || status === 'notFound' || status === 'not-found') return 'missing'
+}
+
+export const readLabels = {
+  en: { denied: 'You do not have access to this information.', missing: 'This information is no longer available.', empty: 'No records yet.', noMatches: 'No matches. Try changing your filters.', recovered: 'Section loaded.' },
+  es: { denied: 'No tienes acceso a esta información.', missing: 'Esta información ya no está disponible.', empty: 'Aún no hay registros.', noMatches: 'Sin resultados. Prueba con otros filtros.', recovered: 'Se cargó la sección.' },
+}
+
+export function TableRouteError({ reset, error }: { reset: () => void; error?: unknown }) {
   const locale = useLocale()
   const router = useRouter()
+  const matchId = useMatch({ strict: false, select: match => match.id })
   const queryError = useQueryErrorResetBoundary()
+  const unavailable = unavailableRead(error)
+  if (unavailable) return <div role="alert" className="mx-auto max-w-xl p-6">{readLabels[locale][unavailable]}</div>
   const labels = locale === 'es'
     ? { title: 'No se pudo cargar la página', message: 'Comprueba tu conexión y vuelve a intentarlo.', retry: 'Volver a intentar' }
     : { title: 'Unable to load this page', message: 'Check your connection and try again.', retry: 'Try again' }
@@ -46,7 +61,7 @@ export function TableRouteError({ reset }: { reset: () => void }) {
       <p className="mt-2">{labels.message}</p>
       <Button type="button" className="mt-4" onClick={() => {
         queryError.reset()
-        void router.invalidate().then(reset)
+        void router.invalidate({ filter: match => match.id === matchId }).then(reset)
       }}>
         {labels.retry}
       </Button>

@@ -25,14 +25,14 @@ import type {
 } from '../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../components/ListViewSwitcher'
 import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../components/ColumnSelector'
-import { FilterPanel } from '../../../components/FilterPanel'
+import { AppliedFilterSummary, FilterPanel } from '../../../components/FilterPanel'
 import { FilterActions, FilterAddCondition, FilterConditionEditor } from '../../../components/FilterCondition'
 import { withCommonLabels, useLocale } from '../../../lib/locale'
 import { formatDate, formatDateTime, formatNumber } from '../../../lib/format'
 import { RoutePending, TableRouteError, InvalidIdScreen } from '../../../lib/route-boundaries'
 import { sortingFromSearch, pageCount as pageCountFor, pageRecoveryHref, usePageRecovery } from '../../../lib/table-helpers'
 import { goToLogin } from '../../../lib/auth-redirects'
-import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
+import {headingPageClass, headingSectionClass, MUTED_TEXT, stickyTableHeadClass, formHintClass, formLabelClass, pageStackClass, toolbarRowClass, toolbarSearchClass, tableDensityClass, tableCellHitClass, tableRowCellLinkClass, tableSelectableRowsClass, useTableDensity} from '../../../lib/table-classes'
 import { PageHeader } from '../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../components/AskAIButton'
@@ -62,11 +62,10 @@ import {
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
-import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { useSelector } from '@tanstack/react-form'
-import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { SelectField, ComboboxField, DateField, OptionalSection, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -773,6 +772,11 @@ function TransactionList() {
     defaultValues: defaultCreateDraft,
     onSubmit: async ({ value }) => {
       if (uncertain || option || optionBusy || !scope) return
+      if (value.direction === 'in' && value.categoryId) {
+        setCreateError(labels.categoryDirection)
+        document.getElementById('create-category')?.focus()
+        return
+      }
       if (!navigator.locks) {
         setCreateError(es ? 'Usa una conexión segura y un navegador compatible con Web Locks para registrar el movimiento.' : 'Use a secure connection and a browser that supports Web Locks to record this entry.')
         return
@@ -1157,7 +1161,7 @@ function TransactionList() {
   const pageSelected = selectedEntries.length
   const entrySelection = (entry: TransactionEntry) => (
     <Checkbox
-      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details + ' #' + entry.id)}
+      aria-label={labels.selectRow.replace('{name}', entry.description || labels.details) + ' #' + entry.id}
       checked={Boolean(selectedIds[entry.id])}
       onChange={(event) => {
         const checked = event.target.checked
@@ -1264,41 +1268,6 @@ function TransactionList() {
       search.to,
   )
 
-  const activeFilterChips: { id: string; text: string; search: TransactionsSearch }[] = [
-    ...(search.q ? [{ id: 'q', text: search.q, search: searchFor(search, { q: undefined, page: 1 }) }] : []),
-    ...(search.direction
-      ? [{ id: 'direction', text: `${labels.direction}: ${search.direction === 'in' ? labels.moneyIn : search.direction === 'out' ? labels.moneyOut : search.direction}`, search: searchFor(search, { direction: undefined, page: 1 }) }]
-      : []),
-    ...(search.payment_method
-      ? [{ id: 'payment_method', text: `${labels.method}: ${methodLabel(labels, filterMethods.find((m) => m.id === search.payment_method) ?? { id: search.payment_method, name: search.payment_method })}`, search: searchFor(search, { payment_method: undefined, page: 1 }) }]
-      : []),
-    ...(search.category_id
-      ? [{ id: 'category_id', text: `${labels.category}: ${txns.categories.find((c) => c.id === search.category_id)?.name ?? search.category_id}`, search: searchFor(search, { category_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.client_id
-      ? [{ id: 'client_id', text: `${labels.client}: ${txns.clientOptions.find((c) => c.id === search.client_id)?.name ?? search.client_id}`, search: searchFor(search, { client_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.entry_id
-      ? [{ id: 'entry_id', text: `${labels.entryId}: ${search.entry_id}`, search: searchFor(search, { entry_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.refund_of_entry_id
-      ? [{ id: 'refund_of_entry_id', text: `${labels.originalRefund}: ${search.refund_of_entry_id}`, search: searchFor(search, { refund_of_entry_id: undefined, page: 1 }) }]
-      : []),
-    ...(search.from
-      ? [{ id: 'from', text: `${labels.fromDate}: ${search.from}`, search: searchFor(search, { from: undefined, page: 1 }) }]
-      : []),
-    ...(search.to
-      ? [{ id: 'to', text: `${labels.toDate}: ${search.to}`, search: searchFor(search, { to: undefined, page: 1 }) }]
-      : []),
-  ]
-
-  const filterCount = activeFilterChips.length
-  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'page', 'limit'])
-  const listReferenceLabel = [
-    labels.title,
-    search.q ? `${labels.search}: ${search.q}` : null,
-    filterCount > 0 ? `${labels.filters}: ${filterCount}` : null,
-  ].filter(Boolean).join(' · ')
   const filterDefinitions: FilterDefinition[] = [
     { key: 'direction', label: labels.direction, operator: labels.equals, options: [{ value: 'in', label: facetLabel('direction', 'in', labels.moneyIn) }, { value: 'out', label: facetLabel('direction', 'out', labels.moneyOut) }] },
     ...(hasMethodFacet || search.payment_method ? [{ key: 'payment_method' as const, label: labels.method, operator: labels.equals, options: filterMethods.map((method) => ({ value: method.id, label: methodFacetLabel(method) })) }] : []),
@@ -1309,6 +1278,19 @@ function TransactionList() {
     { key: 'from', label: labels.date, operator: labels.onOrAfter, type: 'date' },
     { key: 'to', label: labels.date, operator: labels.onOrBefore, type: 'date' },
   ]
+  const activeFilters = filterDefinitions.filter((field) => search[field.key])
+  const clearFilters = Object.fromEntries(activeFilters.map(({ key }) => [key, undefined]))
+  const filterCount = activeFilters.length + (search.q ? 1 : 0)
+  const filterLink = (changes: Partial<TransactionsSearch>) => (props: Pick<React.ComponentProps<'a'>, 'className' | 'aria-label' | 'children'>) => (
+    <Link {...props} to="/workspaces/$workspaceId/transactions" params={{ workspaceId: String(workspaceId) }}
+      search={searchFor(search, { ...changes, page: 1 })} />
+  )
+  const listQueryValue = listReferenceQuery(search as Record<string, unknown>, ['q', 'direction', 'payment_method', 'category_id', 'client_id', 'entry_id', 'refund_of_entry_id', 'from', 'to', 'sort', 'order', 'page', 'limit'])
+  const listReferenceLabel = [
+    labels.title,
+    search.q ? `${labels.search}: ${search.q}` : null,
+    filterCount > 0 ? `${labels.filters}: ${filterCount}` : null,
+  ].filter(Boolean).join(' · ')
 
   const problemText = (problem: { code?: string; detail?: string } | null) => {
     switch (problem?.code) {
@@ -1502,14 +1484,89 @@ function TransactionList() {
       {verificationPath && actionError !== unknown && <p role="alert" className={alertVariants({ variant: 'destructive' })}>{unknown}</p>}
       {!createOpen && !detail && verification}
       <PageHeader
-        actions={<>
-          <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
-        {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
-          <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
-            {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
-          </button> : undefined}
-        </>}
         title={labels.title}
+        actions={<>
+          {txns.canCreate && (hasDraft || !workspace?.features.includes('finance') || createOnly) ?
+            <button id="resume-transaction" type="button" className={buttonVariants()} onClick={() => setCreateOpen(true)}>
+              {hasDraft ? (es ? 'Retomar borrador' : 'Resume draft') : labels.create}
+            </button> : undefined}
+          <FeatureSettingsLink workspaceId={String(routeWorkspaceId)} scope="transactions" />
+        </>}
+        toolbar={!createOnly ? (
+          <section aria-label={labels.filters} className={toolbarRowClass}>
+            <form method="get" action={basePath} className={toolbarSearchClass}>
+              <div>
+                <label htmlFor="txn-search" className="block font-medium">
+                  {labels.search}
+                </label>
+                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
+                  <Input
+                    id="txn-search"
+                    key={search.q}
+                    name="q"
+                    type="search"
+                    defaultValue={search.q ?? ''}
+                  />
+                  <InputClear aria-label={labels.clearSearch} />
+                </InputGroup>
+              </div>
+              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
+              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>
+                {locale === 'es' ? 'Buscar' : 'Search'}
+              </button>
+            </form>
+            <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
+              {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
+            </FilterPanel>
+            <ServerColumnSelector
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              columns={columnPrefs}
+              options={columnOptions}
+              fixedKeys={['description']}
+              locale={locale}
+              panelId="transactions-columns"
+              onColumnsChange={setColumnPrefs}
+            />
+            <ListViewSwitcher
+              workspaceId={workspaceId}
+              listKey="transactions"
+              csrf={data.csrf}
+              initialViews={saved?.status === 'ok' ? saved.views : null}
+              currentQuery={new URLSearchParams(
+                Object.entries({
+                  direction: search.direction, payment_method: search.payment_method,
+                  category_id: search.category_id, client_id: search.client_id,
+                  entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
+                  from: search.from, to: search.to, sort: search.sort, order: search.order,
+                }).filter((entry): entry is [string, string] => Boolean(entry[1])),
+              ).toString()}
+              currentQ={search.q}
+              locale={locale}
+              onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
+            />
+            <AskAIButton
+              reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
+              label={listReferenceLabel}
+            />
+            <AppliedFilterSummary
+              labels={labels}
+              items={[
+                ...(search.q ? [{ field: labels.search, operator: labels.equals, value: search.q, href: filterLink({ q: undefined }) }] : []),
+                ...activeFilters.map(({ key, label, operator, options }) => {
+                  const value = search[key] ?? ''
+                  return {
+                    field: label, operator,
+                    value: options?.find((option) => option.value === value)?.label ?? value,
+                    href: filterLink({ [key]: undefined }),
+                  }
+                }),
+              ]}
+              clearHref={filterLink({ ...clearFilters, q: undefined })}
+            />
+          </section>
+        ) : null}
         stats={!createOnly && summaryRows.length > 0 ? (
           <>
             <h2 id="txn-summary-title" className="sr-only">{labels.summaryTotals}</h2>
@@ -1551,92 +1608,6 @@ function TransactionList() {
           <span>{actionError}</span>
         </div>
       ) : null}
-
-      {!createOnly ? (
-        <section aria-label={labels.filters}>
-          <div>
-            {activeFilterChips.length > 0 ? (
-              <ul className="mb-4 flex flex-wrap gap-2" aria-label={labels.filters}>
-                {activeFilterChips.map((chip) => (
-                  <li key={chip.id} className="flex items-center gap-2">
-                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                      {chip.text}
-                      <Link
-                        className="text-primary underline underline-offset-4 hover:text-primary/80"
-                        to="/workspaces/$workspaceId/transactions"
-                        params={{ workspaceId: String(workspaceId) }}
-                        search={chip.search}
-                        aria-label={`${labels.removeFilter}: ${chip.text}`}
-                      >
-                        ×
-                      </Link>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <div className={toolbarRowClass}>
-            <form method="get" action={basePath} className="flex w-full flex-wrap items-end gap-2 sm:w-auto max-sm:[&>div:first-child]:min-w-0 max-sm:[&>div:first-child]:flex-1 max-sm:[&>button]:w-auto">
-              <div>
-                <label htmlFor="txn-search" className="block font-medium">
-                  {labels.search}
-                </label>
-                <InputGroup className="mt-1 min-h-11 w-full sm:w-auto">
-                  <Input
-                    id="txn-search"
-                    key={search.q}
-                    name="q"
-                    type="search"
-                    defaultValue={search.q ?? ''}
-                  />
-                  <InputClear aria-label={labels.clearSearch} />
-                </InputGroup>
-              </div>
-              <HiddenInputs fields={[['direction', search.direction], ['payment_method', search.payment_method], ['category_id', search.category_id], ['client_id', search.client_id], ['entry_id', search.entry_id], ['refund_of_entry_id', search.refund_of_entry_id], ['from', search.from], ['to', search.to], ['sort', search.sort], ['order', search.order], ['limit', search.limit], ['details', search.details], ['client_q', search.client_q], ['client_page', search.client_page]]} />
-              <button type="submit" className={buttonVariants({ variant: 'outline', className: 'min-h-11 w-full sm:w-auto' })}>
-                {locale === 'es' ? 'Buscar' : 'Search'}
-              </button>
-            </form>
-            <ServerColumnSelector
-              workspaceId={workspaceId}
-              listKey="transactions"
-              csrf={data.csrf}
-              columns={columnPrefs}
-              options={columnOptions}
-              fixedKeys={['description']}
-              locale={locale}
-              panelId="transactions-columns"
-              onColumnsChange={setColumnPrefs}
-            />
-            <AskAIButton
-              reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
-              label={listReferenceLabel}
-            />
-            <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
-              {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
-            </FilterPanel>
-            <ListViewSwitcher
-              workspaceId={workspaceId}
-              listKey="transactions"
-              csrf={data.csrf}
-              initialViews={saved?.status === 'ok' ? saved.views : null}
-              currentQuery={new URLSearchParams(
-                Object.entries({
-                  direction: search.direction, payment_method: search.payment_method,
-                  category_id: search.category_id, client_id: search.client_id,
-                  entry_id: search.entry_id, refund_of_entry_id: search.refund_of_entry_id,
-                  from: search.from, to: search.to, sort: search.sort, order: search.order,
-                }).filter((entry): entry is [string, string] => Boolean(entry[1])),
-              ).toString()}
-              currentQ={search.q}
-              locale={locale}
-              onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
-            />
-            </div>
-          </div>
-        </section>
-      ) : null}
-
 
       {!createOnly ? (
         <section aria-labelledby="txn-entries-title">
@@ -1685,7 +1656,13 @@ function TransactionList() {
               <RecordViews locale={locale} records={table.getRowModel().rows.map(({ original: item }) => ({
                 href: transactionDetailsHref(item.id), onClick: openDetail(item.id), name: item.description || labels.details,
                   selection: selecting && entrySelection(item),
-                  context: [formatDate(item.occurredOn, locale), methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }), item.voidedAt && labels.statusVoided].filter(Boolean).join(' · '),
+                  context: [
+                    formatDate(item.occurredOn, locale),
+                    item.clientName,
+                    methodLabel(labels, { id: item.paymentMethod, name: item.paymentMethodName || item.paymentMethod }),
+                    item.voidedAt ? labels.statusVoided : labels.statusNotVoided,
+                    '#' + item.id,
+                  ],
                   value: (item.direction === 'in' ? '+ ' : '− ') + item.amountFormatted, voided: Boolean(item.voidedAt),
                 }))}>
                 <p id="transactions-table-scroll" className="sr-only">{labels.tableScroll}</p>
@@ -2130,7 +2107,7 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
-              {(!income || formDraft.categoryId) && (activeCategories.length > 0 || manageCategories) ? (
+              {formDraft.categoryId || (!income && (activeCategories.length > 0 || manageCategories)) ? (
               <div>
                 <createForm.AppField name="categoryId">
                   {(field) => (
@@ -2140,22 +2117,11 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
-              ) : formDraft.categoryId ? (
-                <input type="hidden" name="categoryId" value={formDraft.categoryId} />
               ) : null}
               {(manageCategories || manageMethods) && <div className="flex flex-wrap gap-x-4 sm:col-span-2">
                 {manageCategories && <button type="button" className="min-h-11 underline" onClick={() => setOption('categoryId')}>{es ? 'Crear categoría' : 'Create category'}</button>}
                 {manageMethods && <button type="button" className="min-h-11 underline" onClick={() => setOption('paymentMethod')}>{es ? 'Añadir método de pago' : 'Add payment method'}</button>}
               </div>}
-              <Collapsible
-                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
-                defaultOpen={Boolean(formDraft.clientId || formDraft.amountMode === 'minor' || formDraft.note)}
-                className="sm:col-span-2"
-                trigger={labels.advancedOptions}
-                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
-              >
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <createForm.AppField name="amountMode" listeners={{ onChange: () => createForm.setFieldValue('amount', '') }}>
                   {(field) => (
@@ -2165,6 +2131,13 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
+              <OptionalSection
+                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
+                defaultOpen={Boolean(formDraft.clientId || formDraft.note)}
+                className="sm:col-span-2"
+                summary={`${labels.advancedOptions} · ${labels.client}, ${labels.note}`}
+              >
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <createForm.AppField name="clientId">
                   {(field) => (
@@ -2214,6 +2187,9 @@ function TransactionList() {
                   {(field) => (
                     <field.TextField
                       id="create-note"
+                      ref={input => input?.setCustomValidity(Array.from(input.value.trim()).length > 1000
+                        ? (locale === 'es' ? 'Usa como máximo 1000 caracteres en la nota.' : 'Use at most 1,000 characters in the note.')
+                        : '')}
                       name="note"
                       label={labels.note}
                       labelClassName={formLabelClass}
@@ -2223,7 +2199,7 @@ function TransactionList() {
                 </createForm.AppField>
               </div>
                 </div>
-              </Collapsible>
+              </OptionalSection>
               {(manageCategories || manageMethods) && (
                 <details className="sm:col-span-2 text-sm">
                   <summary className="min-h-11 cursor-pointer py-3 font-medium">

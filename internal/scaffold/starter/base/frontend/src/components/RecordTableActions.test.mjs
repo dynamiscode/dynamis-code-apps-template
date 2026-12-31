@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { launchBrowser, VIEWPORT } from '../../../scripts/browser-utils.mjs'
 
 const frontend = fileURLToPath(new URL('../../', import.meta.url))
@@ -23,7 +24,7 @@ test('shared row actions render contract provenance, destructive styling and sel
       include: ['react', 'react-dom/client', '@ui-sdk/react/menu', 'lucide-react', 'class-variance-authority', 'clsx', 'tailwind-merge'],
     },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../', import.meta.url))] } },
-    plugins: [react({ fastRefresh: false }), {
+    plugins: [tailwindcss(), react({ fastRefresh: false }), {
       name: 'record-actions-fixture',
       enforce: 'pre',
       resolveId(id, importer) {
@@ -48,6 +49,7 @@ export function useLabels(dict) { return dict.en }`
         if (id !== '\0record-actions-entry.jsx') return
         return `import React from 'react'
 import { createRoot } from 'react-dom/client'
+import '/src/styles.css'
 import { AssistantLauncherContext } from '/src/lib/assistant-launcher.ts'
 import { RecordActionsMenu, RecordSelectionBar } from ${JSON.stringify(`/@fs${component}`)}
 import { entityAction } from ${JSON.stringify(`/@fs${recordActions}`)}
@@ -56,14 +58,29 @@ function App() {
   const [page, setPage] = React.useState(1)
   const [selected, setSelected] = usePageSelection({ workspaceId: 1, page })
   const [referenceCount, setReferenceCount] = React.useState(7)
-  const launcher = { available: true, referenceCount, openWithReference: ref => (window.__added ||= []).push(ref.id) }
+  const launcher = { available: referenceCount >= 0, referenceCount, openWithReference: ref => (window.__added ||= []).push(ref.id) }
   return React.createElement(AssistantLauncherContext.Provider, { value: launcher },
+    React.createElement('button', { onClick: () => setReferenceCount(8) }, 'Fill draft'),
+    React.createElement('button', { onClick: () => setReferenceCount(-1) }, 'Disable assistant'),
     React.createElement('button', { onClick: () => setReferenceCount(6) }, 'Remove reference'),
     React.createElement('button', { id: 'select', onClick: () => setSelected({ a: true }) }, selected.a ? 'Selected' : 'Select'),
     React.createElement('button', { id: 'switch', onClick: () => setPage(3 - page) }, 'Switch page'),
     React.createElement(RecordActionsMenu, {
       label: 'Acme',
-      items: [entityAction('conversation', 'delete', { label: 'Delete', onSelect: () => { window.__menuClicked = true } })],
+      primary: 'rename',
+      items: [
+        entityAction('conversation', 'rename', { label: 'Rename', onSelect: () => { window.__renamed = true } }),
+        entityAction('conversation', 'delete', { label: 'Delete', onSelect: () => { window.__menuClicked = true } }),
+      ],
+    }),
+    React.createElement(RecordActionsMenu, {
+      label: 'Report',
+      primary: 'download',
+      askAI: { reference: { kind: 'record', type: 'file', id: '1' }, label: 'Report' },
+      items: [
+        entityAction('file', 'download', { label: 'Download', href: '#download' }),
+        entityAction('file', 'versions', { label: 'Versions', href: '#versions' }),
+      ],
     }),
     React.createElement(RecordSelectionBar, {
       count: 2,
@@ -72,7 +89,7 @@ function App() {
       actions: React.createElement('button', { type: 'button', id: 'bulk-action' }, 'Bulk move'),
     }))
 }
-createRoot(document.getElementById('root')).render(React.createElement(App))`
+createRoot(document.getElementById('root')).render(React.createElement('div', { className: '@container' }, React.createElement(App)))`
       },
     }],
   })
@@ -80,7 +97,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
   try {
     await server.listen()
     browser = await launchBrowser()
-    const page = await browser.newPage({ viewport: VIEWPORT })
+    const page = await browser.newPage({ viewport: VIEWPORT, hasTouch: true })
     await page.addInitScript(`window.addEventListener('error', event => (window.__fixtureErrors ||= []).push(event.message))`)
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/record-actions-test`)
     await page.getByRole('button', { name: 'More actions: Acme' }).waitFor({ state: 'visible', timeout: 5000 })
@@ -106,6 +123,31 @@ createRoot(document.getElementById('root')).render(React.createElement(App))`
     assert.equal(await item.evaluate((element) => element.hasAttribute('data-destructive')), true)
     await item.click()
     assert.equal(await page.evaluate(() => window.__menuClicked), true)
+    const download = page.getByRole('link', { name: 'Download: Report' })
+    assert.equal(await download.locator('span').isVisible(), true)
+    await page.setViewportSize({ width: 320, height: 520 })
+    assert.equal(await download.locator('span').isVisible(), false)
+    await page.getByRole('button', { name: 'Fill draft' }).click()
+    const more = page.getByRole('button', { name: 'More actions: Report' })
+    assert.equal(await download.getAttribute('data-private-ui-operation'), 'downloadFile')
+    await download.focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await more.evaluate(button => button === document.activeElement), true)
+    await page.keyboard.press('Enter')
+    const versions = page.getByRole('menuitem', { name: 'Versions' })
+    await versions.waitFor({ timeout: 3000 })
+    assert.equal(await page.getByRole('menuitem', { name: /Ask AI/ }).isDisabled(), true)
+    assert.equal(await page.getByRole('menuitem', { name: /Download/ }).count(), 0)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'More actions: Report')
+    await page.getByRole('button', { name: 'Disable assistant' }).tap()
+    assert.equal(await ask.count(), 0)
+    assert.equal(await page.locator('#bulk-action').isEnabled(), true)
+    await more.tap()
+    await versions.tap({ timeout: 3000 })
+    assert.equal(new URL(page.url()).hash, '#versions')
+    await page.getByRole('button', { name: 'Rename: Acme' }).tap()
+    assert.equal(await page.evaluate(() => window.__renamed), true)
     await page.locator('#select').click()
     assert.equal(await page.locator('#select').innerText(), 'Selected')
     await page.locator('#switch').click()

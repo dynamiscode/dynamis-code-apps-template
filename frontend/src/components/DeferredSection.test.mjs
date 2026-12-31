@@ -110,7 +110,7 @@ test('renders resolved deferred data without a pending fallback', async () => {
   expect(result.html).not.toContain('Loading bookings')
 })
 
-test('deferred redirect navigates to login without a local alert and ordinary errors keep retry', async () => {
+test('redirects reach login and section and table retries preserve unrelated work', async () => {
   const frontend = fileURLToPath(new URL('../../', import.meta.url))
   const component = fileURLToPath(new URL('./DeferredSection.tsx', import.meta.url))
   const cacheDir = mkdtempSync(path.join(os.tmpdir(), 'deferred-section-vite-'))
@@ -119,7 +119,7 @@ test('deferred redirect navigates to login without a local alert and ordinary er
     root: frontend,
     cacheDir,
     optimizeDeps: {
-      include: ['react', 'react-dom/client', '@tanstack/react-router', 'class-variance-authority', 'clsx', 'tailwind-merge'],
+    include: ['react', 'react-dom/client', '@tanstack/react-router', '@tanstack/react-query', 'class-variance-authority', 'clsx', 'tailwind-merge'],
     },
     server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../../', import.meta.url))] } },
     plugins: [react({ fastRefresh: false }), {
@@ -135,6 +135,7 @@ test('deferred redirect navigates to login without a local alert and ordinary er
 import { createRoot } from 'react-dom/client'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, defer, Outlet, redirect, RouterProvider } from '@tanstack/react-router'
 import { DeferredSection } from ${JSON.stringify(`/@fs${component}`)}
+import { TableRouteError } from '/src/lib/route-boundaries.tsx'
 function RedirectPage() {
   const [promise] = React.useState(() => defer(new Promise((_, reject) => {
     setTimeout(() => reject(redirect({ href: '/login?return_to=%2Fworkspaces%2F1' })), 20)
@@ -161,23 +162,27 @@ function ErrorPage() {
   const [promise] = React.useState(() => defer(new Promise((_, reject) => {
     setTimeout(() => reject(new Error('boom')), 20)
   })))
-  return React.createElement(DeferredSection, {
+  return React.createElement('div', null, React.createElement('input', { 'aria-label': 'Draft' }), React.createElement(DeferredSection, {
     promise,
     retry: () => Promise.resolve({ label: 'recovered' }),
     loadingLabel: 'Loading error',
     errorMessage: 'Section could not be loaded.',
     retryLabel: 'Try again',
-  }, (data) => React.createElement('p', null, data.label))
+  }, (data) => React.createElement('p', null, data.label)))
 }
-const rootRoute = createRootRoute({ component: () => React.createElement(Outlet) })
+window.reads = { root: 0, child: 0 }
+const rootRoute = createRootRoute({ component: () => React.createElement(Outlet), staleTime: Infinity, loader: () => { window.reads.root++ } })
 const routeTree = rootRoute.addChildren([
+  createRoute({ getParentRoute: () => rootRoute, path: '/table', errorComponent: TableRouteError,
+    loader: () => { if (++window.reads.child === 1) throw new Error('table unavailable') },
+    component: () => React.createElement('p', null, 'Table ready') }),
   createRoute({ getParentRoute: () => rootRoute, path: '/redirect', component: RedirectPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/marker', component: MarkerRedirectPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/error', component: ErrorPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/login', component: () => React.createElement('p', { id: 'login-screen' }, 'Login screen') }),
 ])
 const caseName = new URLSearchParams(location.search).get('case')
-const initial = caseName === 'error' ? '/error' : caseName === 'marker' ? '/marker' : '/redirect'
+const initial = caseName === 'table' ? '/table' : caseName === 'error' ? '/error' : caseName === 'marker' ? '/marker' : '/redirect'
 const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [initial] }), defaultPreload: false })
 window.__router = router
 createRoot(document.getElementById('root')).render(React.createElement(RouterProvider, { router }))`
@@ -211,13 +216,42 @@ createRoot(document.getElementById('root')).render(React.createElement(RouterPro
     await page.getByRole('alert').waitFor({ state: 'visible', timeout: 5000 })
     expect(await page.getByRole('alert').innerText()).toContain('Section could not be loaded.')
     expect(await page.getByText('recovered').count()).toBe(0)
+    await page.getByLabel('Draft').fill('unsaved')
     await page.getByRole('button', { name: 'Try again' }).click()
     await page.getByText('recovered').waitFor({ state: 'visible', timeout: 5000 })
+    expect(await page.getByLabel('Draft').inputValue()).toBe('unsaved')
+    expect(await page.getByRole('status').allTextContents()).toEqual(['Section loaded.'])
     expect(await page.locator('[role="alert"]').count()).toBe(0)
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/deferred-section-fixture?case=table`)
+    await page.getByRole('button', { name: 'Try again' }).click({ timeout: 3000 })
+    await page.getByText('Table ready').waitFor({ timeout: 3000 })
+    expect(await page.evaluate(() => window.reads)).toEqual({ root: 1, child: 2 })
     await page.close()
   } finally {
     await browser?.close()
     await server.close()
     rmSync(cacheDir, { recursive: true, force: true })
   }
-})
+}, 20000)
+
+for (const [status, message, role] of [
+  ['empty', 'No records yet.', 'status'],
+  ['noMatches', 'No matches.', 'status'],
+  ['denied', 'do not have access', 'alert'],
+  [404, 'no longer available', 'alert'],
+  ['not-found', 'no longer available', 'alert'],
+  ['failed', 'Failed read', 'alert'],
+]) {
+  test(`deferred ${status} replaces stale data and announces once`, async () => {
+    const promise = defer(Promise.resolve({ status, label: 'private data' }))
+    await promise
+    const { html } = await streamComponent(createElement(DeferredSection, {
+      promise, retry: () => promise, errorMessage: 'Failed read', retryLabel: 'Retry',
+      readState: (result) => ['empty', 'noMatches', 'failed'].includes(result.status) ? result.status : undefined,
+    }, result => result.label)).done
+    expect(html).toContain(message)
+    expect(html).not.toContain('private data')
+    expect(html.match(/role="(alert|status)"/g)).toEqual([`role="${role}"`])
+    expect(html.includes('Retry')).toBe(status === 'failed')
+  })
+}
