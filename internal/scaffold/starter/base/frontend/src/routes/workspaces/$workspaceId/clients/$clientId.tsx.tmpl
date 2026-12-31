@@ -73,6 +73,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
     nextAction: 'Next action', noNextAction: 'No next action set', due: 'Due', owner: 'Owner',
     bookings: 'Upcoming bookings', bookingsAll: 'Client bookings', bookingsEmpty: 'No bookings found.',
+    bookingsDenied: 'You do not have permission to view these bookings.', bookingsMissing: 'These bookings are no longer available.',
     viewBookings: 'View all bookings', upcoming: 'Upcoming', past: 'Past', backSummary: 'Back to client',
     newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
     setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
@@ -104,6 +105,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
     nextAction: 'Próxima acción', noNextAction: 'No se ha establecido una próxima acción', due: 'Fecha límite', owner: 'Responsable',
     bookings: 'Próximas reservas', bookingsAll: 'Reservas del cliente', bookingsEmpty: 'No se encontraron reservas.',
+    bookingsDenied: 'No tienes permiso para ver estas reservas.', bookingsMissing: 'Estas reservas ya no están disponibles.',
     viewBookings: 'Ver todas las reservas', upcoming: 'Próximas', past: 'Pasadas', backSummary: 'Volver al cliente',
     newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
     setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
@@ -476,6 +478,12 @@ function ClientDetailPage() {
               <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
             </nav>
           ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
+        </section>
+      ) : search.bookings && (bookingResult?.status === 'denied' || bookingResult?.status === 'not-found') ? (
+        <section aria-labelledby="bookings-heading" className={`${cardClass} p-6`}>
+          <h2 id="bookings-heading" className="text-xl font-bold">{labels.bookingsAll}</h2>
+          <p role="status" className="my-3">{bookingResult.status === 'denied' ? labels.bookingsDenied : labels.bookingsMissing}</p>
+          <a className="underline underline-offset-2" href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
         </section>
       ) : null}
 
