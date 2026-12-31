@@ -68,6 +68,10 @@ func TestSchedulingResourcesREST(t *testing.T) {
 	if response := serveAuthorized(h, http.MethodPut, hoursPath, `{"hours":[{"weekday":1,"start":"09:00","end":"17:00"}]}`, token, nil); response.Code != http.StatusNoContent {
 		t.Fatalf("hours: %d %s", response.Code, response.Body.String())
 	}
+	stale := `{"hours":[],"expected":{"timeZone":"UTC","replaceHidden":false,"hours":[]}}`
+	if response := serveAuthorized(h, http.MethodPut, hoursPath, stale, token, nil); response.Code != http.StatusConflict {
+		t.Fatalf("stale hours: %d, want 409", response.Code)
+	}
 	if response := serveAuthorized(h, http.MethodPut, hoursPath, `{"hours":[{"weekday":1,"start":"17:00","end":"09:00"}]}`, token, nil); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid hours: %d %s", response.Code, response.Body.String())
 	}

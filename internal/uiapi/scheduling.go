@@ -38,7 +38,7 @@ type schedulingResourcesService interface {
 	Create(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, name string, user *identity.UserID) (scheduling.Resource, error)
 	Update(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, resource scheduling.ResourceID, name string, user *identity.UserID) error
 	SetTimeZone(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, zone string) error
-	SetWorkingHours(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, resource scheduling.ResourceID, hours []scheduling.WorkingHours) error
+	ReplaceWorkingHours(ctx context.Context, actor identity.Principal, workspaceID identity.WorkspaceID, resource scheduling.ResourceID, hours []scheduling.WorkingHours, expected *scheduling.HoursSnapshot) error
 }
 
 type schedulingBookingsService interface {
@@ -712,7 +712,8 @@ func (h *Handler) updateSchedulingHours(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var input struct {
-		Hours []schedulingHoursJSON `json:"hours"`
+		Hours    []schedulingHoursJSON     `json:"hours"`
+		Expected *scheduling.HoursSnapshot `json:"expected,omitempty"`
 	}
 	if !decodeSchedulingBody(w, r, &input) {
 		return
@@ -724,7 +725,11 @@ func (h *Handler) updateSchedulingHours(w http.ResponseWriter, r *http.Request) 
 		}
 		hours = append(hours, scheduling.WorkingHours{Weekday: row.Weekday, Start: row.Start, End: row.End})
 	}
-	err := h.schedulingResources.SetWorkingHours(r.Context(), principal, workspaceID, scheduling.ParseResourceID(r.PathValue("resourceId")), hours)
+	err := h.schedulingResources.ReplaceWorkingHours(r.Context(), principal, workspaceID, scheduling.ParseResourceID(r.PathValue("resourceId")), hours, input.Expected)
+	if errors.Is(err, scheduling.ErrHoursChanged) {
+		writeProblem(w, http.StatusConflict, "scheduling-hours-changed", "Review the current schedule before replacing working hours.", requestID(r))
+		return
+	}
 	if errors.Is(err, scheduling.ErrInvalidInput) {
 		writeProblem(w, http.StatusUnprocessableEntity, "scheduling-invalid-hours", "Enter valid, non-overlapping ranges with the end after the start.", requestID(r))
 		return

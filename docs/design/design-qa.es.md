@@ -160,12 +160,25 @@ Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Ap
 - En español a 320 × 740, un nombre con 105 caracteres seguidos provocó 566 px de desbordamiento en la aplicación y 633 px en el proyecto generado. En ambas versiones quedó en cero. Por enlace directo se pudo consultar la sesión y cerrar la revisión de cancelación sin confirmar. En la base generada no se pudo comprobar la recarga por ese enlace directo.
 - Riesgo bajo y frecuencia desconocida. La revisión sigue en memoria y se pierde al recargar la pestaña original. Falta observar si las personas vuelven a la pestaña correcta en un teléfono real.
 
+### Publicar la disponibilidad semanal de un recurso
+
+Prueba del 30 de diciembre de 2026 con el propietario de dos estudios, datos sintéticos en SQLite y Chrome con movimiento reducido. Teclado a 1280 × 844 y tacto simulado a 360 × 844. Objetivo de lunes a viernes de 09:00 a 12:00 y de 13:00 a 17:00, con el sábado intacto y el domingo cerrado.
+
+- En [5f1d53f2](https://github.com/dynamiscode/dynamis-code-apps-template/commit/5f1d53f2060db679468c55e377d18871ad0e5068), el propietario introdujo veinte horas de inicio o fin y guardó diez veces en cada pantalla. En la base de datos quedaron nueve versiones intermedias de la semana. En este recorrido se volvió a abrir la página nueve veces para obtener una fila vacía.
+- Añadir filas sueltas mantenía la repetición. Extender el horario al reservar exigía permisos de reserva. Heredar horas carecía de una fuente fiable. En dos prototipos, copiar el lunes a días vacíos exigió diez acciones y elegir los días por turno exigió quince. Con el atajo de lunes a viernes, esta última opción bajó a siete acciones, además de cuatro horas de inicio o fin. Separar el viernes para una excepción costó una acción adicional.
+- Desde Inicio, la [prueba de la semana completa](../../frontend/ssr-regression-clients.test.mjs) verificó en la aplicación y la plantilla que los dos turnos se revisan juntos. Antes de guardar seguía vigente solo el sábado. Tras un guardado había once intervalos y el otro estudio seguía intacto. Al volver por enlace directo se veían los once, sin desbordamiento horizontal.
+- En [5eb3d33e](https://github.com/dynamiscode/dynamis-code-apps-template/commit/5eb3d33e5cd0d4f14e79a3f98d7c8578c87fcee5), a 1280 px en la aplicación y en la plantilla, el propietario corrigió un turno incompleto y otro superpuesto. Cambió el fin del turno de la tarde a las 16:00 solo el viernes. En la revisión, la tecla Tab llevó al botón de guardar y la tecla Intro publicó la semana. El lunes se rechazó la reserva de las 12:00 y se aceptó la de las 09:00. En la aplicación, el cierre explícito de todos los días del segundo estudio dejó su horario vacío.
+- Cuando otra persona cambió el sábado, la interfaz ofreció comparar el horario actualizado con el borrador de solo lectura. Descartarlo conservó el cambio ajeno. En la aplicación a 1280 px, al interrumpir la respuesta después de guardar, se pudieron comprobar los cinco turnos publicados sin repetir la escritura.
+- En la aplicación a ambos anchos, un lector vio el horario sin controles de edición y el nombre largo de un tercer recurso se ajustó a la pantalla. Un miembro con permiso para modificar, pero sin lectura, debió confirmar la sustitución de la semana oculta. Si se revocaba ese permiso antes de confirmar, se mantenían los cinco turnos. El horario oculto no permite detectar cambios simultáneos.
+- En la plantilla a 1280 px, al quitar el último turno y pedir la revisión de inmediato apareció una fila vacía en lugar de la confirmación de cierre. [La corrección](https://github.com/dynamiscode/dynamis-code-apps-template/commit/865baf8a61f5d6cb67184f4e1a5e628c03152dd3) evita mover el foco cuando la persona ya pasó a otra acción. La prueba comprueba que se pueda revisar el cierre y descartarlo sin modificar el horario.
+- Frecuencia desconocida. Falta observar el primer uso sin instrucciones, un lector de pantalla y el teclado virtual de un teléfono real.
+
 ### Inventario de pantallas
 
 | Pantalla | Verificación | Tarea y criterio por comprobar |
 | --- | --- | --- |
 | Catálogo · `W/catalog` | Carga y ancho | Añadir elemento · Comparar nombre, variantes y precio. Evitar una foto obligatoria. |
-| Recursos reservables · `W/scheduling` | Carga y ancho | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Señalar solapamientos. |
+| Recursos reservables · `W/scheduling` | [S03.1](#publicar-la-disponibilidad-semanal-de-un-recurso) verificado localmente | Crear recurso · Elegir recurso, zona horaria y disponibilidad. Revisar turnos, excepciones y días cerrados antes de guardar. |
 | Reservas de grupo · `W/scheduling?groupSession=…` | [S02.1](#consultar-fichas-antes-de-confirmar-una-reserva) verificado localmente | Revisar un traslado, consultar al cliente o la sesión y regresar a las reservas filtradas. |
 | Resumen de dinero · `W/finance/` | Carga y ancho | Exportar a Excel · Saldos por moneda y flujos separados. Anticipar período y filas. |
 | Transacciones · `W/transactions` | F05.1 integrado en PR 852 | Registrar movimiento · Buscar y filtrar sin perder totales por moneda. Abrir detalle desde la fila. |

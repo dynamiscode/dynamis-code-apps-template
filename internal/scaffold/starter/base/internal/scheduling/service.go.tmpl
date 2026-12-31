@@ -4,6 +4,7 @@ package scheduling
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -14,6 +15,7 @@ import (
 
 var ErrInvalidInput = schedulingmodel.ErrInvalidInput
 var ErrNotFound = schedulingmodel.ErrNotFound
+var ErrHoursChanged = errors.New("the resource schedule has changed")
 
 type ResourceID = schedulingmodel.ResourceID
 
@@ -30,6 +32,12 @@ type WorkingHours struct {
 	Weekday int    `json:"weekday"`
 	Start   string `json:"start"`
 	End     string `json:"end"`
+}
+
+type HoursSnapshot struct {
+	TimeZone      string         `json:"timeZone"`
+	ReplaceHidden bool           `json:"replaceHidden"`
+	Hours         []WorkingHours `json:"hours"`
 }
 
 type Service struct {
@@ -98,8 +106,13 @@ func (s *Service) List(ctx context.Context, actor identity.Principal, workspace 
 }
 
 func (s *Service) SetWorkingHours(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, hours []WorkingHours) error {
+	return s.ReplaceWorkingHours(ctx, actor, workspace, resource, hours, nil)
+}
+
+func (s *Service) ReplaceWorkingHours(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, resource ResourceID, hours []WorkingHours, expected *HoursSnapshot) error {
 	return s.write(ctx, actor, workspace, "working_hours:update", func(tx *sql.Tx) error {
-		if _, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "scheduling_resources:read"); err != nil {
+		current, err := s.auth.AuthorizePrincipalInTx(ctx, tx, actor, workspace, "scheduling_resources:read")
+		if err != nil {
 			return err
 		}
 		for i, h := range hours {
@@ -114,12 +127,23 @@ func (s *Service) SetWorkingHours(ctx context.Context, actor identity.Principal,
 				}
 			}
 		}
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scheduling_resources WHERE workspace_id = $1 AND id = $2)`, workspace, resource).Scan(&exists); err != nil {
+		var zone string
+		err = tx.QueryRowContext(ctx, `SELECT w.time_zone FROM scheduling_resources r JOIN workspaces w ON w.id = r.workspace_id WHERE r.workspace_id = $1 AND r.id = $2`, workspace, resource).Scan(&zone)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
 			return err
 		}
-		if !exists {
-			return ErrNotFound
+		if expected != nil {
+			if expected.TimeZone != zone || expected.ReplaceHidden == current.Permissions["working_hours:read"] {
+				return ErrHoursChanged
+			}
+			if !expected.ReplaceHidden {
+				if err := checkWorkingHours(ctx, tx, workspace, resource, expected.Hours); err != nil {
+					return err
+				}
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM scheduling_working_hours WHERE resource_id IN (SELECT id FROM scheduling_resources WHERE workspace_id = $1 AND id = $2)`, workspace, resource); err != nil {
 			return err
@@ -131,6 +155,32 @@ func (s *Service) SetWorkingHours(ctx context.Context, actor identity.Principal,
 		}
 		return nil
 	})
+}
+
+// Compare the ordered snapshot from List in the same transaction as replacement.
+func checkWorkingHours(ctx context.Context, tx *sql.Tx, workspace identity.WorkspaceID, resource ResourceID, expected []WorkingHours) error {
+	rows, err := tx.QueryContext(ctx, `SELECT h.weekday, h.start_time, h.end_time FROM scheduling_working_hours h JOIN scheduling_resources r ON r.id = h.resource_id WHERE r.workspace_id = $1 AND r.id = $2 ORDER BY h.weekday, h.start_time`, workspace, resource)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var h WorkingHours
+		if err := rows.Scan(&h.Weekday, &h.Start, &h.End); err != nil {
+			return err
+		}
+		if len(expected) == 0 || expected[0] != h {
+			return ErrHoursChanged
+		}
+		expected = expected[1:]
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(expected) != 0 {
+		return ErrHoursChanged
+	}
+	return nil
 }
 
 func (s *Service) write(ctx context.Context, actor identity.Principal, workspace identity.WorkspaceID, permission identity.Permission, op func(*sql.Tx) error) error {

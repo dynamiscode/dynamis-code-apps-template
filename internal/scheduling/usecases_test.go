@@ -139,9 +139,21 @@ func TestSchedulingUseCasesThroughKernel(t *testing.T) {
 
 	hours := []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}}
 	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set", workspace, schedulingHoursInput{
-		ResourceID: resource.ID, Hours: hours,
+		ResourceID: resource.ID, Hours: hours, Expected: &HoursSnapshot{TimeZone: view.TimeZone, Hours: []WorkingHours{}},
 	}); err != nil {
 		t.Fatalf("set hours: %v", err)
+	}
+	for _, stale := range []HoursSnapshot{
+		{TimeZone: view.TimeZone, Hours: []WorkingHours{}},
+		{TimeZone: view.TimeZone, Hours: []WorkingHours{{Weekday: 1, Start: "08:00", End: "17:00"}}},
+		{TimeZone: "Pacific/Auckland", Hours: hours},
+		{TimeZone: view.TimeZone, ReplaceHidden: true, Hours: []WorkingHours{}},
+	} {
+		if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set", workspace, schedulingHoursInput{
+			ResourceID: resource.ID, Hours: []WorkingHours{}, Expected: &stale,
+		}); !errors.Is(err, ErrHoursChanged) {
+			t.Fatalf("stale week %v should not clear the schedule: %v", stale, err)
+		}
 	}
 	if _, err := schedulingExecute(t, kernel, actor, "scheduling_hours_set", workspace, schedulingHoursInput{
 		ResourceID: resource.ID, Hours: []WorkingHours{{Weekday: 1, Start: "09:00", End: "17:00"}, {Weekday: 1, Start: "16:00", End: "18:00"}},

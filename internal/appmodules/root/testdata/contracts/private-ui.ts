@@ -11152,6 +11152,52 @@ export const privateUIContract: PrivateUIContract = {
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "expected": {
+            "additionalProperties": false,
+            "properties": {
+              "hours": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "end": {
+                      "type": "string"
+                    },
+                    "start": {
+                      "type": "string"
+                    },
+                    "weekday": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "weekday",
+                    "start",
+                    "end"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "replaceHidden": {
+                "type": "boolean"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "timeZone",
+              "replaceHidden",
+              "hours"
+            ],
+            "type": [
+              "null",
+              "object"
+            ]
+          },
           "hours": {
             "items": {
               "additionalProperties": false,

@@ -3090,6 +3090,28 @@
                   "hours"
                 ],
                 "properties": {
+                  "expected": {
+                    "type": "object",
+                    "required": [
+                      "hours",
+                      "replaceHidden",
+                      "timeZone"
+                    ],
+                    "properties": {
+                      "hours": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SchedulingWorkingHours"
+                        }
+                      },
+                      "replaceHidden": {
+                        "type": "boolean"
+                      },
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    }
+                  },
                   "hours": {
                     "type": "array",
                     "items": {
@@ -3115,6 +3137,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
             "$ref": "#/components/responses/Problem"
           },
           "422": {

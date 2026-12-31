@@ -13417,6 +13417,28 @@
       },
       "UpdateSchedulingHoursRequest": {
         "properties": {
+          "expected": {
+            "properties": {
+              "hours": {
+                "items": {
+                  "$ref": "#/components/schemas/SchedulingWorkingHours"
+                },
+                "type": "array"
+              },
+              "replaceHidden": {
+                "type": "boolean"
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "hours",
+              "replaceHidden",
+              "timeZone"
+            ],
+            "type": "object"
+          },
           "hours": {
             "items": {
               "$ref": "#/components/schemas/SchedulingWorkingHours"
@@ -30525,6 +30547,9 @@
             "$ref": "#/components/responses/Problem"
           },
           "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
             "$ref": "#/components/responses/Problem"
           },
           "422": {

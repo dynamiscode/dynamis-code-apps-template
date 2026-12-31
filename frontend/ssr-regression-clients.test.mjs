@@ -17,6 +17,7 @@ import {
   seedBinary,
   setupHarness,
   signIn,
+  state,
   teardownHarness,
   wait,
   waitHydrated,
@@ -1786,6 +1787,127 @@ test('generated action recovery respects system, light, and dark themes', { time
     }
   }, true)
 })
+
+async function enterShiftTime(field, value) {
+  const [hour, minute] = value.split(':')
+  const period = field.locator('[data-type="dayPeriod"]')
+  const twelve = await period.count()
+  const displayHour = twelve ? String(Number(hour) % 12 || 12).padStart(2, '0') : hour
+  await field.locator('[data-type=hour]').pressSequentially(displayHour)
+  await field.locator('[data-type=minute]').pressSequentially(minute)
+  if (twelve) await period.press(Number(hour) < 12 ? 'a' : 'p')
+  await field.page().keyboard.press('Tab')
+}
+
+for (const app of ['root', 'generated-full']) {
+  test(`SSR weekly working hours publish split shifts once in ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const workspace = withDb(dbPath, db => db.prepare("SELECT workspace_id AS id FROM workspace_members WHERE role='owner'").get().id)
+      const home = `${origin}/workspaces/${workspace}`
+      const read = id => withDb(dbPath, db => db.prepare('SELECT weekday, start_time, end_time FROM scheduling_working_hours WHERE resource_id=? ORDER BY weekday, start_time').all(id)
+        .map(row => [row.weekday, row.start_time, row.end_time]))
+      const expected = [1, 2, 3, 4, 5].flatMap(day => [[day, '09:00', '12:00'], [day, '13:00', '17:00']])
+      expected.push([6, '10:00', '14:00'])
+      for (const width of [1280, 360]) {
+        const [a, b] = withDb(dbPath, db => ['A', 'B'].map(letter => {
+          const id = insertId(db, 'INSERT INTO scheduling_resources (workspace_id, name) VALUES (?, ?) RETURNING id', workspace, `Studio ${letter} ${width}`)
+          runSql(db, "INSERT INTO scheduling_working_hours (resource_id, weekday, start_time, end_time) VALUES (?, 6, ?, '14:00')", id, letter === 'A' ? '10:00' : '11:00')
+          return id
+        }))
+        const context = await state.browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce', hasTouch: width === 360 })
+        const page = await context.newPage()
+        page.setDefaultTimeout(15_000)
+        const press = target => width === 360 ? target.tap() : target.press('Enter')
+        const studio = page.locator('li').filter({ has: page.getByRole('heading', { name: `Studio A ${width}`, exact: true }) })
+        const button = name => studio.getByRole('button', { name, exact: typeof name === 'string' })
+        const capture = async step => {
+          const dir = process.env.SCHEDULE_UX_EVIDENCE_DIR
+          if (dir) await page.screenshot({ path: join(dir, `${app}-${step}-${width}.png`), fullPage: true })
+        }
+        try {
+          await signIn(page, origin)
+          await go(page, home)
+          const schedule = page.locator('a[href$="/scheduling"]:visible').first()
+          if (!await schedule.count()) await press(page.getByRole('button', { name: 'Menu', exact: true }))
+          await press(schedule)
+          const edit = button(/^Edit working hours/)
+          await edit.waitFor()
+          await waitHydrated(page)
+          await press(edit)
+          for (const [start, end] of [['09:00', '12:00'], ['13:00', '17:00']]) {
+            await press(button('Add shift'))
+            const shift = studio.locator('fieldset').last()
+            await enterShiftTime(shift.locator('[data-slot=time-input]').nth(0), start)
+            await enterShiftTime(shift.locator('[data-slot=time-input]').nth(1), end)
+            await press(shift.getByRole('button', { name: 'Select Monday–Friday' }))
+          }
+          await capture('draft')
+          await assertNoOverflow(page, 'shift draft overflow')
+          await press(button('Review week'))
+          await button('Save week').waitFor()
+          await capture('review')
+          assert.deepEqual(read(a), [[6, '10:00', '14:00']])
+          // The next keyboard action must not race a delayed focus reset.
+          await studio.evaluate(resource => {
+            const observer = new MutationObserver(() => {
+              if (!resource.textContent.includes('Week saved')) return
+              const edit = [...resource.querySelectorAll('button:enabled')].find(el => el.textContent.startsWith('Edit working hours'))
+              if (!edit) return
+              window.weekSavedFocus = document.activeElement
+              observer.disconnect()
+            })
+            observer.observe(resource, { childList: true, subtree: true, attributeFilter: ['disabled'] })
+          })
+          const [save] = await Promise.all([
+            page.waitForRequest(request => request.postData()?.includes('replaceHidden')),
+            press(button('Save week')),
+          ])
+          assert.equal(save.method(), 'POST')
+          assert.ok(save.postData()?.includes('csrf'), 'send CSRF with the weekly hours mutation')
+          await studio.getByText(/Week saved/).waitFor()
+          await edit.and(page.locator(':enabled')).waitFor()
+          assert.ok(await edit.evaluate(el => window.weekSavedFocus === el), 'restore focus when the saved week appears')
+          assert.deepEqual(read(a), expected)
+          assert.deepEqual(read(b), [[6, '11:00', '14:00']])
+          await page.goto(home)
+          await page.goto(home + '/scheduling')
+          await edit.waitFor()
+          assert.equal(await studio.getByRole('region', { name: 'Weekly working hours' }).locator('li').count(), 11)
+          await capture('returned')
+          await assertNoOverflow(page, 'saved week overflow')
+          await waitHydrated(page)
+          await press(edit)
+          await press(button('Remove shift 1'))
+          await press(button('Review week'))
+          await button('Save week').waitFor()
+          withDb(dbPath, db => runSql(db, "UPDATE scheduling_working_hours SET start_time='10:15' WHERE resource_id=? AND weekday=6", a))
+          await press(button('Save week'))
+          await studio.getByRole('heading', { name: /^Read-only draft/ }).waitFor()
+          assert.equal(await button('Back to editing').count(), 0)
+          assert.equal(await button('Save week').count(), 0)
+          await press(button('Check current hours'))
+          await studio.getByText('Saturday: 10:15–14:00', { exact: true }).waitFor()
+          await capture('conflict')
+          await press(button('Discard draft'))
+          await edit.waitFor()
+          assert.deepEqual(read(a), [...expected.slice(0, -1), [6, '10:15', '14:00']])
+          const other = page.locator('li').filter({ has: page.getByRole('heading', { name: `Studio B ${width}`, exact: true }) })
+          await press(other.getByRole('button', { name: /^Edit working hours/ }))
+          await press(other.getByRole('button', { name: 'Remove shift 1', exact: true }))
+          await press(other.getByRole('button', { name: 'Review week', exact: true }))
+          await other.getByRole('button', { name: 'Close all days' }).waitFor()
+          await press(other.getByRole('button', { name: 'Discard draft' }))
+          assert.deepEqual(read(b), [[6, '11:00', '14:00']])
+        } catch (error) {
+          await capture('failure')
+          throw error
+        } finally {
+          await context.close()
+        }
+      }
+    }, true)
+  })
+}
 
 test('Home opens the selected booking on the schedule', { timeout: 900_000 }, async () => {
   await appFixture('root', false, async (origin, dbPath) => {
