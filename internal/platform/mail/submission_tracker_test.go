@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -121,6 +122,19 @@ func TestUnsupportedWorkspaceTrackingFallsBackToRouter(t *testing.T) {
 		t.Fatalf("fallback err=%v calls=%d", err, router.calls)
 	}
 }
+func TestInvitationResolutionFailureIsRedacted(t *testing.T) {
+	var log strings.Builder
+	logger := slog.New(slog.NewTextHandler(&log, nil))
+	router := &trackingResolver{err: fmt.Errorf("private-provider-detail: %w", ErrNotConfigured)}
+	err := SendInvitationFor(t.Context(), logger, router, "workspace", "private-recipient", "subject", "private-link", "private-reference")
+	if !errors.Is(err, ErrNotConfigured) || router.calls != 1 {
+		t.Fatalf("resolution calls=%d err=%v", router.calls, err)
+	}
+	if strings.Contains(log.String(), "private") || !strings.Contains(log.String(), "stage=resolve reason=not_configured") {
+		t.Fatalf("unexpected log %q", log.String())
+	}
+}
+
 func TestResolveSubmissionTracker(t *testing.T) {
 	postmark, _ := NewPostmark("http://example.com", "token", "from@example.com", "")
 	for _, tt := range []struct {

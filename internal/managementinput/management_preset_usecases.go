@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -19,17 +20,17 @@ import (
 type presetInvitationDeliveryKey struct{}
 
 type presetInvitationDeliveryEnv struct {
-	publicURL       string
-	catalog         *i18n.Catalog
-	mailer          appmail.Sender
-	deliveryEnabled bool
+	publicURL string
+	catalog   *i18n.Catalog
+	mailer    appmail.Sender
+	logger    *slog.Logger
 }
 
 // WithPresetInvitationDelivery supplies the BFF delivery environment for the
 // private UI preset invitation send operation.
-func WithPresetInvitationDelivery(ctx context.Context, publicURL string, catalog *i18n.Catalog, mailer appmail.Sender) context.Context {
+func WithPresetInvitationDelivery(ctx context.Context, publicURL string, catalog *i18n.Catalog, mailer appmail.Sender, logger *slog.Logger) context.Context {
 	return context.WithValue(ctx, presetInvitationDeliveryKey{}, presetInvitationDeliveryEnv{
-		publicURL: publicURL, catalog: catalog, mailer: mailer, deliveryEnabled: appmail.Enabled(mailer),
+		publicURL: publicURL, catalog: catalog, mailer: mailer, logger: logger,
 	})
 }
 
@@ -207,17 +208,9 @@ func presetInvitationDelivery(ctx context.Context, identityService *identity.Ser
 	if strings.TrimSpace(env.publicURL) == "" {
 		return link, errors.New(translate("managed.public_url_required", nil))
 	}
-	if !env.deliveryEnabled || !appmail.Enabled(env.mailer) {
-		return link, errors.New(translate("managed.delivery_failed", nil))
-	}
 	subject := translate("managed.email_subject", nil)
 	body := translate("managed.email_body", map[string]any{"link": link})
-	tracker, supported, err := appmail.ResolveSubmissionTracker(ctx, env.mailer, actor.WorkspaceID.String())
-	if err == nil && supported {
-		err = tracker.SendTracked(ctx, recipient, subject, body, identity.ManagedInvitationDeliveryReference(secret))
-	} else if err == nil {
-		err = appmail.SendFor(ctx, env.mailer, actor.WorkspaceID.String(), recipient, subject, body)
-	}
+	err := appmail.SendInvitationFor(ctx, env.logger, env.mailer, actor.WorkspaceID.String(), recipient, subject, body, identity.ManagedInvitationDeliveryReference(secret))
 	if err != nil {
 		return link, errors.New(translate("managed.delivery_failed", nil))
 	}

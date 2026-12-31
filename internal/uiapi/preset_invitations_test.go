@@ -108,6 +108,28 @@ func TestPresetInvitationContextListsPresetsAndFeatures(t *testing.T) {
 	}
 }
 
+type presetWorkspaceMailer struct {
+	recordingMailer
+	workspace string
+}
+
+func (*presetWorkspaceMailer) Available() bool { return false }
+
+func (m *presetWorkspaceMailer) SendFor(ctx context.Context, workspace, to, subject, body string) error {
+	m.workspace = workspace
+	return m.Send(ctx, to, subject, body)
+}
+
+func TestPresetInvitationUsesWorkspaceWithoutInstanceMail(t *testing.T) {
+	f := newPresetInviteFixture(t)
+	mailer := &presetWorkspaceMailer{}
+	h := &Handler{identity: f.service, presetMailer: mailer, presetDeliveryEnabled: true, presetPublicURL: "https://app.example"}
+	warning := h.deliverPresetInvitation(t.Context(), f.owner.WorkspaceID, "recipient@example.com", "link", "secret")
+	if warning != "" || mailer.workspace != f.owner.WorkspaceID.String() || len(mailer.sends) != 1 {
+		t.Fatalf("warning=%q workspace=%q sends=%d", warning, mailer.workspace, len(mailer.sends))
+	}
+}
+
 func TestPresetInvitationReviewSendAndStale(t *testing.T) {
 	f := newPresetInviteFixture(t)
 	controls := `{"grants":{"limits":{"exercise":true,"delegate":false},"features":{"exercise":false,"delegate":false},"connections":{"exercise":false,"delegate":false}},"memberships":{"action":"set","value":4}}`

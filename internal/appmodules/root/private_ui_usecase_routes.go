@@ -53,7 +53,7 @@ var legacyPrivateUIRoutes = map[string]bool{
 // CSRF controls as the legacy private UI handler. Exact method+path patterns sit
 // alongside the legacy prefix route, so Go's ServeMux prefers them and falls
 // back to the legacy handler for everything else.
-func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, registry *usecases.Registry, kernel *usecases.Kernel, exposure usecases.Exposure, mux *http.ServeMux) error {
+func mountUseCasePrivateUIRoutes(shared *base.Services, invitationMailer appmail.Sender, cfg config.RootConfig, registry *usecases.Registry, kernel *usecases.Kernel, exposure usecases.Exposure, mux *http.ServeMux) error {
 	if shared == nil || shared.Identity == nil || mux == nil {
 		return fmt.Errorf("mount use-case private UI routes: identity and mux are required")
 	}
@@ -116,7 +116,7 @@ func mountUseCasePrivateUIRoutes(shared *base.Services, cfg config.RootConfig, r
 				}
 				requestContext := context.WithValue(request.Context(), privateUIAuthKey{}, auth)
 				requestContext = context.WithValue(requestContext, privateUIDescriptorKey{}, descriptor)
-				requestContext = managementinput.WithPresetInvitationDelivery(requestContext, cfg.PublicURL, catalog, shared.Mailer)
+				requestContext = managementinput.WithPresetInvitationDelivery(requestContext, cfg.PublicURL, catalog, invitationMailer, shared.Logger)
 				if auth.VerifiedToken != nil {
 					requestContext = usecases.WithVerifiedToken(requestContext, *auth.VerifiedToken)
 				}
