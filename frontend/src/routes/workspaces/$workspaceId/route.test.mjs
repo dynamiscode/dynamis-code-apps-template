@@ -1,6 +1,17 @@
 import { expect, test } from 'bun:test'
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { Route } from './route.tsx'
+import { TableRouteError } from '../../../lib/route-boundaries'
+
+test('workspace errors stay inside the shell and signed-out users still redirect', () => {
+  expect(Route.options.errorComponent).toBe(TableRouteError)
+  try {
+    beforeLoad({ context: { shell: null }, location, params: { workspaceId: '1' } })
+    throw new Error('expected redirect')
+  } catch (error) {
+    expect(isRedirect(error)).toBe(true)
+  }
+})
 
 const beforeLoad = Route.options.beforeLoad
 const location = { pathname: '/workspaces/999/clients', searchStr: '' }

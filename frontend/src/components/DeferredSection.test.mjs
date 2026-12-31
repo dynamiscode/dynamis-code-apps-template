@@ -239,6 +239,7 @@ for (const [status, message, role] of [
   ['noMatches', 'No matches.', 'status'],
   ['denied', 'do not have access', 'alert'],
   [404, 'no longer available', 'alert'],
+  ['not-found', 'no longer available', 'alert'],
   ['failed', 'Failed read', 'alert'],
 ]) {
   test(`deferred ${status} replaces stale data and announces once`, async () => {

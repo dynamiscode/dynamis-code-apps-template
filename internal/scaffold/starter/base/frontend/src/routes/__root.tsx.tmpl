@@ -3,6 +3,7 @@ import { buttonVariants } from '../components/ui/button'
 import { ToastHost } from '../components/ui/toast'
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import { AppShell } from '../components/AppShell'
+import { readLabels, unavailableRead } from '../lib/route-boundaries'
 import { loadShellContext as loadShell } from '../server/shell'
 import { useWebMCP } from '../webmcp'
 import appStyles from '../styles.css?url'
@@ -19,16 +20,13 @@ function loadedShellWorkspaceId(loaderData: unknown): number | null {
   return typeof shell?.currentWorkspace?.id === 'number' ? shell.currentWorkspace.id : null
 }
 
-function RootError({ error, reset }: { error: Error; reset?: () => void }) {
+function RootError({ error }: { error: unknown }) {
+  const unavailable = unavailableRead(error)
   return (
     <main id="main-content" className="mx-auto max-w-xl p-6" role="alert">
-      <h1>Something went wrong</h1>
-      <p>{error.message || 'Unable to load this page. Please try again.'}</p>
-      {reset ? (
-        <button type="button" className={buttonVariants({ variant: 'default', className: 'mt-4' })} onClick={reset}>
-          Try again
-        </button>
-      ) : null}
+      <h1 lang="en">{unavailable ? readLabels.en[unavailable] : 'Unable to load this page'}</h1>
+      <p lang="es">{unavailable ? readLabels.es[unavailable] : 'No se pudo cargar la página'}</p>
+      {!unavailable && <a className={buttonVariants({ className: 'mt-4' })} href="">Try again / Volver a intentar</a>}
     </main>
   )
 }
@@ -62,7 +60,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       <span className="sr-only">Loading…</span>
     </main>
   ),
-  errorComponent: ({ error, reset }) => <RootError error={error instanceof Error ? error : new Error('Unable to load this page.')} reset={reset} />,
+  errorComponent: RootError,
   notFoundComponent: () => (
     <main id="main-content" className="mx-auto max-w-xl p-6">
       <h1>Page not found</h1>

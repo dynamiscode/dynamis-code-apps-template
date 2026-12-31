@@ -36,7 +36,7 @@ export function unavailableRead(value: unknown) {
   if (!value || typeof value !== 'object') return
   const status = 'status' in value ? value.status : 'statusCode' in value ? value.statusCode : undefined
   if (status === 403 || status === 401 || status === 'denied' || status === 'forbidden') return 'denied'
-  if (status === 404 || status === 'missing' || status === 'notFound') return 'missing'
+  if (status === 404 || status === 'missing' || status === 'notFound' || status === 'not-found') return 'missing'
 }
 
 export const readLabels = {

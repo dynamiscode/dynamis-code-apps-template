@@ -26,6 +26,18 @@ if (process.env.ROOT_SHELL_TEST_CHILD !== '1') {
   }))
 
   const { Route } = await import('./__root.tsx')
+  test('root failures only offer a reload for recoverable errors', async () => {
+    const { createElement } = await import('react')
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const render = error => renderToStaticMarkup(createElement(Route.options.errorComponent, { error }))
+    for (const [error, message] of [[{ status: 403 }, 'do not have access'], [{ statusCode: 404 }, 'no longer available']]) {
+      const html = render(error)
+      expect(html).toContain(message)
+      expect(html).not.toContain('Try again')
+      expect(html).not.toContain('connection')
+    }
+    expect(render(new Error('offline'))).toContain('Try again')
+  })
   const beforeLoad = Route.options.beforeLoad
   const shouldReload = Route.options.shouldReload
 

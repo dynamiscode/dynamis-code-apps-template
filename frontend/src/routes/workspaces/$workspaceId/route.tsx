@@ -1,3 +1,4 @@
+import { TableRouteError } from '../../../lib/route-boundaries'
 import { Outlet, createFileRoute, notFound } from '@tanstack/react-router'
 import { throwSignedOut } from '../../../lib/auth-redirects'
 import { z } from 'zod'
@@ -48,6 +49,7 @@ export const Route = createFileRoute('/workspaces/$workspaceId')({
       throw notFound()
     }
   },
+  errorComponent: TableRouteError,
   component: WorkspaceLayout,
 })
 

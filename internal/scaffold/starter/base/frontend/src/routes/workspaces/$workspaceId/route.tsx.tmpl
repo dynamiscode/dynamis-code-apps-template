@@ -1,6 +1,8 @@
+import { TableRouteError } from '../../../lib/route-boundaries'
 import { Outlet, createFileRoute } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/workspaces/$workspaceId')({
+  errorComponent: TableRouteError,
   component: WorkspaceLayout,
 })
 

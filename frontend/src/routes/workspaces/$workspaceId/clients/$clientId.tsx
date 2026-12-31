@@ -75,7 +75,7 @@ const LABELS = withCommonLabels({
   previous: 'Previous page', next: 'Next page', reload: 'Reload',
   engagements: 'Engagements', engagementsEmpty: 'No work yet.', stage: 'Stage',
   nextAction: 'Next action', noNextAction: 'No next action set', due: 'Due', owner: 'Owner',
-  bookings: 'Upcoming bookings', bookingsAll: 'Client bookings', bookingsEmpty: 'No bookings found.',
+  bookings: 'Upcoming bookings', bookingsAll: 'Client bookings',
   viewBookings: 'View all bookings', upcoming: 'Upcoming', past: 'Past', backSummary: 'Back to client',
   newEngagement: 'Create engagement', noOpenStage: 'The workspace has no open stage.',
   setupStages: 'Set up stages', askAdmin: 'Ask a workspace administrator to set up an open stage.',
@@ -106,7 +106,7 @@ const LABELS = withCommonLabels({
   previous: 'Página anterior', next: 'Página siguiente', reload: 'Recargar',
   engagements: 'Gestiones', engagementsEmpty: 'Aún no hay trabajo.', stage: 'Etapa',
   nextAction: 'Próxima acción', noNextAction: 'No se ha establecido una próxima acción', due: 'Fecha límite', owner: 'Responsable',
-  bookings: 'Próximas reservas', bookingsAll: 'Reservas del cliente', bookingsEmpty: 'No se encontraron reservas.',
+  bookings: 'Próximas reservas', bookingsAll: 'Reservas del cliente',
   viewBookings: 'Ver todas las reservas', upcoming: 'Próximas', past: 'Pasadas', backSummary: 'Volver al cliente',
   newEngagement: 'Crear gestión', noOpenStage: 'El espacio de trabajo no tiene una etapa abierta.',
   setupStages: 'Configurar etapas', askAdmin: 'Pide a un administrador del espacio de trabajo que agregue una etapa abierta.',
@@ -164,6 +164,11 @@ const clientDetailSearchSchema = z.object({
 
 // ROUTER-16 pattern (audit): outlet-local skeleton; the root AppShell
 // chrome stays mounted while this route's loader/suspense settles.
+
+export function bookingReadState(result: Awaited<ReturnType<typeof loadClientBookings>>, filtered: boolean) {
+  if (result.status !== 'ok') return 'denied'
+  if (!result.data.bookings.length) return filtered ? 'noMatches' : 'empty'
+}
 
 export const Route = createFileRoute('/workspaces/$workspaceId/clients/$clientId')({
   pendingComponent: RoutePending,
@@ -536,23 +541,24 @@ function ClientDetailPage() {
       ) : null}
 
       {bookingPromise ? (
-        <DeferredSection
-          promise={bookingPromise}
-          retry={loadBookings}
-          loadingLabel={deferredLabels.bookingsLoading}
-          errorMessage={deferredLabels.bookings}
-          retryLabel={deferredLabels.retry}
-        >
-          {(bookingResult) => bookingResult.status === 'ok' ? (
-            <section aria-labelledby="bookings-heading" className="flex flex-col border-t border-border py-4">
-              <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
-              {search.bookings ? (
-                <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
-                  <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'upcoming' })}`} aria-current={search.period === 'upcoming' ? 'page' : undefined}>{labels.upcoming}</a>
-                  <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'past' })}`} aria-current={search.period === 'past' ? 'page' : undefined}>{labels.past}</a>
-                </nav>
-              ) : null}
-              {bookingResult.data.bookings.length === 0 ? <p className="mt-2">{labels.bookingsEmpty}</p> : (
+        <section aria-labelledby="bookings-heading" className="flex flex-col border-t border-border py-4">
+          <h2 id="bookings-heading" className="text-xl font-bold">{search.bookings ? labels.bookingsAll : labels.bookings}</h2>
+          {search.bookings ? (
+            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'upcoming' })}`} aria-current={search.period === 'upcoming' ? 'page' : undefined}>{labels.upcoming}</a>
+              <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: 'past' })}`} aria-current={search.period === 'past' ? 'page' : undefined}>{labels.past}</a>
+            </nav>
+          ) : null}
+          <DeferredSection
+            promise={bookingPromise}
+            retry={loadBookings}
+            readState={(result) => bookingReadState(result, Boolean(search.bookings))}
+            loadingLabel={deferredLabels.bookingsLoading}
+            errorMessage={deferredLabels.bookings}
+            retryLabel={deferredLabels.retry}
+          >
+            {(bookingResult) => bookingResult.status === 'ok' ? (
+              <>
                 <ul className="mt-3 flex flex-col gap-2">
                   {bookingResult.data.bookings.map((booking) => (
                     <li key={booking.id} className="flex flex-col gap-2">
@@ -571,17 +577,17 @@ function ClientDetailPage() {
                     </li>
                   ))}
                 </ul>
-              )}
-              {search.bookings ? (
-                <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
-                  {search.booking_page > 1 ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page - 1) })}`}>{labels.previous}</a> : null}
-                  {bookingResult.data.hasNext ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page + 1) })}`}>{labels.next}</a> : null}
-                  <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
-                </nav>
-              ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
-            </section>
-          ) : null}
-        </DeferredSection>
+                {search.bookings && bookingResult.data.hasNext ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page + 1) })}`}>{labels.next}</a> : null}
+              </>
+            ) : null}
+          </DeferredSection>
+          {search.bookings ? (
+            <nav aria-label={labels.bookingsAll} className="mt-3 flex flex-wrap gap-4">
+              {search.booking_page > 1 ? <a href={`${clientURL}?${bookingParams({ bookings: 'all', period: search.period, booking_page: String(search.booking_page - 1) })}`}>{labels.previous}</a> : null}
+              <a href={`${clientURL}?${bookingParams({})}`}>{labels.backSummary}</a>
+            </nav>
+          ) : <p className="mt-3"><a href={`${clientURL}?${bookingParams({ bookings: 'all' })}`}>{labels.viewBookings}</a></p>}
+        </section>
       ) : null}
 
       {financeEnabled && <p><a href={`${base}/finance/receivables?clientId=${encodeURIComponent(receivableKey(clientId))}`}>{locale === 'es' ? 'Cuentas por cobrar de este cliente' : 'Receivables for this client'}</a></p>}
