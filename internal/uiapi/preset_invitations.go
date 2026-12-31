@@ -205,17 +205,12 @@ func (h *Handler) deliverPresetInvitation(ctx context.Context, workspaceID ident
 	if strings.TrimSpace(h.presetPublicURL) == "" {
 		return translate("managed.public_url_required", nil)
 	}
-	if !h.presetDeliveryEnabled || !appmail.Enabled(h.presetMailer) {
+	if !h.presetDeliveryEnabled {
 		return translate("managed.delivery_failed", nil)
 	}
 	subject := translate("managed.email_subject", nil)
 	body := translate("managed.email_body", map[string]any{"link": link})
-	tracker, supported, err := appmail.ResolveSubmissionTracker(ctx, h.presetMailer, workspaceID.String())
-	if err == nil && supported {
-		err = tracker.SendTracked(ctx, recipient, subject, body, identity.ManagedInvitationDeliveryReference(secret))
-	} else if err == nil {
-		err = appmail.SendFor(ctx, h.presetMailer, workspaceID.String(), recipient, subject, body)
-	}
+	err := appmail.SendInvitationFor(ctx, h.logger, h.presetMailer, workspaceID.String(), recipient, subject, body, identity.ManagedInvitationDeliveryReference(secret))
 	if err != nil {
 		return translate("managed.delivery_failed", nil)
 	}

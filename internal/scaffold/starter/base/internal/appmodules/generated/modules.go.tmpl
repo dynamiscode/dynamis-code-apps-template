@@ -12,7 +12,6 @@ import (
 	"{{.Module}}/internal/i18n"
 	"{{.Module}}/internal/identity"
 	identityusecases "{{.Module}}/internal/identity/usecases"
-	appmail "{{.Module}}/internal/platform/mail"
 	"{{.Module}}/internal/platform/publiclimits"
 	"{{.Module}}/internal/realtime"
 	"{{.Module}}/internal/uiapi"
@@ -303,7 +302,7 @@ func Compose(baseServices *base.Services{{if .Agent}}, agentConfig config.AgentC
 		uiapi.WithSetupToken(baseServices.Config.Bootstrap.SetupToken),
 		uiapi.WithOIDC(baseServices.OIDC),
 		uiapi.WithPasswordResetDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
-		uiapi.WithPresetInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL, appmail.Enabled(baseServices.Mailer)),
+		uiapi.WithPresetInvitationDelivery(coreServices.Mailer, catalog, baseServices.Config.PublicURL, true),
 		uiapi.WithInvitationDelivery(baseServices.Mailer, catalog, baseServices.Config.PublicURL),
 		uiapi.WithManagedConnections(coreServices.Mailer),
 		uiapi.WithWebhooks(coreServices.Webhooks),

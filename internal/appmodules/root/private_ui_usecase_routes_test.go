@@ -262,7 +262,7 @@ func TestPrivateUIScopeAuthorizationHandlesZeroPermissionSelfAndToken(t *testing
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	if err := mountUseCasePrivateUIRoutes(shared, cfg, registry, kernel, usecases.Exposure{}, mux); err != nil {
+	if err := mountUseCasePrivateUIRoutes(shared, nil, cfg, registry, kernel, usecases.Exposure{}, mux); err != nil {
 		t.Fatal(err)
 	}
 
@@ -424,7 +424,7 @@ func TestPrivateUIRouteAttachesSessionForAssistantUseCases(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	if err := mountUseCasePrivateUIRoutes(shared, cfg, registry, kernel, usecases.Exposure{}, mux); err != nil {
+	if err := mountUseCasePrivateUIRoutes(shared, nil, cfg, registry, kernel, usecases.Exposure{}, mux); err != nil {
 		t.Fatal(err)
 	}
 
@@ -856,7 +856,7 @@ func TestCatalogMissingStartupDescriptorsCannotFallThrough(t *testing.T) {
 		})))
 	cfg := config.RootConfig{PrivateUIServiceCredential: "matrix-service-secret"}
 	cfg.PublicURL = "https://matrix.example"
-	if err := mountUseCasePrivateUIRoutes(&base.Services{Identity: f.app.Identity}, cfg, registry, kernel, exposure, mux); err != nil {
+	if err := mountUseCasePrivateUIRoutes(&base.Services{Identity: f.app.Identity}, nil, cfg, registry, kernel, exposure, mux); err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct{ suffix, body string }{

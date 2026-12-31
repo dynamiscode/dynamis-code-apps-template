@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"errors"
+	"log/slog"
 )
 
 // ErrNotConfigured means no sender exists for the workspace or the instance.
@@ -61,6 +62,42 @@ func ResolveSubmissionTracker(ctx context.Context, sender Sender, workspaceID st
 	}
 	tracker, ok := sender.(SubmissionTracker)
 	return tracker, ok, nil
+}
+
+// SendInvitationFor selects the workspace provider once, even without account mail.
+func SendInvitationFor(ctx context.Context, logger *slog.Logger, sender Sender, workspaceID, recipient, subject, body, reference string) error {
+	stage := "resolve"
+	var err error
+	if resolver, ok := sender.(interface {
+		SenderFor(context.Context, string) (Sender, error)
+	}); ok {
+		sender, err = resolver.SenderFor(ctx, workspaceID)
+	}
+	if err == nil {
+		stage = "submit"
+		if tracker, ok := sender.(SubmissionTracker); ok {
+			err = tracker.SendTracked(ctx, recipient, subject, body, reference)
+		} else {
+			err = SendFor(ctx, sender, workspaceID, recipient, subject, body)
+		}
+	}
+	if err == nil || logger == nil {
+		return err
+	}
+	// Provider errors can contain recipients, credentials or invitation links.
+	reason := "failed"
+	switch {
+	case errors.Is(err, ErrNotConfigured):
+		reason = "not_configured"
+	case errors.Is(err, ErrProviderRejected):
+		reason = "provider_rejected"
+	case errors.Is(err, ErrProviderUnknown):
+		reason = "provider_unknown"
+	case errors.Is(err, context.DeadlineExceeded):
+		reason = "timeout"
+	}
+	logger.WarnContext(ctx, "managed invitation email failed", "workspace_id", workspaceID, "stage", stage, "reason", reason)
+	return err
 }
 
 // SendFor delivers through the workspace router when one is wired, else the plain sender.
