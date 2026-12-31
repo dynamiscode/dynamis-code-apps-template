@@ -20,7 +20,7 @@ import { loadWorkspaceListViews, resolveDefaultListView } from '../../../../serv
 import type { ClientField, ClientItem } from '../../../../server/private-ui-types'
 import { ListViewSwitcher } from '../../../../components/ListViewSwitcher'
 import { ServerColumnSelector, useSyncedListColumns, visibleColumnPrefs } from '../../../../components/ColumnSelector'
-import { FilterPanel } from '../../../../components/FilterPanel'
+import { AppliedFilterSummary, FilterPanel } from '../../../../components/FilterPanel'
 import { FilterActions, FilterCondition } from '../../../../components/FilterCondition'
 import { formatClientFilterDate } from '../../../../components/client-date'
 import { useAsyncThrottler } from '@tanstack/react-pacer'
@@ -719,7 +719,7 @@ function WorkspaceClientsPage() {
   const fieldLabel = (key: string) =>
     filterFields.find((field) => field.key === key)?.label ?? key
   const filterValueLabel = (filter: { field: string; op: string; value: string }) => {
-    if (filter.op === 'is_empty') return labels.opIsEmpty
+    if (filter.op === 'is_empty') return ''
     const def = filterFields.find((field) => field.key === filter.field)
     if (def?.kind === 'yes_no') return filter.value === 'true' ? labels.yes : filter.value === 'false' ? labels.no : filter.value
     if (def?.kind === 'single_choice') {
@@ -730,9 +730,26 @@ function WorkspaceClientsPage() {
     }
     if (def?.kind === 'date' && filter.op === 'between') {
       const [from = '', to = ''] = filter.value.split(',')
-      return `${formatClientFilterDate(from, locale, labels.emptyValue)} ${labels.opBetween} ${formatClientFilterDate(to, locale, labels.emptyValue)}`
+      return `${formatClientFilterDate(from, locale, labels.emptyValue)} – ${formatClientFilterDate(to, locale, labels.emptyValue)}`
     }
     return filter.value
+  }
+  const ordinaryFilters = (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))
+  const filterHref = (filter: string[], scope: ClientsSearch['archived']) =>
+    clearedListHref(pagePath, buildParams(search, { filter, archived: scope, match: filter.length ? search.match : undefined, page: 1 }))
+  const appliedFilters = filters.map((filter, index) => ({
+    field: fieldLabel(filter.field),
+    operator: opLabel(filter.op),
+    value: filterValueLabel(filter),
+    href: filterHref(ordinaryFilters.filter((_, i) => i !== index), archived),
+  }))
+  if (archived !== 'active') {
+    appliedFilters.unshift({
+      field: labels.archivedLegend,
+      operator: labels.opEquals,
+      value: archived === 'archived' ? labels.statusArchived : labels.statusAll,
+      href: filterHref(ordinaryFilters, 'active'),
+    })
   }
 
 
@@ -913,7 +930,7 @@ function WorkspaceClientsPage() {
           />
           <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={changeFilterOpen}>
           <form method="get" action={pagePath} onSubmit={onPanelSubmit} className="flex flex-col gap-4 p-4">
-            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['filter', draftFilters], ['limit', search.limit], ['match', draftFilters.length > 1 ? undefined : search.match]]} />
+            <HiddenInputs fields={[['q', search.q], ['sort', search.sort], ['order', search.order], ['filter', draftFilters], ['limit', search.limit], ['match', draftFilters.length === 1 ? search.match : undefined]]} />
             <FilterCondition
               field={labels.archivedLegend}
               operator={labels.opEquals}
@@ -932,11 +949,12 @@ function WorkspaceClientsPage() {
             <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
               {draftFilters.map((raw, index) => {
                 const [field, op, ...value] = raw.split(':')
+                const displayValue = filterValueLabel({ field, op, value: value.join(':') })
                 return <li key={index}><FilterCondition
                   field={fieldLabel(field)}
                   operator={opLabel(op)}
-                  value={filterValueLabel({ field, op, value: value.join(':') })}
-                  removeLabel={`${labels.removeFilter}: ${fieldLabel(field)}`}
+                  value={displayValue}
+                  removeLabel={`${labels.removeFilter}: ${fieldLabel(field)} ${opLabel(op)} ${displayValue}`.trim()}
                   onRemove={() => setDraftFilters((current) => current.filter((_, i) => i !== index))}
                 /></li>
               })}
@@ -1036,7 +1054,7 @@ function WorkspaceClientsPage() {
               />
             </div>
           ) : null}
-            <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancelFilters} onCancel={() => changeFilterOpen(false)} clearLabel={labels.clearFilters} onClear={() => { setDraftFilters([]); setDraftArchived('active'); setAddingCondition(false) }} />
+            <FilterActions applyLabel={labels.apply} cancelLabel={labels.cancelFilters} onCancel={() => changeFilterOpen(false)} clearLabel={labels.clearFilters} onClear={() => { setDraftFilters([]); setBuilderError(null); setDraftArchived('active'); setAddingCondition(false) }} />
           </form>
           </FilterPanel>
             <ListViewSwitcher
@@ -1076,42 +1094,12 @@ function WorkspaceClientsPage() {
 
           {archived === 'archived' ? <p className={MUTED_TEXT}>{labels.viewingArchived}</p> : null}
 
-          {hasFilters ? (
-            <div className="flex flex-col gap-3">
-              <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
-                {archived !== 'active' ? (
-                  <li>
-                    <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                      {labels.archivedLegend}: {archived === 'archived' ? labels.statusArchived : labels.statusAll}
-                      <a
-                        className="text-primary underline underline-offset-4 hover:text-primary/80"
-                        href={clearedListHref(pagePath, buildParams(search, { archived: undefined, filter: (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:')), page: 1 }))}
-                        aria-label={`${labels.removeFilter}: ${labels.archivedLegend}`}
-                      >×</a>
-                    </span>
-                  </li>
-                ) : null}
-                {filters.map((filter, index) => {
-                  const ordinaryFilters = (search.filter ?? []).filter((entry) => !entry.startsWith('archiveStatus:'))
-                  const remaining = ordinaryFilters.filter((_, i) => i !== index)
-                  return (
-                    <li key={`${filter.field}:${filter.op}:${filter.value}:${index}`} className="flex items-center gap-2">
-                      <span className={badgeVariants({ variant: 'outline', className: 'gap-1 py-3' })}>
-                        {fieldLabel(filter.field)} {opLabel(filter.op)} {filterValueLabel(filter)}
-                        <a
-                          className="text-primary underline underline-offset-4 hover:text-primary/80"
-                          href={clearedListHref(pagePath, buildParams(search, { archived: archived === 'active' ? undefined : archived, filter: remaining.length > 0 ? remaining : undefined, page: 1 }))}
-                          aria-label={`${labels.removeFilter}: ${fieldLabel(filter.field)}`}
-                        >
-                          ×
-                        </a>
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ) : null}
+          <AppliedFilterSummary
+            labels={labels}
+            items={appliedFilters}
+            matchLabel={filters.length > 1 ? context.match === 'any' ? labels.matchAny : labels.matchAll : undefined}
+            clearHref={filterHref([], 'active')}
+          />
 
           <div className="overflow-hidden border-y border-border">
           {context.clients.length === 0 ? (
@@ -1125,9 +1113,9 @@ function WorkspaceClientsPage() {
               <EmptyState as="p" role="status" className={MUTED_TEXT} description={labels.noArchived} />
             ) : hasFilters || search.q ? (
               <EmptyState role="status" className={MUTED_TEXT} title={labels.noResults} description={labels.noMatches}>
-                <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearedListHref(pagePath, buildParams(search, { q: undefined, filter: undefined, archived: undefined, match: undefined, page: 1 }))}>
-                  {search.q && !hasFilters ? labels.clearSearch : labels.clearFilters}
-                </a>
+                {search.q ? <a className={buttonVariants({ variant: 'outline', className: 'min-h-11 content-center' })} href={clearedListHref(pagePath, buildParams(search, { q: undefined, page: 1 }))}>
+                  {labels.clearSearch}
+                </a> : null}
               </EmptyState>
             ) : (
               <EmptyState title={context.canCreate ? labels.emptyTitle : labels.emptyReadOnly}>

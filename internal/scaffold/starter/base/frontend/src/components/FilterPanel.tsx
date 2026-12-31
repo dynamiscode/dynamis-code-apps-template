@@ -5,6 +5,32 @@ import { badgeVariants } from './ui/badge'
 import { buttonVariants } from './ui/button'
 import { Collapsible } from './ui/collapsible'
 
+export function AppliedFilterSummary({ items, labels, clearHref, matchLabel }: {
+  items: readonly { field: string; operator: string; value: string; href: string }[]
+  labels: { filters: string; removeFilter: string; clearFilters: string }
+  clearHref: string
+  matchLabel?: string
+}) {
+  if (!items.length) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {matchLabel ? <span>{matchLabel}</span> : null}
+      <ul className="flex max-w-full flex-wrap gap-2" aria-label={labels.filters}>
+        {items.map(({ field, operator, value, href }, index) => (
+          <li key={index} className={badgeVariants({ variant: 'outline', className: 'max-w-full pl-3 pr-0' })}>
+            <span className="min-w-0 wrap-anywhere">
+              <strong>{field}</strong> <span className="text-muted-foreground">{operator}</span> <strong>{value}</strong>
+            </span>
+            <a href={href} aria-label={`${labels.removeFilter}: ${field} ${operator} ${value}`.trim()}
+              className="grid size-11 shrink-0 place-items-center rounded-full text-lg hover:bg-muted">×</a>
+          </li>
+        ))}
+      </ul>
+      <a className="min-h-11 content-center text-primary underline underline-offset-4" href={clearHref}>{labels.clearFilters}</a>
+    </div>
+  )
+}
+
 type FilterPanelProps = {
   count: number
   labels: { filters: string }
