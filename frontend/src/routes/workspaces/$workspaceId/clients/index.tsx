@@ -84,6 +84,7 @@ const LABELS = withCommonLabels({
   filters: 'Filters',
   addCondition: 'Add condition',
   filterLimit: 'You can use up to 20 conditions. Remove one before adding another.',
+  tooManyFilters: 'This link has more than 20 conditions. Clear the filters to view clients.',
   sort: 'Sort',
   defaultSort: 'Default',
   order: 'Direction',
@@ -155,6 +156,7 @@ const LABELS = withCommonLabels({
   filters: 'Filtros',
   addCondition: 'Agregar condición',
   filterLimit: 'Puedes usar hasta 20 condiciones. Quita una antes de agregar otra.',
+  tooManyFilters: 'Este enlace tiene más de 20 condiciones. Borra los filtros para ver los clientes.',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
   order: 'Dirección',
@@ -283,6 +285,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
   loader: async ({ params, deps, location, context }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string }; context: { queryClient: QueryClient } }) => {
     const workspaceId = Number(params.workspaceId)
+    if ((deps.filter?.length ?? 0) > 20) {
+      const query = buildParams(deps, { filter: undefined, archived: undefined, match: undefined, page: undefined })
+      const clearHref = clearedListHref(`/workspaces/${workspaceId}/clients`, query)
+      return { page: { status: 'too-many-filters' as const, clearHref }, saved: null, builderError: false }
+    }
     // QUERY-17: clients is critical page data, so await (no .catch noop);
     // a failed load propagates to the error boundary as before.
     const clientsOpts = workspaceClientsOptions(clientsQueryFor(workspaceId, deps))
@@ -426,6 +433,21 @@ function columnFiltersFromSearch(search: ClientsSearch): ColumnFilter[] {
 
 
 function WorkspaceClientsPage() {
+  const { page } = Route.useLoaderData()
+  const labels = LABELS[useLocale()]
+  if (page.status === 'too-many-filters') {
+    return (
+      <main role="alert" className="space-y-3">
+        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <p>{labels.tooManyFilters}</p>
+        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={page.clearHref}>{labels.clearFilters}</a>
+      </main>
+    )
+  }
+  return <ClientsList />
+}
+
+function ClientsList() {
   const search: ClientsSearch = Route.useSearch()
   const { saved, builderError: nativeBuilderError } = Route.useLoaderData()
   const { workspaceId: routeWorkspaceId } = Route.useParams()
@@ -630,7 +652,6 @@ function WorkspaceClientsPage() {
       const raws = next
         .filter((filter) => typeof filter.value === 'string' && filter.value !== '')
         .map((filter) => `${filter.id}:${filter.value as string}`)
-        .slice(0, 20)
       syncSearch({ filter: raws.length > 0 ? raws : undefined, page: undefined })
     },
     onGlobalFilterChange: (next) => {

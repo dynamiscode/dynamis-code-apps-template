@@ -48,6 +48,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     filters: 'Filters',
     addCondition: 'Add condition',
     filterLimit: 'You can use up to 20 conditions. Remove one before adding another.',
+    tooManyFilters: 'This link has more than 20 conditions. Clear the filters to view clients.',
     applyFilters: 'Apply filters',
     cancelFilters: 'Cancel',
     addFilter: 'Add filter',
@@ -110,6 +111,7 @@ const LABELS: Record<Locale, Record<string, string>> = {
     filters: 'Filtros',
     addCondition: 'Agregar condición',
     filterLimit: 'Puedes usar hasta 20 condiciones. Quita una antes de agregar otra.',
+    tooManyFilters: 'Este enlace tiene más de 20 condiciones. Borra los filtros para ver los clientes.',
     applyFilters: 'Aplicar filtros',
     cancelFilters: 'Cancelar',
     addFilter: 'Agregar filtro',
@@ -192,6 +194,11 @@ export const Route = createFileRoute('/workspaces/$workspaceId/clients/')({
   loaderDeps: ({ search }: { search: ClientsSearch }) => search,
   loader: async ({ params, deps, location }: { params: { workspaceId: string }; deps: ClientsSearch; location: { searchStr: string } }) => {
     const workspaceId = Number(params.workspaceId)
+    if ((deps.filter?.length ?? 0) > 20) {
+      const query = buildParams(deps, { filter: undefined, archived: undefined, match: undefined, page: undefined })
+      const clearHref = `/workspaces/${workspaceId}/clients?${query.toString() || 'all=1'}`
+      return { page: { status: 'too-many-filters' as const, clearHref }, saved: null, builderError: false }
+    }
     const page = await loadWorkspaceClients({ data: { workspaceId, ...deps, filters: deps.filter } })
     let builderError = false
     if (page.status === 'ok' && deps.filter_action === 'add') {
@@ -315,6 +322,15 @@ function WorkspaceClientsPage() {
     saved?.status === 'ok' ? saved.views : null,
   )
 
+  if (data.status === 'too-many-filters') {
+    return (
+      <main role="alert" className="space-y-3">
+        <h1 className="text-2xl font-bold">{labels.title}</h1>
+        <p>{labels.tooManyFilters}</p>
+        <a className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} href={data.clearHref}>{labels.clearFilters}</a>
+      </main>
+    )
+  }
   if (data.status === 'signed-out') {
     return (
       <main>
