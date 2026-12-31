@@ -33,6 +33,9 @@ if (process.env.ROOT_SHELL_TEST_CHILD !== '1') {
     for (const [error, message] of [[{ status: 403 }, 'do not have access'], [{ statusCode: 404 }, 'no longer available']]) {
       const html = render(error)
       expect(html).toContain(message)
+      expect(html).toContain('href="/"')
+      expect(html).toContain('Go home')
+      expect(html).toContain('Ir al inicio')
       expect(html).not.toContain('Try again')
       expect(html).not.toContain('connection')
     }

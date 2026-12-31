@@ -57,6 +57,7 @@ test('booking summary and filtered periods have distinct empty states', () => {
   expect(bookingReadState(empty, false)).toBe('empty')
   expect(bookingReadState(empty, true)).toBe('noMatches')
   expect(bookingReadState({ status: 'denied' }, true)).toBe('denied')
+  expect(bookingReadState({ status: 'not-found' }, true)).toBe('missing')
   expect(bookingReadState({ status: 'ok', data: { bookings: [{ id: '1' }] } }, true)).toBeUndefined()
 })
 

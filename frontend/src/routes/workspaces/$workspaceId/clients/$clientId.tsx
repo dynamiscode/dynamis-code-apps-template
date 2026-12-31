@@ -166,6 +166,7 @@ const clientDetailSearchSchema = z.object({
 // chrome stays mounted while this route's loader/suspense settles.
 
 export function bookingReadState(result: Awaited<ReturnType<typeof loadClientBookings>>, filtered: boolean) {
+  if (result.status === 'not-found') return 'missing'
   if (result.status !== 'ok') return 'denied'
   if (!result.data.bookings.length) return filtered ? 'noMatches' : 'empty'
 }

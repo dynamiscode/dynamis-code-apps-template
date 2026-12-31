@@ -122,6 +122,9 @@ function RootError({ error }: { error: unknown }) {
     <main id="main-content" className="mx-auto max-w-xl p-6" role="alert">
       <h1 lang="en" className={headingPageClass}>{readLabels.en[unavailable]}</h1>
       <p lang="es">{readLabels.es[unavailable]}</p>
+      <a className={buttonVariants({ className: 'mt-4' })} href="/">
+        <span lang="en">Go home</span><span aria-hidden="true"> / </span><span lang="es">Ir al inicio</span>
+      </a>
     </main>
   )
   return (
