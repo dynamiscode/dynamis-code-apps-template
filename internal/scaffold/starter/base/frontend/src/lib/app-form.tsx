@@ -1,4 +1,7 @@
 import type { ComponentProps, ReactNode, Ref } from 'react'
+import { useState } from 'react'
+import { flushSync } from 'react-dom'
+import { Collapsible } from '../components/ui/collapsible'
 import { createFormHook, createFormHookContexts, formOptions, useSelector } from '@tanstack/react-form'
 import { FieldDescription, FieldError } from '@ui-sdk/react/field'
 import { Button } from '../components/ui/button'
@@ -23,6 +26,30 @@ export const NATIVE_FIELD_CLASS = `${FIELD_CLASS} ${nativeControlClass}`
 export const LABEL_CLASS = 'block font-medium'
 export const HELP_CLASS = 'text-sm opacity-80'
 export const ERROR_CLASS = 'mt-1 text-sm text-destructive'
+
+export function OptionalSection({ summary, defaultOpen = false, className, children }: {
+  summary: ReactNode
+  defaultOpen?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <Collapsible
+      className={className}
+      trigger={summary}
+      keepMounted
+      open={open}
+      onOpenChange={setOpen}
+      onInvalidCapture={() => {
+        // Reveal the control before the browser focuses the first invalid field.
+        if (!open) flushSync(() => setOpen(true))
+      }}
+    >
+      {children}
+    </Collapsible>
+  )
+}
 
 export function Label({ className, ...props }: React.ComponentProps<'label'>) {
   return <SdkLabel className={className ?? LABEL_CLASS} {...props} />

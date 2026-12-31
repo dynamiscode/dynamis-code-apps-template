@@ -62,11 +62,10 @@ import {
 } from '@tanstack/react-table'
 import { useServerTable } from '../../../lib/server-table'
 import { buttonVariants } from '../../../components/ui/button'
-import { Collapsible } from '../../../components/ui/collapsible'
 import { Dialog } from '../../../components/ui/dialog'
 import { Input, InputClear, InputGroup } from '../../../components/ui/input'
 import { useSelector } from '@tanstack/react-form'
-import { SelectField, ComboboxField, DateField, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
+import { SelectField, ComboboxField, DateField, OptionalSection, useAppForm, FIELD_CLASS } from '../../../lib/app-form'
 
 
 const LABELS = withCommonLabels({
@@ -773,6 +772,11 @@ function TransactionList() {
     defaultValues: defaultCreateDraft,
     onSubmit: async ({ value }) => {
       if (uncertain || option || optionBusy || !scope) return
+      if (value.direction === 'in' && value.categoryId) {
+        setCreateError(labels.categoryDirection)
+        document.getElementById('create-category')?.focus()
+        return
+      }
       if (!navigator.locks) {
         setCreateError(es ? 'Usa una conexión segura y un navegador compatible con Web Locks para registrar el movimiento.' : 'Use a secure connection and a browser that supports Web Locks to record this entry.')
         return
@@ -2131,7 +2135,7 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
-              {(!income || formDraft.categoryId) && (activeCategories.length > 0 || manageCategories) ? (
+              {formDraft.categoryId || (!income && (activeCategories.length > 0 || manageCategories)) ? (
               <div>
                 <createForm.AppField name="categoryId">
                   {(field) => (
@@ -2141,22 +2145,11 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
-              ) : formDraft.categoryId ? (
-                <input type="hidden" name="categoryId" value={formDraft.categoryId} />
               ) : null}
               {(manageCategories || manageMethods) && <div className="flex flex-wrap gap-x-4 sm:col-span-2">
                 {manageCategories && <button type="button" className="min-h-11 underline" onClick={() => setOption('categoryId')}>{es ? 'Crear categoría' : 'Create category'}</button>}
                 {manageMethods && <button type="button" className="min-h-11 underline" onClick={() => setOption('paymentMethod')}>{es ? 'Añadir método de pago' : 'Add payment method'}</button>}
               </div>}
-              <Collapsible
-                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
-                defaultOpen={Boolean(formDraft.clientId || formDraft.amountMode === 'minor' || formDraft.note)}
-                className="sm:col-span-2"
-                trigger={labels.advancedOptions}
-                // shortcut: [&>svg:last-child]:hidden hides the wrapper's chevron (no chevron in the old summary); drop when ui/collapsible gains a chevron opt-out.
-                triggerClassName="min-h-11 w-auto cursor-pointer justify-start px-0 py-2 font-medium hover:bg-transparent [&>svg:last-child]:hidden"
-              >
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <createForm.AppField name="amountMode" listeners={{ onChange: () => createForm.setFieldValue('amount', '') }}>
                   {(field) => (
@@ -2166,6 +2159,13 @@ function TransactionList() {
                   )}
                 </createForm.AppField>
               </div>
+              <OptionalSection
+                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
+                defaultOpen={Boolean(formDraft.clientId || formDraft.note)}
+                className="sm:col-span-2"
+                summary={`${labels.advancedOptions} · ${labels.client}, ${labels.note}`}
+              >
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <createForm.AppField name="clientId">
                   {(field) => (
@@ -2224,7 +2224,7 @@ function TransactionList() {
                 </createForm.AppField>
               </div>
                 </div>
-              </Collapsible>
+              </OptionalSection>
               {(manageCategories || manageMethods) && (
                 <details className="sm:col-span-2 text-sm">
                   <summary className="min-h-11 cursor-pointer py-3 font-medium">

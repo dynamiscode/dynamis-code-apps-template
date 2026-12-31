@@ -2,7 +2,7 @@ import { RecordViews } from '../../../components/RecordViews'
 import { useTransactionDraftExit } from '../../../components/use-transaction-draft-exit'
 import { Combobox } from '../../../components/ui/combobox'
 import { Dialog } from '../../../components/ui/dialog'
-import { Collapsible } from '../../../components/ui/collapsible'
+import { OptionalSection } from '../../../lib/app-form'
 import { Select } from '../../../components/ui/select'
 import { Table } from '../../../components/ui/table'
 import { useRef, useState, type FormEvent } from 'react'
@@ -584,6 +584,11 @@ function TransactionList() {
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (createBusy) return
+    if (formDraft.direction === 'in' && formDraft.categoryId) {
+      setCreateError(labels.categoryDirection)
+      document.getElementById('create-category')?.focus()
+      return
+    }
     setCreateBusy(true)
     setCreateError(null)
     const body: CreateTransactionRequest = {
@@ -1214,8 +1219,7 @@ function TransactionList() {
                   className={inputCls}
                 />
               </div>
-              <Collapsible key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`} defaultOpen={Boolean(formDraft.clientId || formDraft.categoryId || formDraft.note)} className="sm:col-span-2" trigger={labels.advancedOptions} triggerClassName="min-h-11 w-auto justify-start px-0 py-2 font-medium">
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {(formDraft.direction === 'out' || formDraft.categoryId) && (
               <div>
                 <label htmlFor="create-category" className="block font-medium">
                   {labels.category}
@@ -1227,6 +1231,14 @@ function TransactionList() {
                   <p className="mt-1 text-sm opacity-80">{labels.categoryDirection}</p>
                 ) : null}
               </div>
+              )}
+              <OptionalSection
+                key={`${formDraft.refundOfEntryId}:${formDraft.replacesEntryId}`}
+                defaultOpen={Boolean(formDraft.clientId || formDraft.note)}
+                className="sm:col-span-2"
+                summary={`${labels.advancedOptions} · ${labels.client}, ${labels.note}`}
+              >
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="create-client" className="block font-medium">
                   {labels.client}
@@ -1278,7 +1290,7 @@ function TransactionList() {
                 />
               </div>
                 </div>
-              </Collapsible>
+              </OptionalSection>
               <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end">
                 <button type="button" disabled={createBusy} className={buttonVariants({ variant: 'outline', className: 'min-h-11' })} onClick={() => { setDraft(null); setCreateError(null); setCreateOpen(false) }}>
                   {draft ? (locale === 'es' ? 'Descartar borrador' : 'Discard draft') : labels.cancel}

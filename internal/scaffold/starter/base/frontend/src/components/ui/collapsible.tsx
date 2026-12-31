@@ -18,6 +18,7 @@ type CollapsibleProps = Omit<
   trigger: ReactNode
   triggerClassName?: string
   panelClassName?: string
+  keepMounted?: boolean
   children: ReactNode
 }
 
@@ -26,6 +27,7 @@ function Collapsible({
   trigger,
   triggerClassName,
   panelClassName,
+  keepMounted,
   children,
   ...props
 }: CollapsibleProps) {
@@ -51,7 +53,7 @@ function Collapsible({
           <path d="m6 9 6 6 6-6" />
         </svg>
       </CollapsibleTrigger>
-      <CollapsiblePanel className={panelClassName}>
+      <CollapsiblePanel className={panelClassName} keepMounted={keepMounted}>
         {children}
       </CollapsiblePanel>
     </CollapsiblePrimitive>
