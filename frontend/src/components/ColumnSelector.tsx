@@ -1,3 +1,4 @@
+import { useListPanel } from './use-list-panel'
 import { useCallback, useId, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useHydrated } from '@tanstack/react-router'
@@ -131,6 +132,7 @@ export function ColumnSelector({
   const id = panelId ?? `column-selector-${generatedId.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRoot = useListPanel(open)
   const fixed = new Set(fixedKeys)
   const selectable = normalizeColumnPrefs(options.filter((option) => !fixed.has(option.key)), { visible, order })
   if (selectable.length === 0) return null
@@ -158,7 +160,7 @@ export function ColumnSelector({
   }
 
   return (
-    <div className={cn('relative inline-block', className)} onKeyDown={onKeyDown}>
+    <div ref={panelRoot} className={cn('relative inline-block', className)} onKeyDown={onKeyDown}>
       <Button
         ref={triggerRef}
         type="button"
@@ -178,7 +180,7 @@ export function ColumnSelector({
           id={id}
           role="region"
           aria-label={ariaLabel ?? labels.columns}
-          className="absolute left-0 z-30 mt-2 max-h-(--max-height-list-panel) w-72 max-w-(--max-width-list-panel) overflow-y-auto rounded-lg border bg-background p-3 shadow-pop"
+          className="list-popover absolute left-0 z-30 max-h-(--max-height-list-panel) w-72 max-w-(--max-width-list-panel) overflow-y-auto rounded-lg border bg-background p-3 shadow-pop"
         >
           {error ? <p role="alert" className="mb-2 text-sm text-destructive">{error}</p> : null}
           <ul className="flex flex-col gap-2">

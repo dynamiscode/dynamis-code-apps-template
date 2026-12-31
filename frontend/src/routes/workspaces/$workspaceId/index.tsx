@@ -44,7 +44,6 @@ const LABELS = withCommonLabels({
   glanceTitle: 'Today at a glance', openEngagements: 'Open engagements', moneyThisMonth: 'Money this month',
   files: 'Files', notAvailable: 'Not available', viewSchedule: 'View schedule', viewMoney: 'View money',
   nextUpTitle: 'Next up', createEngagementCta: 'Create engagement',
-  nextUpEmptyDesc: 'Start by creating an engagement to track your work.',
   actionAddClient: 'Add your first client', actionAddClientDesc: 'Clients hold your engagements and history.',
   actionRecordEntryDesc: 'Income and expenses in one place.',
   actionUploadFile: 'Upload your first file', actionUploadFileDesc: 'Keep documents next to your work.',
@@ -64,7 +63,6 @@ const LABELS = withCommonLabels({
   glanceTitle: 'Hoy de un vistazo', openEngagements: 'Compromisos abiertos', moneyThisMonth: 'Dinero este mes',
   files: 'Archivos', notAvailable: 'No disponible', viewSchedule: 'Ver agenda', viewMoney: 'Ver dinero',
   nextUpTitle: 'A continuación', createEngagementCta: 'Crear compromiso',
-  nextUpEmptyDesc: 'Empieza creando un compromiso para seguir tu trabajo.',
   actionAddClient: 'Agrega tu primer cliente', actionAddClientDesc: 'Los clientes guardan tus compromisos e historial.',
   actionRecordEntryDesc: 'Ingresos y gastos en un solo lugar.',
   actionUploadFile: 'Sube tu primer archivo', actionUploadFileDesc: 'Guarda documentos junto a tu trabajo.',
@@ -234,9 +232,7 @@ export function WorkspaceHomeContent({
     viewSchedule: labels.viewSchedule!,
     viewMoney: labels.viewMoney!,
     nextUpTitle: labels.nextUpTitle!,
-    createFirstEngagement: labels.onboardingCreateEngagement!,
     createEngagementCta: labels.createEngagementCta!,
-    nextUpEmptyDesc: labels.nextUpEmptyDesc!,
     overdue: labels.overdue!,
     dueToday: labels.dueToday!,
     moved: labels.moved!,
@@ -338,6 +334,7 @@ export function WorkspaceHomeContent({
               </section>
 
               <NextUpCard
+                canCreate={permissions.has('engagements:create')}
                 booking={nextBooking}
                 dueAction={nextBooking ? null : (home.dueActions[0] ?? null)}
                 base={base}

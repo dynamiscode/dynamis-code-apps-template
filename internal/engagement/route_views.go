@@ -210,9 +210,15 @@ type engagementDetailActivityView struct {
 	ToStageID   string `json:"toStageId"`
 }
 
-type engagementDetailFileView struct {
+type AgreementFileOption struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+type AgreementFilePage struct {
+	Files []AgreementFileOption
+	Page  int
+	Total int
 }
 
 type engagementDetailUIView struct {
@@ -226,7 +232,7 @@ type engagementDetailUIView struct {
 	Activity                []engagementDetailActivityView `json:"activity"`
 	ActivityPage            int                            `json:"activityPage"`
 	ActivityHasMore         bool                           `json:"activityHasMore"`
-	AgreementFiles          []engagementDetailFileView     `json:"agreementFiles"`
+	AgreementFiles          []AgreementFileOption          `json:"agreementFiles"`
 	AgreementFilesAvailable bool                           `json:"agreementFilesAvailable"`
 	AgreementFilesPage      int                            `json:"agreementFilesPage"`
 	AgreementFilesTotal     int                            `json:"agreementFilesTotal"`
@@ -581,7 +587,7 @@ func (s *Service) engagementDetailUIView(ctx context.Context, ex usecases.Execut
 		Members:                 []engagementDetailMemberView{},
 		Activity:                []engagementDetailActivityView{},
 		ActivityPage:            activityPage,
-		AgreementFiles:          []engagementDetailFileView{},
+		AgreementFiles:          []AgreementFileOption{},
 		AgreementFilesAvailable: false,
 		AgreementFilesPage:      agreementPage,
 		WorkItemLabelSingular:   labels.Singular,
@@ -606,6 +612,18 @@ func (s *Service) engagementDetailUIView(ctx context.Context, ex usecases.Execut
 	}
 	for _, member := range memberList {
 		result.Members = append(result.Members, engagementDetailMemberView{ID: int64(member.UserID), Email: member.Email})
+	}
+	if result.CanUpdate && s.agreementFileList != nil {
+		page, listErr := s.agreementFileList(ctx, ex.Actor, ex.WorkspaceID, agreementPage)
+		if listErr != nil && !errors.Is(listErr, identity.ErrForbidden) {
+			return engagementDetailUIView{}, listErr
+		}
+		if listErr == nil {
+			result.AgreementFilesAvailable = true
+			result.AgreementFiles = page.Files
+			result.AgreementFilesPage = page.Page
+			result.AgreementFilesTotal = page.Total
+		}
 	}
 	activity, hasMore, err := s.ListActivity(ctx, ex.Actor, ex.WorkspaceID, engagementID, activityPage)
 	if err != nil {

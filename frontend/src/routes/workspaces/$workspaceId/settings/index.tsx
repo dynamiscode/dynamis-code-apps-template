@@ -69,7 +69,8 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   const labels = useLabels(LABELS)
   const locale = useLocale()
   const [query, setQuery] = useState('')
-  const term = query.trim().toLocaleLowerCase(locale)
+  const normalize = (value: string) => value.toLocaleLowerCase(locale).normalize('NFD').replace(/\p{M}/gu, '')
+  const term = normalize(query.trim())
   const pathname = useRouterState({ select: (state) => state.location.pathname })
 
   if (data.status === 'signed-out') {
@@ -90,9 +91,15 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
   const facts = factsFromWorkspace(landing)
   const workspaceId = String(landing.workspaceId)
   const groups = visibleScopeGroups(facts)
+  const terminology = locale === 'es' ? 'Terminología' : 'Terminology'
+  const showTerminology = term && facts.permissions.has('workspace:update') &&
+    [terminology, locale === 'es' ? 'etiquetas de gestión' : 'work item labels'].some(alias => normalize(alias).includes(term))
+  const pageMatches = (scope: (typeof groups.feature)[number]) =>
+    visiblePages(facts, scope.id).filter(page =>
+      normalize(page.label[locale]).includes(term) || (page.id === 'general' && showTerminology))
   const matches = (scope: (typeof groups.feature)[number]) =>
-    !term || [scope.label[locale], scope.job?.[locale], ...visiblePages(facts, scope.id).map(page => page.label[locale])]
-      .some(text => text?.toLocaleLowerCase(locale).includes(term))
+    !term || [scope.label[locale], scope.job?.[locale]].some(text => text && normalize(text).includes(term)) ||
+    pageMatches(scope).length > 0
   const cards = [...groups.feature, ...groups.admin].filter(matches)
   const separated = groups.separated.filter(matches)
   const active = activeSettings(pathname)
@@ -148,6 +155,15 @@ function WorkspaceSettingsContent({ workspaceIdNum }: { workspaceIdNum: number }
                         </SettingsLink>
                       </h2>
                       {scope.job ? <p className="mt-1 text-sm text-muted-foreground">{scope.job[locale]}</p> : null}
+                      {term && pageMatches(scope).map(page => {
+                        const terms = page.id === 'general' && showTerminology
+                        return (
+                          <SettingsLink key={page.id} workspaceId={workspaceId} path={page.path}
+                            hash={terms ? 'terminology' : undefined} className="flex min-h-11 items-center underline underline-offset-4">
+                            {terms ? terminology : page.label[locale]}
+                          </SettingsLink>
+                        )
+                      })}
                     </div>
                   </div>
                 </section>

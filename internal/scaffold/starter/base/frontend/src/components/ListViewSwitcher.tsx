@@ -1,3 +1,4 @@
+import { useListPanel } from './use-list-panel'
 import { Checkbox } from './ui/checkbox'
 import { badgeVariants } from './ui/badge'
 import { Input as ShadcnInput } from './ui/input'
@@ -110,6 +111,7 @@ export function ListViewSwitcher({
   const [viewsOpen, setViewsOpen] = useState(false)
   const [deleteViewId, setDeleteViewId] = useState<number | null>(null)
   const viewsTriggerRef = useRef<HTMLButtonElement>(null)
+  const panelRoot = useListPanel(viewsOpen, 'right')
 
   useEffect(() => {
     setContext(initialViews)
@@ -183,7 +185,7 @@ export function ListViewSwitcher({
 
   const noneApplied = savedFilterQuery(currentQuery) === '' && !(context?.views.some((view) => sameQuery(view.query, currentQuery)) ?? false)
   return (
-    <div className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
+    <div ref={panelRoot} className="relative inline-block saved-views-enhanced" onKeyDown={onSwitcherKeyDown}>
       <button ref={viewsTriggerRef} type="button" className={buttonVariants({ variant: 'outline', className: 'h-auto min-h-11 max-w-full text-left pointer-coarse:h-auto' })} aria-label={labels.title} aria-expanded={viewsOpen} aria-controls="list-view-panel" onClick={() => setViewsOpen((open) => !open)}>
         {labels.title}
         {context?.views.some((view) => sameQuery(view.query, currentQuery)) ? (
@@ -193,7 +195,7 @@ export function ListViewSwitcher({
         ) : null}
       </button>
       {viewsOpen ? (
-      <div id="list-view-panel" className="fixed inset-x-4 top-4 z-40 max-h-[75vh] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:z-10 sm:w-80 sm:max-w-[90vw]">
+      <div id="list-view-panel" className="list-popover fixed inset-x-4 top-4 z-40 max-h-[75vh] overflow-y-auto rounded-sm border border-border bg-background p-3 shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:z-10 sm:w-80 sm:max-w-[90vw]">
         <button type="button" className={buttonVariants({ variant: 'outline', className: 'mb-2 min-h-11 sm:hidden' })} onClick={() => { setViewsOpen(false); viewsTriggerRef.current?.focus() }}>{labels.close}</button>
         <p className="text-sm">{labels.intro}</p>
         {error ? (

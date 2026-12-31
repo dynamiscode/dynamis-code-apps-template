@@ -37,6 +37,7 @@ import { PageHeader } from '../../../../components/PageHeader'
 import { FeatureSettingsLink } from '../../../../settings/FeatureSettingsLink'
 import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
+import { usePageSelection } from '../../../../lib/use-page-selection'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
 import { entityAction } from '../../../../lib/record-actions'
@@ -82,6 +83,7 @@ const LABELS = withCommonLabels({
   clearFilters: 'Clear filters',
   filters: 'Filters',
   addCondition: 'Add condition',
+  filterLimit: 'You can use up to 20 conditions. Remove one before adding another.',
   sort: 'Sort',
   defaultSort: 'Default',
   order: 'Direction',
@@ -152,6 +154,7 @@ const LABELS = withCommonLabels({
   clearFilters: 'Borrar filtros',
   filters: 'Filtros',
   addCondition: 'Agregar condición',
+  filterLimit: 'Puedes usar hasta 20 condiciones. Quita una antes de agregar otra.',
   sort: 'Ordenar',
   defaultSort: 'Predeterminado',
   order: 'Dirección',
@@ -468,7 +471,7 @@ function WorkspaceClientsPage() {
   const density = useTableDensity()
   const showRowActions = useAssistantLauncher().available
   const [createOpen, setCreateOpen] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [selectedIds, setSelectedIds] = usePageSelection(clientsQueryFor(Number(routeWorkspaceId), search))
   const [builderField, setBuilderField] = useState(search.filter_field ?? 'displayName')
   const [builderOp, setBuilderOp] = useState(search.filter_op ?? 'equals')
   const [builderError, setBuilderError] = useState<string | null>(null)
@@ -796,7 +799,7 @@ function WorkspaceClientsPage() {
     }
     const next = [...draftFilters, `${field.key}:${submittedOp}:${filterValue}`]
     if (next.length > 20) {
-      setBuilderError(labels.value)
+      setBuilderError(labels.filterLimit)
       return
     }
     setBuilderError(null)
@@ -864,17 +867,6 @@ function WorkspaceClientsPage() {
       ) : (
         <>
           <div className={toolbarRowClass}>
-          <ServerColumnSelector
-            workspaceId={workspaceId}
-            listKey="clients"
-            csrf={data.csrf}
-            columns={columns}
-            options={columnDefs.map(({ key, label }) => ({ key, label }))}
-            fixedKeys={['displayName']}
-            locale={locale}
-            panelId="clients-columns"
-            onColumnsChange={setColumns}
-          />
           <form
             method="get"
             action={pagePath}
@@ -904,6 +896,17 @@ function WorkspaceClientsPage() {
             </button>
             </searchForm.AppForm>
           </form>
+          <ServerColumnSelector
+            workspaceId={workspaceId}
+            listKey="clients"
+            csrf={data.csrf}
+            columns={columns}
+            options={columnDefs.map(({ key, label }) => ({ key, label }))}
+            fixedKeys={['displayName']}
+            locale={locale}
+            panelId="clients-columns"
+            onColumnsChange={setColumns}
+          />
           <AskAIButton
             reference={{ kind: 'list', type: 'clients', query: listQueryValue }}
             label={listReferenceLabel}
@@ -924,6 +927,7 @@ function WorkspaceClientsPage() {
             />
 
 
+          {draftFilters.length >= 20 && !builderError ? <p role="status" className="text-sm">{labels.filterLimit}</p> : null}
           {draftFilters.length > 0 ? (
             <ul className="flex flex-wrap gap-2" aria-label={labels.filters}>
               {draftFilters.map((raw, index) => {

@@ -18,6 +18,7 @@ import { AskAIButton } from '../../../../components/AskAIButton'
 import { RecordActionsMenu, RecordSelectionBar } from '../../../../components/RecordTableActions'
 import { Checkbox } from '../../../../components/ui/checkbox'
 import { listReferenceQuery } from '../../../../lib/assistant-references'
+import { usePageSelection } from '../../../../lib/use-page-selection'
 import { entityAction } from '../../../../lib/record-actions'
 import { FilterPanel } from '../../../../components/FilterPanel'
 import { FilterConditionEditor, FilterAddCondition, FilterActions } from '../../../../components/FilterCondition'
@@ -371,7 +372,7 @@ function FilesContent({ workspaceIdNum }: { workspaceIdNum: number }) {
     'files',
     saved?.status === 'ok' ? saved.views : null,
   )
-  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [selectedIds, setSelectedIds] = usePageSelection(filesQueryFor(Number(params.workspaceId), search))
   const actorId = Route.useRouteContext().shell?.user.id
   const restoredKey = useRef<string | null>(null)
   useEffect(() => {

@@ -1,6 +1,7 @@
 package engagement
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -722,6 +723,31 @@ func TestEngagementPrivateUIContractResponses(t *testing.T) {
 
 	detailRaw, _ := decodeRouteRequest(t, descriptor("engagements_get"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "activity_page=1&agreement_page=1", "", false)
 	detail := responseMap(t, runUI("engagements_get", detailRaw))
+	if detail["agreementFilesAvailable"] != false {
+		t.Fatal("agreement picker offered without Files")
+	}
+	f.service.SetAgreementFileList(func(_ context.Context, actor identity.Principal, workspace identity.WorkspaceID, page int) (AgreementFilePage, error) {
+		if actor.UserID != f.owner.UserID || workspace != f.workspace {
+			t.Fatal("file listing lost the requesting principal or workspace")
+		}
+		if page == 1 {
+			return AgreementFilePage{}, identity.ErrForbidden
+		}
+		return AgreementFilePage{Files: []AgreementFileOption{{ID: "file", Name: "Contract.pdf"}}, Page: page, Total: 101}, nil
+	})
+	denied := responseMap(t, runUI("engagements_get", detailRaw))
+	if denied["agreementFilesAvailable"] != false || len(denied["agreementFiles"].([]any)) != 0 {
+		t.Fatal("denied file list exposed agreement choices")
+	}
+	second, err := decodeRouteRequest(t, descriptor("engagements_get"), usecases.SurfacePrivateUI, testEngagementRoutePathValues(f, createdID, "", ""), "agreement_page=2", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := responseMap(t, runUI("engagements_get", second))
+	files := allowed["agreementFiles"].([]any)
+	if allowed["agreementFilesAvailable"] != true || allowed["agreementFilesPage"] != float64(2) || allowed["agreementFilesTotal"] != float64(101) || len(files) != 1 || files[0].(map[string]any)["name"] != "Contract.pdf" {
+		t.Fatalf("unexpected agreement choices: %v", allowed)
+	}
 	for _, key := range []string{"workspaceId", "locale", "engagement", "canUpdate", "canReadStages", "stages", "members", "activity", "activityPage", "activityHasMore", "agreementFiles", "agreementFilesAvailable", "agreementFilesPage", "agreementFilesTotal"} {
 		if _, ok := detail[key]; !ok {
 			t.Fatalf("UI detail missing %q: %v", key, detail)

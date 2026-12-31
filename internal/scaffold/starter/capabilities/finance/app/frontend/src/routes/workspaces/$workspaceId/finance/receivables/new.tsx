@@ -17,11 +17,11 @@ function Page(){
  const base=`/workspaces/${encodeURIComponent(workspaceId)}/finance/receivables`;const params=new URLSearchParams();for(const [key,value] of Object.entries(search))if(value)params.set(key,String(value));const back=`${base}${params.toString()?`?${params}`:''}`
  const t=(en:string,es:string)=>pageLocale==='es'?es:en
  if(result.status!=='ok'||!result.data.canCreate||!result.csrf)return <div><h1>{t('Create receivable','Crear cuenta por cobrar')}</h1><p>{t('You do not have permission to create a receivable.','No tienes permiso para crear una cuenta por cobrar.')}</p><a href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</a></div>
- return <CreateReceivableForm key={workspaceId} workspaceId={Number(workspaceId)} locale={pageLocale} csrf={result.csrf} operationKey={result.operationKey} search={search} back={back} base={base} />
+ return <CreateReceivableForm key={workspaceId} canRead={result.data.canRead} workspaceId={Number(workspaceId)} locale={pageLocale} csrf={result.csrf} operationKey={result.operationKey} search={search} back={back} base={base} />
 }
 type Search = z.infer<typeof schema>
 type Draft = { clientId:string; engagementId:string; amount:string; currency:string; issueOn:string; dueOn:string; reason:string }
-function CreateReceivableForm({ workspaceId, locale, csrf, operationKey:initialKey, search, back, base }: { workspaceId:number; locale:string; csrf:string; operationKey:string; search:Search; back:string; base:string }) {
+function CreateReceivableForm({ canRead, workspaceId, locale, csrf, operationKey:initialKey, search, back, base }: { canRead:boolean; workspaceId:number; locale:string; csrf:string; operationKey:string; search:Search; back:string; base:string }) {
  const navigate=useNavigate()
  const t=(en:string,es:string)=>locale==='es'?es:en
  const [operationKey]=useState(initialKey)
@@ -58,6 +58,10 @@ function CreateReceivableForm({ workspaceId, locale, csrf, operationKey:initialK
  }
  return <div className="space-y-6 max-w-xl"><a href={back}>{t('Back to receivables','Volver a cuentas por cobrar')}</a><h1 className="text-2xl font-bold">{t('Create receivable','Crear cuenta por cobrar')}</h1><p>{t('Recording a receivable does not record a payment.','Registrar una cuenta por cobrar no registra un pago.')}</p>
  {error?<p ref={errorRef} tabIndex={-1} id="receivable-error" role="alert" className="outline-none">{error}</p>:null}
+ {uncertain && canRead && !busy && <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer"
+  href={`${base}?${new URLSearchParams({clientId:draft.clientId,asOf:draft.issueOn})}`}>
+  {t('Check this client’s receivables as of the issue date (new tab)','Ver las cuentas por cobrar del cliente a la fecha de emisión (otra pestaña)')}
+ </a>}
  <form className="space-y-4" noValidate onSubmit={(event)=>void submit(event)}>
   <fieldset className="min-w-0 space-y-4" disabled={busy||uncertain}>
   <ReceivableClient workspaceId={workspaceId} locale={locale} clientId={draft.clientId} engagementId={draft.engagementId} change={(clientId,engagementId)=>setDraft({...draft,clientId,engagementId})}/>
