@@ -429,6 +429,72 @@ test('SSR generated Stripe webhook ingress', { timeout: 900_000 }, async t => {
 })
 
 for (const app of ['root', 'generated']) {
+  test(`SSR direct role assignment from both settings lists in ${app}`, { timeout: 900_000 }, async () => {
+    await appFixture(app, false, async (origin, dbPath) => {
+      const db = new DatabaseSync(dbPath)
+      const [context, page] = await contextPage(360, 844)
+      try {
+        const { ws, id } = db.prepare(`SELECT m.workspace_id AS ws, m.id FROM workspace_members m
+          JOIN users u ON u.id=m.user_id WHERE u.email=? AND m.role='member'`).get(member)
+        db.prepare("UPDATE workspace_roles SET name='Support', grants=? WHERE workspace_id=? AND id='browser-member'")
+          .run(JSON.stringify([{ Permission: 'workspace:read' }]), ws)
+        db.prepare(`INSERT INTO workspace_roles(workspace_id,id,version,name,parents,grants)
+          VALUES (?, 'directory-reader', 1, 'Directory reader', '[]', ?)`).run(ws, JSON.stringify([{ Permission: 'members:read' }]))
+        const roles = () => db.prepare('SELECT role_id FROM workspace_role_assignments WHERE workspace_id=? AND member_id=? ORDER BY role_id')
+          .all(ws, id).map(row => row.role_id)
+        assert.deepEqual(roles(), ['browser-member'])
+        await signIn(page, origin)
+        const settings = `${origin}/workspaces/${ws}/settings`
+        await go(page, settings + '/members')
+        const row = page.locator('tbody tr').filter({ hasText: member })
+        const panel = page.getByRole('dialog', { name: 'Role access' })
+        const button = name => panel.getByRole('button', { name, exact: true })
+        await row.getByRole('button', { name: /Review roles/ }).click()
+        await panel.getByText(`Browser fixture (#${ws})`, { exact: true }).waitFor()
+        await button('Add role · Directory reader').click()
+        await panel.getByText('Keeps · Support').waitFor()
+        await panel.getByText('Gains · View members').waitFor()
+        await button('Cancel').click()
+        assert.deepEqual(roles(), ['browser-member'])
+        await button('Add role · Directory reader').click()
+        await button('Confirm addition').click()
+        await panel.getByRole('status').filter({ hasText: 'Role added' }).waitFor()
+        await assertNoOverflow(page, 'member role review')
+        await page.keyboard.press('Escape')
+        await row.getByRole('button', { name: /Directory reader/ }).waitFor()
+        assert.deepEqual(roles(), ['browser-member', 'directory-reader'])
+        await go(page, settings + '/roles')
+        await page.getByRole('button', { name: 'Members: 1 · Directory reader' }).press('Enter')
+        await button('Remove role · ' + member).press('Enter')
+        await panel.getByText('Loses · View members').waitFor()
+        await button('Confirm removal').press('Enter')
+        await panel.getByText('Direct assignments · 0').waitFor()
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: 'Members: 0 · Directory reader' }).waitFor()
+        assert.deepEqual(roles(), ['browser-member'])
+        if (app === 'root') {
+          const name = 'Client records for the regional support and customer follow-up team'
+          db.prepare(`INSERT INTO workspace_roles(workspace_id,id,version,name,parents,grants)
+            VALUES (?, 'limited-reader', 1, ?, '[]', ?)`).run(ws, name, JSON.stringify([
+            { Permission: 'clients:read', Conditions: ['created_by_current_member'] },
+          ]))
+          await go(page, settings + '/members')
+          await row.getByRole('button', { name: /Review roles/ }).click()
+          await button('Add role · ' + name).click()
+          await panel.getByText('Current access', { exact: true }).waitFor()
+          await panel.getByText('After this change', { exact: true }).waitFor()
+          await panel.getByText('View clients · records they created', { exact: true }).waitFor()
+          assert.ok(await panel.evaluate(element => element.scrollWidth <= element.clientWidth))
+          await button('Cancel').click()
+          assert.deepEqual(roles(), ['browser-member'])
+        }
+      } finally {
+        await context.close()
+        db.close()
+      }
+    }, true)
+  })
+
   test(`SSR members keep sorting and actions visible in ${app}`, { timeout: 900_000 }, async () => {
     await appFixture(app, false, async (origin, dbPath) => {
       const db = new DatabaseSync(dbPath)

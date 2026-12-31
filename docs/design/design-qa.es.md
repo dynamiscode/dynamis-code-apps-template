@@ -83,6 +83,18 @@ Un propietario buscó `River` en Clientes, abrió la ficha de Ada River y sigui�
 - Mostrar el nombre con los mismos permisos que en la lista evita abrir la ficha solo para identificar al cliente. El enlace conserva la consulta de Clientes separada de los filtros de Finanzas. Depender de Atrás impediría recuperar la búsqueda desde otra pestaña.
 - No se midieron la frecuencia del problema ni el descubrimiento sin instrucciones. Queda por comprobar el regreso tras expirar la sesión.
 
+### I02.1 · Dar acceso a una persona y comprobar quién lo conserva
+
+Prioridad alta por el alcance de un error de permisos. Frecuencia desconocida. Prueba local del 30 de diciembre de 2026 con propietario, dos miembros y datos sintéticos. Chrome a 360 × 844 con toque simulado y 1280 × 844 con teclado. La tarea era agregar «Directory reader» y después retirarlo, conservando «Support», la condición de miembro y el acceso de la otra persona.
+
+En [5f1d53f2](https://github.com/dynamiscode/dynamis-code-apps-template/commit/5f1d53f2060db679468c55e377d18871ad0e5068), Miembros mostraba nombres sin acción. Gestionar acceso ofrecía Member y Admin. Roles mostraba un recuento sin identificar a sus titulares. El enlace del rol abría la definición compartida. Ninguno de los dos puntos de partida permitía completar la tarea a ninguno de los dos anchos. La API de reemplazo seguía disponible.
+
+Se descartó mezclar los roles con el cambio de administrador por el riesgo de ampliar el acceso. Una matriz de varias personas aumentaba el coste de revisar cambios en móvil. Las solicitudes iniciadas por la persona no cubrían la retirada de un rol. Se compararon los otros dos diseños con un panel común usando los mismos datos. En la simulación, empezar siempre por el rol exigió 14 activaciones desde Miembros y 8 desde Roles. Empezar siempre por la persona exigió 11 y 17. El panel común exigió 8 desde cualquiera de las listas, sin cambiar de sección.
+
+En [d9282429](https://github.com/dynamiscode/dynamis-code-apps-template/commit/d9282429e2de34c234b86ffdc4db5291a1e1577d), la prueba ampliada completó cuatro recorridos en la aplicación y cuatro en la plantilla generada con Core e Identity. Desde el nombre del rol o el recuento se abrió el panel, se revisó y confirmó la asignación, se comprobó el segundo titular y se volvió a la lista. Al repetir el recorrido para retirar el rol, el otro titular mantuvo el acceso. Cada ciclo exigió ocho activaciones, dos escrituras y ningún cambio de lista. La dirección y el foco se recuperaron al cerrar. Cancelar la revisión no cambió el acceso.
+
+En ambos anchos se comprobó un rol sin titulares y la ausencia de controles de asignación para un lector. El cambio de versión invalidó la revisión abierta. Al perder la respuesta tras guardar, se comprobó el estado con una lectura y se contó una sola escritura. No se midió el tiempo de una persona ni el descubrimiento sin instrucciones. Queda por comprobar el uso en un directorio grande y con lector de pantalla.
+
 ## Otros recorridos
 
 - Catálogo a 1126 × 861. La primera fila pasó de y=658 a y=345. Caben siete filas completas frente a dos. Buscar zzz devuelve 0 de 26, Stándard y USD devuelven 26 y service 01 devuelve uno. Abrir el detalle y volver conserva el filtro. Se abrió el formulario de alta.
@@ -228,9 +240,9 @@ Prueba del 30 de diciembre de 2026 en Chrome con datos sintéticos de SQLite. Ap
 | Ajustes de transacciones · `W/settings/transactions/` | Carga y ancho | Elegir ajuste · Separar categorías y métodos de pago con ejemplos. |
 | Categorías de gasto · `W/settings/transactions/categories` | Carga y ancho | Crear categoría · Buscar antes de crear. Permitir retorno al gasto en curso. |
 | Métodos de pago · `W/settings/transactions/payment-methods` | F11.3 · Chrome a 360 × 840 y 1280 × 840, propietario con cuatro métodos activos. En `0683ee57`, al validar el nombre se perdía el primer envío en ambos tamaños. Con el ajuste se guardó una sola vez al primer toque o con Intro. El nombre largo se ajustó a la tarjeta y se pudo corregir un duplicado. | Desde un gasto de 42,35, añadir en el formulario devolvió el foco al método seleccionado. Desde Administrar opciones, cerrar la pestaña de ajustes, actualizar y elegir el nuevo método conservó importe y descripción. Mantener ambas entradas para crear y administrar. |
-| Miembros · `W/settings/members` | Carga y ancho | Invitar persona · Buscar por correo y abrir permisos desde cada persona. |
+| Miembros · `W/settings/members` | I02.1 · Aplicación y plantilla a 360 y 1280 px en `d9282429` | Revisar roles desde la persona y volver a la lista. Conservar invitación y gestión de administrador por separado. |
 | Invitaciones · `W/settings/invitations` | Carga y ancho | Invitar persona · Correo, rol y estado. Evitar duplicar invitaciones pendientes. |
-| Roles · `W/settings/roles` | Carga y ancho | Crear rol · Comparar alcance y cantidad de personas afectadas. |
+| Roles · `W/settings/roles` | I02.1 · Aplicación y plantilla a 360 y 1280 px en `d9282429` | Abrir titulares desde el recuento y revisar un solo cambio. Editar la definición desde el nombre. |
 | Permisos del rol · `W/settings/roles/$roleId` | Carga y ancho | Revisar cambios · Agrupar por tarea y mostrar diferencias antes de guardar. |
 | Transferir propiedad · `W/settings/ownership` | Carga y ancho | Revisar transferencia · Identificar al sucesor y explicar cuándo cambian los permisos. |
 | Aprovisionamiento · `W/settings/provisioning` | Carga y ancho | Revisar estado · Mostrar sincronización, errores y próximo paso sin jerga innecesaria. |

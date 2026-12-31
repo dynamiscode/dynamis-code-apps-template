@@ -222,6 +222,23 @@ The list screens load views during server rendering. JavaScript-enabled controls
 
 Roles list contract (DCS-424): the browser returns only to `/workspaces/$workspaceId/settings/roles`. Go owns the read via `GET /_internal/ui/v1/workspaces/{workspaceId}/settings/roles` (403 `roles-denied` for a workspace member with none of `roles:read`/`roles:create`/`roles:update`/`roles:delete`/`roles:assign`, 404 `roles-not-found` concealing the workspace from a non-member, 400 `invalid-workspace` for a malformed workspace id), returning each role's id, name, version, inherited parent ids, grant count, and direct-assignment member count — the count is `null` unless the caller can also read members and every member's workspace roles resolve, so a concealed count is never guessed. The response also carries the `canCreate`/`canUpdate`/`canDelete` facts; the page links each role to its detail and shows the create entry (DCS-425) only with `canCreate`. The identity service rechecks the roles gate while listing, matching the legacy page.
 
+### Direct role assignments
+
+Within `/workspaces/{workspaceId}/settings`, the private members list supplies
+role choices and direct assignments keyed by role ID to authorized assigners.
+The roles list keeps concealed counts null. A count alone grants no authority.
+The inspector requires both `members:read` and `roles:assign`. It uses
+`GET roles/{roleId}/assignments` for direct holders and effective grants.
+The existing members search supplies candidates, including people with no role.
+
+`POST roles/assignments/preview` accepts one member ID, role ID and
+`add` or `remove`. The review shows the member, retained roles, permission
+changes, uncertainty and last-role effects. `POST roles/assignments/apply`
+requires the same selection, the preview token and explicit confirmation.
+Both calls require a session and CSRF validation. A stale review returns
+409. A missing reply requires inspecting current access before another change.
+Keep the review token out of URLs, caches and persistent storage.
+
 ## Additive shapes (ADR 0022, implemented)
 
 **Status: implemented.** [ADR 0022](../decisions/0022-additive-private-ui-api-evolution.md) is accepted (2026-12-11). Every shape in this section is implemented in the Go handlers, declared in `api/private-ui-openapi.json`, exposed in the generated TypeScript types (`frontend/src/server/private-ui-schema.d.ts`), and recorded in `docs/template/capabilities.md`, per the ADR's contract-and-ledger obligation. All shapes are additive-only: new optional response members and per-resource operations, no removal, retype, or semantic change to any existing operation. Workspace scoping, deny-by-default authorization, 403/404 concealment parity, session/CSRF checks, and `private, no-store` handling apply unchanged. A consumer that receives a response without a member below, or cannot reach a new operation, treats it as absent data and renders no facet UI, totals, or peek feedback — never an error page.

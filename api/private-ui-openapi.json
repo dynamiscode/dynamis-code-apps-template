@@ -10700,6 +10700,187 @@
         ],
         "type": "object"
       },
+      "RoleAssignmentContext": {
+        "additionalProperties": false,
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailGrant"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "canRemove": {
+                  "type": "boolean"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "canRemove",
+                "email",
+                "id",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "grants",
+          "id",
+          "members",
+          "name"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "add",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "memberId": {
+            "type": "integer"
+          },
+          "roleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "memberId",
+          "roleId"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "add",
+              "remove"
+            ],
+            "type": "string"
+          },
+          "confirm": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "integer"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "roleId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "confirm",
+          "memberId",
+          "previewToken",
+          "roleId"
+        ],
+        "type": "object"
+      },
+      "RoleAssignmentReview": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailGrant"
+            },
+            "type": "array"
+          },
+          "before": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailGrant"
+            },
+            "type": "array"
+          },
+          "becomesPermissionless": {
+            "type": "boolean"
+          },
+          "becomesRoleless": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "gains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "losses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "retained": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "uncertain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "after",
+          "before",
+          "becomesPermissionless",
+          "becomesRoleless",
+          "email",
+          "gains",
+          "id",
+          "losses",
+          "previewToken",
+          "retained",
+          "roleName",
+          "uncertain"
+        ],
+        "type": "object"
+      },
       "RoleChangeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -15445,6 +15626,12 @@
       "WorkspaceMember": {
         "additionalProperties": false,
         "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailRoleOption"
+            },
+            "type": "array"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -15522,6 +15709,12 @@
       "WorkspaceMembersContext": {
         "additionalProperties": false,
         "properties": {
+          "availableRoles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleDetailRoleOption"
+            },
+            "type": "array"
+          },
           "blind": {
             "type": "boolean"
           },
@@ -15870,6 +16063,9 @@
       },
       "WorkspaceRolesContext": {
         "properties": {
+          "canAssign": {
+            "type": "boolean"
+          },
           "canCreate": {
             "type": "boolean"
           },
@@ -37044,6 +37240,216 @@
               }
             },
             "description": "Workspace roles for a holder of any roles permission; direct member counts only when the caller can read members"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/assignments/apply": {
+      "post": {
+        "operationId": "applyRoleAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssignmentConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDetailApplyResult"
+                }
+              }
+            },
+            "description": "One reviewed direct assignment changed"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/assignments/preview": {
+      "post": {
+        "operationId": "previewRoleAssignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssignmentReview"
+                }
+              }
+            },
+            "description": "Retained roles and effective permission changes for one member"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "ServiceCredential": [],
+            "SessionCookie": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/assignments": {
+      "get": {
+        "operationId": "getRoleAssignments",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspaceId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "roleId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleAssignmentContext"
+                }
+              }
+            },
+            "description": "Direct holders and effective grants for the selected role"
           },
           "400": {
             "$ref": "#/components/responses/Problem"

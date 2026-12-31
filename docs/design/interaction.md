@@ -212,6 +212,13 @@ Apply these checks to new forms and fixes in both the app and its starter.
 
 ## Settings with multiple editors
 
+- When one assignment appears on two lists, open the same inspector from
+  either list. In Members, use a direct role or Review roles. In Roles, use
+  the authorized member count, including zero. Keep the role name linked to
+  its shared definition. Distinguish direct holders from inherited permissions.
+  Review one person's gains, losses and retained roles before confirmation.
+  Preserve the starting list and return focus there. After an uncertain save,
+  offer a fresh read before allowing another review.
 - Name the fields each save owns. In AI settings, configuration saves
   connection, access, modes and budgets together. Provider and model
   management actions have their own writes. Save skills owns skill choices.

@@ -4850,6 +4850,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/settings/roles/assignments/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["applyRoleAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/assignments/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewRoleAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspaceId}/settings/roles/{roleId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRoleAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/settings/roles/{roleId}/detail": {
         parameters: {
             query?: never;
@@ -8803,6 +8851,46 @@ export interface components {
             confirm: boolean;
             invitationId: string;
         };
+        RoleAssignmentContext: {
+            grants: components["schemas"]["RoleDetailGrant"][];
+            id: string;
+            members: {
+                canRemove: boolean;
+                email: string;
+                id: number;
+                status: string;
+            }[];
+            name: string;
+        };
+        RoleAssignmentRequest: {
+            /** @enum {string} */
+            action: "add" | "remove";
+            memberId: number;
+            roleId: string;
+        };
+        RoleAssignmentConfirmation: {
+            /** @enum {string} */
+            action: "add" | "remove";
+            /** @enum {boolean} */
+            confirm: true;
+            memberId: number;
+            previewToken: string;
+            roleId: string;
+        };
+        RoleAssignmentReview: {
+            after: components["schemas"]["RoleDetailGrant"][];
+            before: components["schemas"]["RoleDetailGrant"][];
+            becomesPermissionless: boolean;
+            becomesRoleless: boolean;
+            email: string;
+            gains: string[];
+            id: number;
+            losses: string[];
+            previewToken: string;
+            retained: string[];
+            roleName: string;
+            uncertain: boolean;
+        };
         RoleChangeRequest: {
             confirm?: boolean;
             expectedVersion: number;
@@ -10057,6 +10145,7 @@ export interface components {
             workspaceName: string;
         };
         WorkspaceMember: {
+            assignments?: components["schemas"]["RoleDetailRoleOption"][];
             createdAt: string;
             email: string;
             id: number;
@@ -10074,6 +10163,7 @@ export interface components {
             workspaceId: number;
         };
         WorkspaceMembersContext: {
+            availableRoles?: components["schemas"]["RoleDetailRoleOption"][];
             blind: boolean;
             canAssignWorkspaceRoles: boolean;
             canDelete: boolean;
@@ -10157,6 +10247,7 @@ export interface components {
             version: number;
         };
         WorkspaceRolesContext: {
+            canAssign?: boolean;
             canCreate: boolean;
             canDelete: boolean;
             canUpdate: boolean;
@@ -21791,6 +21882,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceRolesContext"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    applyRoleAssignment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentConfirmation"];
+            };
+        };
+        responses: {
+            /** @description One reviewed direct assignment changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleDetailApplyResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    previewRoleAssignment: {
+        parameters: {
+            query?: never;
+            header: {
+                Origin: string;
+                "X-CSRF-Token": string;
+            };
+            path: {
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Retained roles and effective permission changes for one member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentReview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+        };
+    };
+    getRoleAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: number;
+                roleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Direct holders and effective grants for the selected role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleAssignmentContext"];
                 };
             };
             400: components["responses"]["Problem"];
