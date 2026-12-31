@@ -808,18 +808,6 @@ function TransactionList() {
             <FilterPanel count={activeFilters.length} labels={{"{{"}} filters: labels.filters {{"}}"}} open={filterOpen} onOpenChange={setFilterOpen}>
               {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
             </FilterPanel>
-            <AppliedFilterSummary
-              labels={labels}
-              items={activeFilters.map(({ key, label, operator, options }) => {
-                const value = search[key] ?? ''
-                return {
-                  field: label, operator,
-                  value: options?.find((option) => option.value === value)?.label ?? value,
-                  href: buildHref(basePath, search, { [key]: undefined, page: undefined }),
-                }
-              })}
-              clearHref={buildHref(basePath, search, { ...clearFilters, page: undefined })}
-            />
             <ServerColumnSelector
               workspaceId={workspaceId}
               listKey="transactions"
@@ -847,6 +835,18 @@ function TransactionList() {
               currentQ={search.q}
               locale={locale}
               onApplied={(query) => { window.location.href = `${basePath}?${query || 'all=1'}` }}
+            />
+            <AppliedFilterSummary
+              labels={labels}
+              items={activeFilters.map(({ key, label, operator, options }) => {
+                const value = search[key] ?? ''
+                return {
+                  field: label, operator,
+                  value: options?.find((option) => option.value === value)?.label ?? value,
+                  href: buildHref(basePath, search, { [key]: undefined, page: undefined }),
+                }
+              })}
+              clearHref={buildHref(basePath, search, { ...clearFilters, page: undefined })}
             />
           </section>
         ) : null}

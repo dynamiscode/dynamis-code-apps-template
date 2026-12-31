@@ -1518,21 +1518,6 @@ function TransactionList() {
             <FilterPanel count={filterCount} labels={{ filters: labels.filters }} open={filterOpen} onOpenChange={setFilterOpen}>
               {filterOpen ? <TransactionFilterForm search={search} definitions={filterDefinitions} labels={labels} basePath={basePath} onCancel={() => setFilterOpen(false)} /> : null}
             </FilterPanel>
-            <AppliedFilterSummary
-              labels={labels}
-              items={[
-                ...(search.q ? [{ field: labels.search, operator: labels.equals, value: search.q, href: filterLink({ q: undefined }) }] : []),
-                ...activeFilters.map(({ key, label, operator, options }) => {
-                  const value = search[key] ?? ''
-                  return {
-                    field: label, operator,
-                    value: options?.find((option) => option.value === value)?.label ?? value,
-                    href: filterLink({ [key]: undefined }),
-                  }
-                }),
-              ]}
-              clearHref={filterLink({ ...clearFilters, q: undefined })}
-            />
             <ServerColumnSelector
               workspaceId={workspaceId}
               listKey="transactions"
@@ -1564,6 +1549,21 @@ function TransactionList() {
             <AskAIButton
               reference={{ kind: 'list', type: 'transactions', query: listQueryValue }}
               label={listReferenceLabel}
+            />
+            <AppliedFilterSummary
+              labels={labels}
+              items={[
+                ...(search.q ? [{ field: labels.search, operator: labels.equals, value: search.q, href: filterLink({ q: undefined }) }] : []),
+                ...activeFilters.map(({ key, label, operator, options }) => {
+                  const value = search[key] ?? ''
+                  return {
+                    field: label, operator,
+                    value: options?.find((option) => option.value === value)?.label ?? value,
+                    href: filterLink({ [key]: undefined }),
+                  }
+                }),
+              ]}
+              clearHref={filterLink({ ...clearFilters, q: undefined })}
             />
           </section>
         ) : null}
